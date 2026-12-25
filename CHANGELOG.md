@@ -2,6 +2,13 @@
 
 Original build dates, newest first. Each download contains the complete mod for that version.
 
+## v1.0.1 · Location panel startup fix
+
+22 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.0.1.zip)
+
+- Fixed a timing issue when continuing a saved game. The cave panel now waits for the map to load before reading the location.
+- Moved **Time to next realm** directly below the annual cultivation rate in Foundation.
+
 ## v1.0.0 · Cave estimates, realm forecast and familiar badges
 
 22 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.0.0.zip)

@@ -1,4 +1,4 @@
-// Quiet Insight 1.0.0  |  Myriad Fates, mod API v1
+// Quiet Insight 1.0.1  |  Myriad Fates, mod API v1
 // Display helpers only. No network, storage, gameplay actions or changes to the save.
 (() => {
 'use strict';
@@ -234,6 +234,9 @@ const sheet = `
 .bnv .bnv-tui [data-qi-tag="Feed"]::before{background:#3b596c}
 .bnv .bnv-tui [data-qi-tag]:has(.ui-item-lock)::before{inset:18px auto auto 1px}
 .bnv .bnv-tui [data-qi-tag="Train"]::before{background:#54417c}
+.bnv .bnv-ds[data-qi-foundation]{display:flex;flex-direction:column;reading-flow:flex-visual}
+.bnv .bnv-ds[data-qi-foundation]>div{flex-shrink:0}
+.bnv .bnv-ds[data-qi-foundation]>[data-qi-rate]~div:not([data-qi-time]){order:1}
 .bnv .bnv-ds>div[data-qi-time]{flex-wrap:wrap;row-gap:2px;cursor:pointer}
 .bnv .bnv-ds>div[data-qi-time]>dd{border-bottom:1px dotted currentColor;color:#146353}
 .bnv .bnv-ds>div[data-qi-late]>dd{color:var(--chu-do,#922721)}
@@ -254,6 +257,14 @@ function decorate() {
   for (const dt of card.querySelectorAll('.bnv-ds dt')) {
     if (dt.textContent !== ROW || !prognosis) continue;
     const el = dt.parentElement;
+    // The game's stat hook only covers combat rows. Keep those nodes in
+    // React's control and place the estimate after the annual rate via CSS.
+    const group = el.parentElement;
+    const rate = Array.from(group.children).find(row =>
+      /^(Cultivation|Tu luyện)$/i.test(row.querySelector('dt')?.textContent?.trim() || '')
+    );
+    group.toggleAttribute('data-qi-foundation',!!rate);
+    if (rate) rate.toggleAttribute('data-qi-rate',true);
     if (!el.hasAttribute('data-qi-time')) {
       el.addEventListener('click',fold);
       el.addEventListener('keydown',fold);
@@ -319,6 +330,7 @@ function displayHook(name, fn) {
   }));
 }
 function addPlace(host) {
+  if (!live || tt.phase === 'boot') return;
   const section = host.closest('details');
   function render() {
     const lines = safe('place',()=>{
@@ -339,7 +351,7 @@ function addPlace(host) {
   return tt.subscribe(render);
 }
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight', version:'1.0.0', apiVersion:1,
+  id:ID, name:'Quiet Insight', version:'1.0.1', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
     displayHook('characterStats', (rows)=>{
@@ -358,12 +370,15 @@ function addPlace(host) {
       if (!use) return card;
       return {...card,extra:[...(card.extra||[]), ...use.detail.split('\n')]};
     });
+  },
+  ready(api,handle) {
+    if (live) return;
+    tt=api;mod=handle;live=true;
+    // Restoring a save can mount the location panel before the map finishes
+    // loading. Register it here so its first render can read and subscribe.
     safe('place registration',()=>handle.ui.addSlot('placeInfo',{
       id:'cave',title:'Cave efficacy',mount:addPlace
     }));
-  },
-  ready(api,handle) {
-    tt=api;mod=handle;live=true;
     safe('mobile interface',attach);
   }
 });
