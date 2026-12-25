@@ -1,4 +1,4 @@
-// Quiet Insight 1.0.1  |  Myriad Fates, mod API v1
+// Quiet Insight 1.1.0  |  Myriad Fates, mod API v1
 // Display helpers only. No network, storage, gameplay actions or changes to the save.
 (() => {
 'use strict';
@@ -30,6 +30,26 @@ function duration(y) {
   return Math.floor(m / 12) + 'y' + (m % 12 ? ' ' + m % 12 + 'm' : '');
 }
 
+// Use a fixed benchmark (ordinary site, moderate qi), never the best site
+// in the world. The same site can change as the player's realm changes.
+function caveStars(factor) {
+  if (!(factor > 0)) return 0;
+  return 1 + [0.85,1,1.15,1.4].filter(t=>factor+1e-9 >= t).length;
+}
+function caveSpeed(factor) {
+  const delta = (factor-1)*100;
+  if (Math.abs(delta) < 1e-7) return 'Standard speed';
+  const p = Math.abs(delta);
+  return (p<0.1 ? '<0.1' : rounded(p,1))+'% '+(delta>0?'faster':'slower');
+}
+function caveTooltip(view) {
+  if (!view) return [];
+  const stars = '★'.repeat(view.stars)+'☆'.repeat(5-view.stars);
+  const lines = [(view.own?'Your cave ':'Cave ')+stars+' · '+view.speed];
+  if (view.rate) lines.push(view.rate+' · '+view.qi);
+  if (view.warning) lines.push(view.warning);
+  return lines;
+}
 // A selected place must already be in the character's discovery record, or
 // physically underfoot. Never iterate over the world or inspect event rewards.
 function caveAt(slot) {
@@ -40,9 +60,9 @@ function caveAt(slot) {
     const type = lib.placeKind(ctx,run,slot)?.id;
     const terrain = type === 'noi.son_thuy' ? 'son_thuy' : type === 'noi.phe_tich' ? 'phe_tich' : 'trong';
     if (!own && type && !['noi.son_thuy','noi.phe_tich','noi.hoang_da'].includes(type)) return;
-    if (!own && lib.isAbyss?.(ctx,slot)) return;
+    if (!own && lib.isAbyss?.(ctx,slot)) return {stars:0,speed:'Unavailable',warning:'Cannot build in the abyss'};
     const danger = lib.mucHiem(lib.doChenh(ctx,run,slot));
-    if (!own && danger?.id === 'tu_dia') return ['Cave unavailable · Death zone'];
+    if (!own && danger?.id === 'tu_dia') return {stars:0,speed:'Unavailable',warning:'Death zone · Cannot build here'};
     const block = !own && lib.lyDoKhongLap(ctx,slot);
     const scale = own?.heSo ?? lib.HE_SO_DONG_PHU[terrain];
     const bonus = !own && lib.isWildMasterVacant?.(ctx,slot)
@@ -57,12 +77,12 @@ function caveAt(slot) {
     const factor = site * qi.heSo;
     const rate = lib.tuViMotNamBeQuan(ctx) * factor;
     if (!(rate > 0 && Number.isFinite(rate))) return;
-    const lines = [
-      (own ? 'Your cave ' : 'Cave potential ') + times(factor) + ' · ~' + rounded(rate) + ' cultivation/yr',
-      'Site ' + times(site) + ' · ' + qi.ten + ' qi ' + times(qi.heSo)
-    ];
-    if (block) lines.push('Cannot build here now');
-    return lines;
+    return {
+      stars:caveStars(factor), speed:caveSpeed(factor), own:!!own,
+      rate:'≈ '+rounded(rate)+' cultivation/year', qi:qi.ten+' qi',
+      breakdown:'Site '+times(site)+' · '+qi.ten+' qi '+times(qi.heSo)+' = '+times(factor),
+      warning:block ? 'Cannot build here now' : ''
+    };
   });
 }
 
@@ -224,6 +244,13 @@ function pouchView() {
   return cached = {run,list,tags};
 }
 const sheet = `
+.mod-khoi-noi .qi-score{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap;line-height:1.3;pointer-events:none}
+.mod-khoi-noi .qi-score svg{display:block;width:85px;height:17px;flex:none}
+.mod-khoi-noi .qi-score strong{font-size:13px;color:#285d4f;white-space:nowrap}
+.mod-khoi-noi .qi-score[data-stars="0"] strong,.mod-khoi-noi .qi-score[data-stars="1"] strong,.mod-khoi-noi .qi-score[data-stars="2"] strong,.mod-khoi-noi .qi-warn{color:var(--chu-do,#922721)}
+.mod-khoi-noi .qi-cave-row{display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px;font-size:13px;line-height:1.4}
+.mod-khoi-noi .qi-cave-row button{padding:3px 4px;min-height:28px;background:transparent;border:0;box-shadow:none;font:inherit;color:#285d4f;text-decoration:underline;text-underline-offset:3px}
+.mod-khoi-noi .qi-cave-help{line-height:1.45;padding:3px 7px;border-inline-start:2px solid #988355;white-space:pre-line}
 .bnv .bnv-tui [data-tui][data-qi-tag]::before{
  content:attr(data-qi-tag);position:absolute;pointer-events:none;inset:1px auto auto 1px;width:max-content;height:auto;max-width:none;max-height:none;overflow:visible;
  font-size:clamp(9px,22cqw,11px);font-weight:bold;line-height:1.15;color:#fffef5;background:#146353;
@@ -329,29 +356,90 @@ function displayHook(name, fn) {
     return safe(name,()=>fn(value,args),value);
   }));
 }
+// Small outlined stars stay legible even on devices without a star glyph.
+function starBadge(doc, view) {
+  const box=doc.createElement('span');
+  box.className='qi-score';
+  box.dataset.stars=view.stars;
+  const svgNS='http://www.w3.org/2000/svg';
+  const svg=doc.createElementNS(svgNS,'svg');
+  svg.setAttribute('viewBox','0 0 100 20');
+  svg.setAttribute('role','img');
+  svg.setAttribute('aria-label',view.stars+' out of 5 stars');
+  for(let i=0;i<5;i++) {
+    const star=doc.createElementNS(svgNS,'path');
+    star.setAttribute('d','M10 1.4 12.7 7 19 7.9 14.4 12.3 15.5 18.6 10 15.6 4.5 18.6 5.6 12.3 1 7.9 7.3 7Z');
+    star.setAttribute('transform','translate('+(i*20)+' 0)');
+    star.setAttribute('fill',i<view.stars?'#b77b17':'none');
+    star.setAttribute('stroke',i<view.stars?'#855407':'#897d65');
+    star.setAttribute('stroke-linejoin','round');
+    star.setAttribute('stroke-width','1.25');
+    svg.appendChild(star);
+  }
+  const speed=doc.createElement('strong');
+  speed.textContent=view.speed;
+  box.append(svg,speed);
+  return box;
+}
 function addPlace(host) {
   if (!live || tt.phase === 'boot') return;
   const section = host.closest('details');
+  const heading = section?.querySelector('summary');
+  const doc = host.ownerDocument;
+  let badge, signature, expanded=false;
   function render() {
-    const lines = safe('place',()=>{
+    const view = safe('place',()=>{
       const here = tt.game.noiView?.()?.slot ?? tt.state().run?.viTri;
       return here ? caveAt(here) : null;
     });
-    if (section) section.hidden = !lines?.length;
-    if (!lines?.length) { host.replaceChildren(); return; }
-    const rows = lines.map((s,i)=>{
-      const el = host.ownerDocument.createElement('div');
-      el.textContent = s;
-      if (!i) el.style.fontWeight='600';
-      return el;
-    });
-    host.replaceChildren(...rows);
+    if (section) section.hidden = !view;
+    const next=JSON.stringify(view);
+    if (signature===next && badge?.parentElement) return;
+    signature=next;
+    badge?.remove();
+    host.replaceChildren();
+    if (!view) return;
+    badge=starBadge(doc,view);
+    (heading||host).appendChild(badge);
+    if (view.warning) {
+      const warn=doc.createElement('div');
+      warn.className='qi-warn';
+      warn.textContent=view.warning;
+      host.appendChild(warn);
+    }
+    if (!view.rate) return;
+    const row=doc.createElement('div'),btn=doc.createElement('button'),info=doc.createElement('div');
+    row.className='qi-cave-row';
+    row.textContent=(view.own?'Your cave · ':'')+view.rate;
+    info.className='qi-cave-help';
+    info.textContent=[
+      view.breakdown,
+      'Compare cultivation speed with an ordinary cave in moderate qi.',
+      '0★  Unavailable',
+      '1★  More than 15% slower',
+      '2★  Up to 15% slower',
+      '3★  Standard to under 15% faster',
+      '4★  15% to under 40% faster',
+      '5★  At least 40% faster',
+      'Safety and breakthrough odds are separate.'
+    ].join('\n');
+    btn.type='button';
+    function showDetails(){
+      info.hidden=!expanded;
+      btn.textContent=expanded?'Hide details':'Details';
+      btn.setAttribute('aria-expanded',String(expanded));
+    }
+    btn.addEventListener('click',ev=>{ev.stopPropagation();expanded=!expanded;showDetails()});
+    showDetails();
+    row.appendChild(btn);
+    host.append(row,info);
   }
   render();
-  return tt.subscribe(render);
+  const stop=tt.subscribe(render);
+  return ()=>{stop?.();badge?.remove();};
 }
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight', version:'1.0.1', apiVersion:1,
+  id:ID, name:'Quiet Insight', version:'1.1.0', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
     displayHook('characterStats', (rows)=>{
@@ -361,7 +449,7 @@ function addPlace(host) {
     });
     displayHook('mapTooltip',(rows,info)=>{
       if (!info.slot) return rows;
-      const label=caveAt(info.slot);
+      const label=caveTooltip(caveAt(info.slot));
       return label?.length ? [...rows,...label] : rows;
     });
     displayHook('itemCard',(card,info)=>{
@@ -377,7 +465,7 @@ function addPlace(host) {
     // Restoring a save can mount the location panel before the map finishes
     // loading. Register it here so its first render can read and subscribe.
     safe('place registration',()=>handle.ui.addSlot('placeInfo',{
-      id:'cave',title:'Cave efficacy',mount:addPlace
+      id:'cave',title:'Cave rating',mount:addPlace
     }));
     safe('mobile interface',attach);
   }

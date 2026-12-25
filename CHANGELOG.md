@@ -2,6 +2,13 @@
 
 Original build dates, newest first. Each download contains the complete mod for that version.
 
+## v1.1.0 · Cave star ratings
+
+22 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.1.0.zip)
+
+- Compare visited sites on a 0–5 star scale. Zero marks an unavailable site. The speed comparison uses an ordinary cave with moderate qi as its reference.
+- Expand **Details** to see the site and qi multipliers. The panel also flags locations where you cannot build.
+
 ## v1.0.1 · Location panel startup fix
 
 22 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.0.1.zip)
