@@ -1,4 +1,4 @@
-// Quiet Insight 1.4.1  |  Myriad Fates, mod API v1
+// Quiet Insight 1.4.2  |  Myriad Fates, mod API v1
 // Display helpers plus an optional rule for new herb plantings.
 (() => {
 'use strict';
@@ -559,8 +559,10 @@ function updateTrials() {
   let row=card.querySelector(':scope > .qi-trials');
   const bars=card.querySelectorAll(':scope > .hud-thanh:not(.qi-trials)');
   const anchor=bars[bars.length-1];
-  // Skip secret realms, partial renders and builds with a native fourth meter.
-  if (bars.length!==3 || card.hasAttribute('data-hud-cover')) { row?.remove(); return; }
+  // Bottleneck adds a native bar before Vitality. Keep Trials below Longevity.
+  const nativeTrials=Array.from(bars).some(bar=>
+    /^(?:Trials|Lịch luyện|历练|歷練)$/i.test((bar.firstElementChild?.textContent || '').trim()));
+  if (bars.length<3 || nativeTrials || card.hasAttribute('data-hud-cover')) { row?.remove(); return; }
   const run=tt.state().run;
   if (!run || run.ketThuc || run.realmTrip) { row?.remove(); return; }
   if (!trialViews.has(run)) trialViews.set(run,read(trialView));
@@ -677,6 +679,12 @@ const sheet = `
 }
 @media(orientation:landscape) and (max-height:520px) and (min-width:701px){
   .hud-danh[data-qi-funds]>.qi-stones{padding-right:6px}
+}
+.hud-trang-thai>.hud-thanh:has(>.hud-phu.chu-do:last-child){
+  grid-template-columns:calc(62px * var(--co-chu,1)) minmax(20px,1fr) fit-content(55%);
+}
+.hud-trang-thai>.hud-thanh>.hud-phu.chu-do:last-child{
+  white-space:normal;overflow-wrap:anywhere;min-width:0;line-height:1.2;justify-self:end;
 }
 .hud-trang-thai .qi-trials{cursor:pointer}
 .qi-trials>:first-child{justify-self:start;border-bottom:1px dotted currentColor}
@@ -893,7 +901,7 @@ function addPlace(host) {
   return ()=>{stop?.();badge?.remove();};
 }
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight', version:'1.4.1', apiVersion:1,
+  id:ID, name:'Quiet Insight', version:'1.4.2', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
     setupItems(handle);

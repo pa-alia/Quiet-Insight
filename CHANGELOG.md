@@ -2,6 +2,13 @@
 
 Original build dates, newest first. Each download contains the complete mod for that version.
 
+## v1.4.2 · Trials during bottlenecks
+
+23 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.4.2.zip)
+
+- Fixed the Trials meter disappearing when the **Bottleneck** bar appears. It now stays below **Longevity**.
+- Avoided a duplicate meter when the game already shows Trials. Long warning text wraps on narrow screens.
+
 ## v1.4.1 · Spirit Stones at a glance
 
 23 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.4.1.zip)
