@@ -7,7 +7,7 @@ permissions:
   contents: write
 jobs:
   publish:
-    if: github.repository == 'pa-alia/Quiet-Insight' && github.event.before == '969f1ee6a5e0a657a714cc6a5c3c20910f3f900b'
+    if: github.repository == 'pa-alia/Quiet-Insight' && github.event.before == '288f31755a509feaec67c382493da91c7b4c94bf'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -33,9 +33,9 @@ jobs:
           while read -r version commit checksum; do
             zip="Quiet-Insight-$version.zip"
             tag="v$version"
-            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/downloads/$zip?ref=$commit" > "$zip"
+            gh api --jq '.content' "repos/$GH_REPO/contents/downloads/$zip?ref=$commit" | base64 --decode > "$zip"
             echo "$checksum  $zip" | sha256sum --check
-            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/notes/$tag.md?ref=$commit" > "$tag.md"
+            gh api --jq '.content' "repos/$GH_REPO/contents/notes/$tag.md?ref=$commit" | base64 --decode > "$tag.md"
             grep -Fq "## $tag · " "$tag.md"
             grep -Fq "$checksum" "$tag.md"
           done < builds.txt
