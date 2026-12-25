@@ -1,9 +1,9 @@
 id: quiet_insight
 name: Quiet Insight
-version: "1.2.0"
+version: "1.3.0"
 api_version: 1
 author: "OpenAI"
-description: "Cave ratings, time to the next realm and familiar item badges. Display only until you enable faster cave herbs."
+description: "Familiar badges in inventories and trades, last visits on the map, cave ratings and time to the next realm. Faster cave herbs are optional."
 options:
   - key: herb_growth
     type: bool

@@ -2,6 +2,14 @@
 
 Original build dates, newest first. Each download contains the complete mod for that version.
 
+## v1.3.0 · Visit history and familiar badges in more places
+
+23 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.3.0.zip)
+
+- Select a location on the map to check your last visit. The mod distinguishes unvisited places, known dates, approximate years and visits with no recorded date.
+- Visit history stays on the device for each life. It may stay behind when you transfer a save.
+- Familiar badges now appear in supported trading, hand-in and material selection screens. You can check an item’s uses before buying it or giving it away.
+
 ## v1.2.0 · Faster cave herbs
 
 22 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.2.0.zip)

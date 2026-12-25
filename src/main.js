@@ -1,4 +1,4 @@
-// Quiet Insight 1.2.0  |  Myriad Fates, mod API v1
+// Quiet Insight 1.3.0  |  Myriad Fates, mod API v1
 // Display helpers plus an optional rule for new herb plantings.
 (() => {
 'use strict';
@@ -184,7 +184,7 @@ function forecast() {
 // Read-only item uses for the player's entire familiar pouch, including reserves.
 // Ask the public mod API about each individual. No feeding, planning or equipping
 // actions run here, and we never initialize a missing familiars array in the save.
-function makePetIndex(tt, run) {
+function makePetIndex(tt, run, catalog = false) {
   const result = new Map();
   const owner = run?.nhanVat;
   const pets = owner?.familiars?.filter(p =>
@@ -209,11 +209,14 @@ function makePetIndex(tt, run) {
     if (owner.kinhMach?.manh && bag?.soTrongTui?.(owner, id) <= 0) continue;
     stock.set(id, item);
   }
-  if (!stock.size) return result;
+  // Merchants, chests and material pickers can display items we don't own.
+  // Cache the evolution plans once, then check only IDs actually rendered.
+  if (!catalog && !stock.size) return result;
+  const meals = [];
 
   const uses = new Map();
   function mark(id, priority, tag, detail) {
-    if (!stock.has(id)) return;
+    if (!id || (!catalog && !stock.has(id))) return;
     if (!uses.has(id)) uses.set(id, []);
     uses.get(id).push({ priority, tag, detail });
   }
@@ -253,7 +256,7 @@ function makePetIndex(tt, run) {
       }
     }
 
-    for (const [id, item] of stock) {
+    meals.push((id, item) => {
       const standard = item.cho_an?.loai?.includes(pet.kind);
       if (canFeed) {
         if (gu) {
@@ -277,16 +280,187 @@ function makePetIndex(tt, run) {
           mark(id, 1, 'Train', name + ' · Suitable grade for skill changes');
         }
       }
-    }
+    });
   }
 
-  for (const [id, entries] of uses) {
+  function get(id) {
+    if (!id || result.has(id)) return result.get(id);
+    const item = catalog ? data.items.get(id) : stock.get(id);
+    if (!item) return;
+    for (const check of meals) check(id, item);
+    const entries = uses.get(id);
+    if (!entries?.length) {
+      if (catalog) result.set(id, null);
+      return;
+    }
     entries.sort((a, b) => b.priority - a.priority);
     const lines = new Set(entries.map(e => e.detail));
     if (owner.lockedItems?.includes(id)) lines.add('Item locked');
     result.set(id, { tag: entries[0].tag, detail: [...lines].join('\n') });
+    return result.get(id);
   }
+  if (catalog) return {get};
+  for (const id of stock.keys()) get(id);
   return result;
+}
+// This is a per-life notebook on this device. No game-state changes or extra
+// actions are required. Map previews never write to the notebook.
+let notebook, inlineVisits = false;
+function visitKey(run) {
+  return ID+'.visits.1.'+JSON.stringify([run.banDo,run.seed,run.kiep,run.xuatPhat,run.namBatDau]);
+}
+function trackVisits() {
+  const run=tt.state()?.run;
+  if (!run?.viTri || !Number.isFinite(run.nam) || run.ketThuc) {
+    notebook=null;
+    return;
+  }
+  const key=visitKey(run), slot=run.viTri, now=run.nam;
+  const changed=key!==notebook?.key;
+  let dirty=false;
+  if (changed) {
+    const stored=safe('local visit history',()=>JSON.parse(localStorage.getItem(key)||'{}'),{});
+    notebook={key,dates:Object.create(null)};
+    for(const [id,date] of Object.entries(stored || {})) {
+      if(Number.isFinite(date) && date<=now && run.daKhamPha?.includes(id)) notebook.dates[id]=date;
+      else dirty=true;
+    }
+  }
+  const book=notebook;
+  // Rolling back a save must not reveal entries from later in this life.
+  if(now<book.time || (book.here && book.here!==slot && !run.daKhamPha?.includes(book.here))) {
+    for(const [id,date] of Object.entries(book.dates)) {
+      if(date>now || !run.daKhamPha?.includes(id)) delete book.dates[id];
+    }
+    book.here=null;
+    dirty=true;
+  }
+  if(book.here!==slot) {
+    // The time before departure excludes time spent on the road.
+    if(book.here) book.dates[book.here]=book.time;
+    book.dates[slot]=now;
+    book.here=slot;
+    dirty=true;
+  }
+  book.time=now;
+  if(dirty) safe('local visit history',()=>localStorage.setItem(key,JSON.stringify(book.dates)));
+}
+function visitNote(slot) {
+  if(!live || !slot) return;
+  const run=tt.state().run;
+  if(!run || run.ketThuc) return;
+  if(run.viTri===slot) return 'Visiting now';
+  if(!run.daKhamPha?.includes(slot)) return 'Not yet visited';
+  let date=notebook?.key===visitKey(run)?notebook.dates[slot]:undefined;
+  if(!Number.isFinite(date)) {
+    // An established cave may retain an actual visit date from before install.
+    date=read((ctx,lib)=>lib.dongPhuTai?.(ctx,slot)?.lastVisit);
+  }
+  if(Number.isFinite(date) && date<=run.nam) {
+    const year=Math.floor(date);
+    const month=Math.min(12,Math.floor((date-year)*12+1e-7)+1);
+    return 'Last visit Y'+year+' M'+month;
+  }
+  // Only use the structured travel events, never a mention in quest text.
+  // The log rounds years, so there is no reliable month for these entries.
+  const log=run.log || [];
+  for(let i=log.length-1;i>=0;i--) {
+    const {msg,nam}=log[i];
+    if(!msg || !Number.isFinite(nam) || nam>run.nam+0.051) continue;
+    const id=msg.k==='Thuyền tuyến {tuyen} cập bến {ben}.' ? msg.p?.ben?.noi :
+      ['Ngươi đi tới {noi} ({thoi}).','Ngươi đi tới {noi} ({thoi}, có qua đò).',
+       'Ngươi truyền tống tới {noi} (0,05 năm).'].includes(msg.k) ? msg.p?.noi?.noi : null;
+    if(id===slot) return 'Last visit ≈ Y'+Math.floor(nam);
+  }
+  return 'Last visit unknown';
+}
+function setupVisits(handle) {
+  handle.patch('hud/MapPanel','NodeInfo',base=>function(props) {
+    const panel=base.call(this,props);
+    if(!live || !panel) return panel;
+    return safe('visit line',()=>{
+      const R=tt.React;
+      const rows=panel.props.children;
+      if(!Array.isArray(rows)) return panel;
+      const last=rows[rows.length-1];
+      const note=visitNote(props.slot);
+      if(!note || !R.isValidElement(last) || last.props.className!=='hud-phu') return panel;
+      const travel=last.props.children;
+      const info=R.createElement('span',{className:'qi-last'},' · '+note);
+      const line=R.cloneElement(last,{},...(Array.isArray(travel)?travel:[travel]),info);
+      return R.cloneElement(panel,{},...rows.slice(0,-1),line);
+    },panel);
+  });
+  inlineVisits=true;
+}
+function compactVisits() {
+  return !inlineVisits || safe('compact view',()=>localStorage.getItem('thanhThiGon')==='1',false);
+}
+// Mark shared game renderers with the real item ID. Localized labels,
+// sorted slots and prices are deliberately not used to identify an item.
+const badgeTargets='.bnv-tt-anh.qi-item,.bnv-o.qi-item,.bnv-pham.qi-item,.bnv-tui [data-tui],.qi-small,[data-qi-tag]';
+function identify(cls,item) {
+  if(!item?.id) return cls;
+  return (cls ? cls+' ' : '')+'qi-item qi-id-'+encodeURIComponent(item.id);
+}
+function setupItems(handle) {
+  safe('tile markers',()=>handle.patch('hud/ui/itemTileLook','itemTileLook',base=>function(item,...args){
+    const look=base.call(this,item,...args);
+    return safe('tile ID',()=>({...look,className:identify(look.className,item)}),look);
+  }));
+  safe('item names',()=>handle.patch('hud/ui/Item','phamClass',base=>function(item,...args){
+    const cls=base.call(this,item,...args);
+    return safe('name ID',()=>identify(cls,item),cls);
+  }));
+  // Some material pickers consist solely of an icon, with no item tile.
+  // Keep the icon itself and its loading/error handlers intact.
+  safe('small resources',()=>handle.patch('hud/ui/ItemIcon','ItemIcon',base=>function(props){
+    const icon=base.call(this,props);
+    if(!live || !icon || !props.it?.id || props.size===undefined ||
+       props.className?.includes('bnv-anh')) return icon;
+    return safe('resource icon',()=>{
+      const R=tt.React;
+      if (!pouchView().tags.get(props.it.id)) return icon;
+      return R.createElement('span',{className:identify('qi-small',props.it)},icon);
+    },icon);
+  }));
+}
+function applyBadge(cell,use) {
+  if (use) {
+    if (cell.dataset.qiTag!==use.tag) cell.dataset.qiTag=use.tag;
+    if (!cell.hasAttribute('data-qi-help') || cell.title!==cell.dataset.qiHelp)
+      cell.dataset.qiOld=cell.getAttribute('title') || '';
+    const help=[cell.dataset.qiOld,use.detail].filter(Boolean).join('\n');
+    if (cell.dataset.qiHelp!==help) cell.dataset.qiHelp=help;
+    if (cell.title!==help) cell.title=help;
+  } else if (cell.hasAttribute('data-qi-tag')) {
+    if (cell.title===cell.dataset.qiHelp) {
+      if (cell.dataset.qiOld) cell.title=cell.dataset.qiOld;
+      else cell.removeAttribute('title');
+    }
+    delete cell.dataset.qiOld;
+    delete cell.dataset.qiTag;
+    delete cell.dataset.qiHelp;
+  }
+}
+function decorateItems() {
+  const cells=document.querySelectorAll(badgeTargets);
+  if(!cells.length) return;
+  const {list,tags}=pouchView();
+  for(const cell of cells) {
+    let id;
+    if(cell.matches('.qi-item')) {
+      const token=Array.from(cell.classList).find(n=>n.startsWith('qi-id-'));
+      if(token) id=decodeURIComponent(token.slice(6));
+    } else if(cell.hasAttribute('data-tui')) id=list[Number(cell.dataset.tui)];
+    // When an icon, name and/or grade occur together, give just one badge.
+    if(cell.matches('.trong,.ui-item-option>.bnv-pham') ||
+       (cell.matches('.qi-small') && (cell.closest('.bnv-o,.ui-item-name,.ui-item-option,.km-manh') ||
+         cell.parentElement.querySelector(':scope>.bnv-pham.qi-item') ||
+         cell.closest('.ui-card-media')?.parentElement?.querySelector('.ui-card-title .bnv-pham.qi-item')))) id=null;
+    const use=id && safe('familiar needs',()=>tags.get(id));
+    applyBadge(cell,use);
+  }
 }
 
 let cached, prognosis;
@@ -295,7 +469,7 @@ function pouchView() {
   const nv = run?.nhanVat;
   if (cached && cached.run === run) return cached;
   const list = live && nv?.familiars?.length ? tt.core.index.bayTui(nv,tt.content) : [];
-  const tags = list.length ? safe('familiar items',()=>makePetIndex(tt,run),new Map()) : new Map();
+  const tags = live && nv?.familiars?.length ? safe('familiar items',()=>makePetIndex(tt,run,true),new Map()) : new Map();
   return cached = {run,list,tags};
 }
 const sheet = `
@@ -307,16 +481,24 @@ const sheet = `
 .mod-khoi-noi .qi-cave-row button{padding:3px 4px;min-height:28px;background:transparent;border:0;box-shadow:none;font:inherit;color:#285d4f;text-decoration:underline;text-underline-offset:3px}
 .mod-khoi-noi .qi-cave-help{line-height:1.45;padding:3px 7px;border-inline-start:2px solid #988355;white-space:pre-line}
 .mod-khoi-noi .qi-herbs{color:#285d4f;font-size:13px;line-height:1.4}
-.bnv .bnv-tui [data-tui][data-qi-tag]::before{
- content:attr(data-qi-tag);position:absolute;pointer-events:none;inset:1px auto auto 1px;width:max-content;height:auto;max-width:none;max-height:none;overflow:visible;
- font-size:clamp(9px,22cqw,11px);font-weight:bold;line-height:1.15;color:#fffef5;background:#146353;
- border-radius:3px;padding:1px 3px;z-index:3;box-shadow:0 0 0 1px #fff6da99;
+.hud-the .qi-last{color:#246052;white-space:nowrap;font-weight:600}
+.ui-bulk-sell-name .bnv-pham[data-qi-tag]{white-space:normal;line-height:1.25;overflow-wrap:anywhere}
+.qi-small:not([data-qi-tag]){display:contents}
+.qi-small{display:inline-flex;position:relative;vertical-align:middle;flex:none}
+[data-qi-tag]::before{
+ content:attr(data-qi-tag);pointer-events:none;display:inline-block;box-sizing:border-box;width:max-content;height:auto;max-width:none;max-height:none;overflow:visible;
+ font-size:10px;font-weight:bold;line-height:1.15;color:#fffef5;background:#146353;text-shadow:none;
+ border-radius:3px;padding:1px 3px;z-index:3;box-shadow:0 0 0 1px #fff6da99;white-space:nowrap;
 }
-.bnv .bnv-tui [data-qi-tag="Evo"]::before{background:#863519}
-.bnv .bnv-tui [data-qi-tag="Aid"]::before{background:#865620}
-.bnv .bnv-tui [data-qi-tag="Feed"]::before{background:#3b596c}
-.bnv .bnv-tui [data-qi-tag]:has(.ui-item-lock)::before{inset:18px auto auto 1px}
-.bnv .bnv-tui [data-qi-tag="Train"]::before{background:#54417c}
+.bnv-tt-anh[data-qi-tag]{position:relative}
+.bnv-tt-anh[data-qi-tag]::before,.bnv-o[data-qi-tag]::before,.qi-small[data-qi-tag]::before{position:absolute;inset:1px auto auto 1px}
+.bnv-pham[data-qi-tag]::before{position:static;vertical-align:.1em;margin-inline-end:4px}
+.ui-item-mini[data-qi-tag]::before,.qi-small[data-qi-tag]::before{font-size:8px;padding:1px 2px;inset:-2px auto auto -1px}
+[data-qi-tag="Evo"]::before{background:#863519}
+[data-qi-tag="Aid"]::before{background:#865620}
+[data-qi-tag="Feed"]::before{background:#3b596c}
+.bnv-o[data-qi-tag]:has(.ui-item-lock)::before{inset:18px auto auto 1px}
+[data-qi-tag="Train"]::before{background:#54417c}
 .bnv .bnv-ds[data-qi-foundation]{display:flex;flex-direction:column;reading-flow:flex-visual}
 .bnv .bnv-ds[data-qi-foundation]>div{flex-shrink:0}
 .bnv .bnv-ds[data-qi-foundation]>[data-qi-rate]~div:not([data-qi-time]){order:1}
@@ -359,50 +541,43 @@ function decorate() {
     el.toggleAttribute('data-qi-late',prognosis.value.startsWith('!'));
     el.setAttribute('aria-label', ROW + ' ' + prognosis.value + '. ' + prognosis.detail);
   }
-  const cells = card.querySelectorAll('.bnv-tui [data-tui]');
-  if (!cells.length) return;
-  const {list,tags} = pouchView();
-  for (const cell of cells) {
-    const use = tags.get(list[Number(cell.dataset.tui)]);
-    if (use && !cell.classList.contains('trong')) {
-      cell.dataset.qiTag = use.tag;
-      if (!cell.hasAttribute('data-qi-help')) cell.dataset.qiOld = cell.getAttribute('title') || '';
-      cell.dataset.qiHelp = use.detail;
-      cell.title = use.detail;
-    } else if (cell.hasAttribute('data-qi-tag')) {
-      if (cell.title === cell.dataset.qiHelp) {
-        if (cell.dataset.qiOld) cell.title = cell.dataset.qiOld;
-        else cell.removeAttribute('title');
-      }
-      delete cell.dataset.qiOld;
-      delete cell.dataset.qiTag;
-      delete cell.dataset.qiHelp;
-    }
-  }
 }
 function attach() {
   const style = document.createElement('style');
   style.id = 'quiet-insight-styles';
   style.textContent = sheet;
   document.head.appendChild(style);
-  // Only the open character sheet needs decorating. Pouch cells use their true
-  // slot number. Filtering, sorting or moving a stack will not shift badges.
+  const selector='.bnv,'+badgeTargets;
   let pending = false;
   function plan() {
     if (pending) return;
     pending = true;
-    requestAnimationFrame(()=>{pending=false;safe('pouch badges',decorate);});
+    requestAnimationFrame(()=>{
+      pending=false;
+      safe('character panel',decorate);
+      safe('resource badges',decorateItems);
+    });
   }
   const changes = new MutationObserver(records => {
+    if(pending) return;
     for (const change of records) {
-      if (change.target.closest?.('.bnv')) return plan();
+      if (change.type==='attributes') {
+        if (change.target.matches('.qi-item,[data-qi-tag],[data-tui]')) return plan();
+        continue;
+      }
+      if (change.target.closest?.('.bnv,.qi-item')) return plan();
       for (const el of change.addedNodes) {
-        if (el.nodeType === 1 && (el.matches('.bnv') || el.querySelector('.bnv'))) return plan();
+        if (el.nodeType === 1 && (el.matches(selector) || el.querySelector(selector))) return plan();
       }
     }
   });
-  changes.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-tui']});
-  tt.subscribe(()=>{cached=null;if(document.querySelector('.bnv')) plan()});
+  changes.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-tui','class']});
+  safe('visit tracking',trackVisits);
+  tt.subscribe(()=>{
+    cached=null;
+    safe('visit tracking',trackVisits);
+    if(document.querySelector(selector)) plan();
+  });
   plan();
 }
 function displayHook(name, fn) {
@@ -503,9 +678,11 @@ function addPlace(host) {
   return ()=>{stop?.();badge?.remove();};
 }
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight', version:'1.2.0', apiVersion:1,
+  id:ID, name:'Quiet Insight', version:'1.3.0', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
+    setupItems(handle);
+    safe('travel display',()=>setupVisits(handle));
     safe('herb growth',()=>setupGardens(handle));
     displayHook('characterStats', (rows)=>{
       prognosis=forecast();
@@ -515,6 +692,10 @@ function addPlace(host) {
     displayHook('mapTooltip',(rows,info)=>{
       if (!info.slot) return rows;
       const label=caveTooltip(caveAt(info.slot));
+      if(compactVisits()) {
+        const note=visitNote(info.slot);
+        if(note) label.unshift(note);
+      }
       return label?.length ? [...rows,...label] : rows;
     });
     displayHook('itemCard',(card,info)=>{
