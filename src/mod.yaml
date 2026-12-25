@@ -1,9 +1,9 @@
 id: quiet_insight
 name: Quiet Insight
-version: "1.4.0"
+version: "1.4.1"
 api_version: 1
 author: "OpenAI"
-description: "Map Trials meter with full-speed seclusion time, familiar item badges, visit history, cave ratings and time to the next realm. Faster cave herbs are optional."
+description: "Always-visible Spirit Stones, Trials and full-speed seclusion time, familiar item badges, visit history, cave ratings and time to the next realm. Faster cave herbs are optional."
 options:
   - key: herb_growth
     type: bool

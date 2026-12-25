@@ -2,6 +2,13 @@
 
 Original build dates, newest first. Each download contains the complete mod for that version.
 
+## v1.4.1 · Spirit Stones at a glance
+
+23 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.4.1.zip)
+
+- Moved the Spirit Stone icon and balance to the top right of the character card. The balance stays visible when you collapse the card.
+- Kept the injury tooltip accessible in the expanded view.
+
 ## v1.4.0 · Trials meter
 
 23 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.4.0.zip)

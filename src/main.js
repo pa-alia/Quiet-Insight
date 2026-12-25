@@ -1,4 +1,4 @@
-// Quiet Insight 1.4.0  |  Myriad Fates, mod API v1
+// Quiet Insight 1.4.1  |  Myriad Fates, mod API v1
 // Display helpers plus an optional rule for new herb plantings.
 (() => {
 'use strict';
@@ -598,6 +598,52 @@ function updateTrials() {
   row.setAttribute('aria-label','Trials '+points+'. '+v.detail);
 }
 
+// Mirror the game's formatted balance in the name line, which stays visible
+// when the player folds the card. Leave all of the game's own nodes in place.
+let stoneIcon;
+function updateStones() {
+  const card=document.querySelector(trialCard);
+  const heading=card?.querySelector(':scope > .hud-danh');
+  if (!heading?.querySelector(':scope > .ten')) return;
+  const source=card.querySelector(':scope > .hud-phu > .linh-thach');
+  const original=source?.parentElement;
+  let wallet=heading.querySelector(':scope > .qi-stones');
+  const value=tt.state().run?.nhanVat?.linhThach;
+  const balance=source?.querySelector('b')?.textContent?.trim() ||
+    (Number.isFinite(value)?value.toLocaleString('en'):'');
+  if (!balance) {
+    wallet?.remove();
+    heading.removeAttribute('data-qi-funds');
+    original?.removeAttribute('data-qi-balance');
+    return;
+  }
+  const icon=source?.querySelector('img');
+  if (icon?.src) stoneIcon=icon.src;
+  if (!wallet) {
+    wallet=document.createElement('span');
+    wallet.className='qi-stones linh-thach';
+    wallet.setAttribute('role','img');
+    wallet.appendChild(document.createElement('b'));
+    heading.appendChild(wallet);
+    heading.setAttribute('data-qi-funds','');
+  }
+  if (stoneIcon && wallet.querySelector('img')?.src!==stoneIcon) {
+    const img=document.createElement('img');
+    img.className='vat-anh';img.alt='';img.draggable=false;img.src=stoneIcon;
+    img.onerror=()=>{img.hidden=true;wallet.setAttribute('data-no-icon','')};
+    wallet.removeAttribute('data-no-icon');
+    wallet.querySelector('img')?.remove();
+    wallet.prepend(img);
+  }
+  const number=wallet.querySelector('b');
+  if (number.textContent!==balance) {
+    number.textContent=balance;
+    wallet.setAttribute('aria-label',balance+' Spirit Stones');
+  }
+  // The original row also carries the wound tooltip. Hide only its money.
+  if (original) original.dataset.qiBalance=original.childElementCount>1?'injury':'only';
+}
+
 
 let cached, prognosis;
 function pouchView() {
@@ -609,6 +655,29 @@ function pouchView() {
   return cached = {run,list,tags};
 }
 const sheet = `
+.hud-trang-thai .hud-danh[data-qi-funds]{grid-template-columns:minmax(0,1fr) auto;column-gap:6px}
+.hud-trang-thai .hud-danh[data-qi-funds]>.ten:first-child{padding-right:0}
+.hud-danh[data-qi-funds]>:not(:first-child):not(.qi-stones){grid-column:1/-1}
+.hud-danh[data-qi-funds]>.qi-stones{
+  grid-area:1/2;align-self:center;justify-self:end;padding-right:35px;
+  line-height:1.3;font-size:calc(13px * var(--co-chu,1));font-variant-numeric:tabular-nums;
+}
+.qi-stones b:only-child::after,.qi-stones[data-no-icon] b::after{content:' SS'}
+.hud-trang-thai>[data-qi-balance="only"],.hud-trang-thai>[data-qi-balance]>.linh-thach{display:none}
+.hud-trang-thai>[data-qi-balance="injury"]{font-size:0}
+.hud-trang-thai>[data-qi-balance="injury"]>:not(.linh-thach){font-size:calc(12px * var(--co-chu,1))}
+@container (max-width:300px){
+  .hud-trang-thai .hud-danh[data-qi-funds]>.ten:first-child{font-size:calc(14px * var(--co-chu,1))}
+  .hud-danh[data-qi-funds]>.qi-stones{font-size:calc(12px * var(--co-chu,1));padding-right:32px}
+}
+@container (min-width:480px){
+  .hud-trang-thai .hud-danh[data-qi-funds]{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;column-gap:12px}
+  .hud-danh[data-qi-funds]>:not(:first-child):not(.qi-stones){grid-column:auto}
+  .hud-danh[data-qi-funds]>.qi-stones{grid-column:3}
+}
+@media(orientation:landscape) and (max-height:520px) and (min-width:701px){
+  .hud-danh[data-qi-funds]>.qi-stones{padding-right:6px}
+}
 .hud-trang-thai .qi-trials{cursor:pointer}
 .qi-trials>:first-child{justify-self:start;border-bottom:1px dotted currentColor}
 .qi-trials .hud-phu{color:#285d4f;font-variant-numeric:tabular-nums;font-size:.95em}
@@ -698,6 +767,7 @@ function attach() {
     pending = true;
     requestAnimationFrame(()=>{
       pending=false;
+      safe('Spirit Stones',updateStones);
       safe('Trials bar',updateTrials);
       safe('character panel',decorate);
       safe('resource badges',decorateItems);
@@ -823,7 +893,7 @@ function addPlace(host) {
   return ()=>{stop?.();badge?.remove();};
 }
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight', version:'1.4.0', apiVersion:1,
+  id:ID, name:'Quiet Insight', version:'1.4.1', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
     setupItems(handle);
