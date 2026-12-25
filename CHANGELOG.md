@@ -1,0 +1,13 @@
+# Quiet Insight changelog
+
+Original build dates, newest first. Each download contains the complete mod for that version.
+
+## v1.0.0 · Cave estimates, realm forecast and familiar badges
+
+22 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.0.0.zip)
+
+- Check estimated cultivation per year at a cave site you’ve visited. Open the details to see how the site and its qi affect the estimate.
+- In **Foundation**, tap **Time to next realm** for a breakdown. It accounts for bottlenecks and the slowdown after Trials run out. The forecast assumes uninterrupted seclusion here, no pills and one successful breakthrough attempt.
+- See which items in your pouch can help your beasts and Gu. Open an item to check which familiar can use it and how.
+
+The first release adds information to the English interface and leaves gameplay unchanged.
