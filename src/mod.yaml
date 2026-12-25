@@ -1,6 +1,12 @@
 id: quiet_insight
 name: Quiet Insight
-version: "1.1.0"
+version: "1.2.0"
 api_version: 1
 author: "OpenAI"
-description: "Cave ratings from 0 to 5 stars at visited sites, time to the next major realm in Foundation, and pouch badges for your beasts and Gu. English. Display only."
+description: "Cave ratings, time to the next realm and familiar item badges. Display only until you enable faster cave herbs."
+options:
+  - key: herb_growth
+    type: bool
+    default: false
+    label: "Faster cave herbs"
+    hint: "New plantings grow 10% faster at 4 stars and 25% faster at 5 stars. Reload to apply. Sparring is unavailable while enabled."

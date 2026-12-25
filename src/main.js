@@ -1,5 +1,5 @@
-// Quiet Insight 1.1.0  |  Myriad Fates, mod API v1
-// Display helpers only. No network, storage, gameplay actions or changes to the save.
+// Quiet Insight 1.2.0  |  Myriad Fates, mod API v1
+// Display helpers plus an optional rule for new herb plantings.
 (() => {
 'use strict';
 const ID = 'quiet_insight';
@@ -36,6 +36,58 @@ function caveStars(factor) {
   if (!(factor > 0)) return 0;
   return 1 + [0.85,1,1.15,1.4].filter(t=>factor+1e-9 >= t).length;
 }
+let gardens=false;
+const growthBonus=stars=>stars===5?25:stars===4?10:0;
+function bedBonus(ctx,slot) {
+  if (!gardens || !slot || !ctx?.run) return 0;
+  const lib=tt.core.index;
+  const cave=lib.dongPhuTai(ctx,slot);
+  if (!cave) return 0;
+  // The planting picker passes a smaller context than the planting action.
+  const full=ctx.world?ctx:(live?{...tt.game.env,...ctx}:null);
+  if (!full?.world) return 0;
+  const qi=lib.linhKhiTai(full,slot);
+  return growthBonus(caveStars(cave.heSo * qi.heSo));
+}
+function setupGardens(handle) {
+  if (handle.options?.herb_growth !== true) return;
+  const beds='core/progress/dong_phu', estate='core/progress/estate';
+  const targets=[[beds,'gieoLinhDien'],[beds,'sowYearsAt'],[estate,'tendSeatField'],[beds,'sowYears']];
+  const files=handle.patchable('core/progress/');
+  if (!targets.every(([path,name])=>files.some(f=>f.path===path && f.names.includes(name)))) {
+    throw new Error('This game version lacks one or more planting hooks. Herb growth unchanged.');
+  }
+  // sowYears has no location argument. The three synchronous callers know
+  // which bed is being planted, including auto-sowing at a distant seat.
+  let frame;
+  for (const [path,name] of targets.slice(0,3)) {
+    handle.patch(path,name,original=>function(ctx,...args) {
+      const prior=frame;
+      frame={ctx,slot:name==='gieoLinhDien'?ctx?.run?.viTri:args[0]};
+      try { return original.call(this,ctx,...args); }
+      finally { frame=prior; }
+    });
+  }
+  // Shorten the base duration once, before the game's array calculation.
+  // The game owns the timestamps, the actual harvest and all subsequent care.
+  handle.patch(beds,'sowYears',original=>function(ctx,...args) {
+    const years=original.call(this,ctx,...args);
+    if (!frame || frame.ctx!==ctx || !(years>0 && Number.isFinite(years))) return years;
+    const bonus=safe('herb speed',()=>bedBonus(ctx,frame.slot),0);
+    return bonus?years/(1+bonus/100):years;
+  });
+  gardens=true;
+}
+function herbPreview(item) {
+  if (!gardens || !tt.core.index.canSow(tt.content.items.get(item))) return;
+  return read((ctx,lib)=>{
+    const slot=ctx.run.viTri,bonus=bedBonus(ctx,slot);
+    if (!bonus) return;
+    const years=lib.sowYearsAt(ctx,slot,item);
+    if (Number.isFinite(years) && years>0)
+      return 'Sow here · ≈ '+duration(years)+' (herb growth +'+bonus+'%)';
+  });
+}
 function caveSpeed(factor) {
   const delta = (factor-1)*100;
   if (Math.abs(delta) < 1e-7) return 'Standard speed';
@@ -47,6 +99,7 @@ function caveTooltip(view) {
   const stars = '★'.repeat(view.stars)+'☆'.repeat(5-view.stars);
   const lines = [(view.own?'Your cave ':'Cave ')+stars+' · '+view.speed];
   if (view.rate) lines.push(view.rate+' · '+view.qi);
+  if (view.herbs) lines.push(view.herbs);
   if (view.warning) lines.push(view.warning);
   return lines;
 }
@@ -77,8 +130,10 @@ function caveAt(slot) {
     const factor = site * qi.heSo;
     const rate = lib.tuViMotNamBeQuan(ctx) * factor;
     if (!(rate > 0 && Number.isFinite(rate))) return;
+    const stars=caveStars(factor),growth=gardens?growthBonus(stars):0;
     return {
-      stars:caveStars(factor), speed:caveSpeed(factor), own:!!own,
+      stars, speed:caveSpeed(factor), own:!!own,
+      herbs:growth?'Herb growth +'+growth+'% · New plantings':'',
       rate:'≈ '+rounded(rate)+' cultivation/year', qi:qi.ten+' qi',
       breakdown:'Site '+times(site)+' · '+qi.ten+' qi '+times(qi.heSo)+' = '+times(factor),
       warning:block ? 'Cannot build here now' : ''
@@ -251,6 +306,7 @@ const sheet = `
 .mod-khoi-noi .qi-cave-row{display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px;font-size:13px;line-height:1.4}
 .mod-khoi-noi .qi-cave-row button{padding:3px 4px;min-height:28px;background:transparent;border:0;box-shadow:none;font:inherit;color:#285d4f;text-decoration:underline;text-underline-offset:3px}
 .mod-khoi-noi .qi-cave-help{line-height:1.45;padding:3px 7px;border-inline-start:2px solid #988355;white-space:pre-line}
+.mod-khoi-noi .qi-herbs{color:#285d4f;font-size:13px;line-height:1.4}
 .bnv .bnv-tui [data-tui][data-qi-tag]::before{
  content:attr(data-qi-tag);position:absolute;pointer-events:none;inset:1px auto auto 1px;width:max-content;height:auto;max-width:none;max-height:none;overflow:visible;
  font-size:clamp(9px,22cqw,11px);font-weight:bold;line-height:1.15;color:#fffef5;background:#146353;
@@ -421,7 +477,8 @@ function addPlace(host) {
       '3★  Standard to under 15% faster',
       '4★  15% to under 40% faster',
       '5★  At least 40% faster',
-      'Safety and breakthrough odds are separate.'
+      'Safety and breakthrough odds are separate.',
+      ...(gardens?['Herbs use the rating at sowing. Growth is 10% faster at 4 stars and 25% faster at 5 stars.']:[])
     ].join('\n');
     btn.type='button';
     function showDetails(){
@@ -432,16 +489,24 @@ function addPlace(host) {
     btn.addEventListener('click',ev=>{ev.stopPropagation();expanded=!expanded;showDetails()});
     showDetails();
     row.appendChild(btn);
-    host.append(row,info);
+    host.appendChild(row);
+    if (view.herbs) {
+      const note=doc.createElement('div');
+      note.className='qi-herbs';
+      note.textContent=view.herbs;
+      host.appendChild(note);
+    }
+    host.appendChild(info);
   }
   render();
   const stop=tt.subscribe(render);
   return ()=>{stop?.();badge?.remove();};
 }
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight', version:'1.1.0', apiVersion:1,
+  id:ID, name:'Quiet Insight', version:'1.2.0', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
+    safe('herb growth',()=>setupGardens(handle));
     displayHook('characterStats', (rows)=>{
       prognosis=forecast();
       if (!prognosis || !Array.isArray(rows)) return rows;
@@ -455,8 +520,9 @@ function addPlace(host) {
     displayHook('itemCard',(card,info)=>{
       if (!info.item || info.piece) return card;
       const use=pouchView().tags.get(info.item);
-      if (!use) return card;
-      return {...card,extra:[...(card.extra||[]), ...use.detail.split('\n')]};
+      const herb=safe('herb estimate',()=>herbPreview(info.item));
+      if (!use && !herb) return card;
+      return {...card,extra:[...(card.extra||[]), ...(herb?[herb]:[]), ...(use?use.detail.split('\n'):[])]};
     });
   },
   ready(api,handle) {

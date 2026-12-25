@@ -2,6 +2,13 @@
 
 Original build dates, newest first. Each download contains the complete mod for that version.
 
+## v1.2.0 · Faster cave herbs
+
+22 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.2.0.zip)
+
+- Added **Faster cave herbs**, an optional setting for new plantings. Herbs grow 10% faster in four-star caves and 25% faster in five-star caves. Existing crops keep their maturity dates.
+- Check the growth bonus and estimated growing time before sowing. The setting defaults to off. Reload after changing it. Enabling it disables PvP Sparring.
+
 ## v1.1.0 · Cave star ratings
 
 22 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.1.0.zip)
