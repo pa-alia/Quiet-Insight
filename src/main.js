@@ -1,4 +1,4 @@
-// Quiet Insight 1.3.1  |  Myriad Fates, mod API v1
+// Quiet Insight 1.4.0  |  Myriad Fates, mod API v1
 // Display helpers plus an optional rule for new herb plantings.
 (() => {
 'use strict';
@@ -512,6 +512,92 @@ function decorateItems() {
     applyBadge(cell,use);
   }
 }
+// The map status card already uses these bars on both wide and narrow screens.
+// Keep the readout outside save data and attach it only to the normal map HUD.
+const trialCard = '.hud-trang-thai';
+const trialNumber=new Intl.NumberFormat('en',{maximumFractionDigits:1,useGrouping:false});
+const trialViews=new WeakMap();
+function trialDuration(years) {
+  // Use the same thresholds as the Seclusion panel, with shorter units.
+  if (!(years>0 && Number.isFinite(years))) return '';
+  const days=Math.round(360*years), months=Math.round(12*years);
+  if (days<30) return Math.max(1,days)+'d';
+  if (months<12) return months+'m';
+  return trialNumber.format(years)+'y';
+}
+function trialView(ctx,lib) {
+  const {run}=ctx, nv=run.nhanVat;
+  if (!nv || run.realmTrip) return;
+  const rules=tt.core['progress/lich_luyen'] || {};
+  const get=lib.lichLuyen ?? rules.lichLuyen;
+  const max=lib.lichLuyenToiDa ?? rules.lichLuyenToiDa;
+  const raw=get ? get(nv) : (nv.lichLuyen ?? lib.LICH_LUYEN_DAU ?? rules.LICH_LUYEN_DAU);
+  const cap=max ? max(nv.canhGioi) : (lib.LICH_LUYEN_TOI_DA ?? rules.LICH_LUYEN_TOI_DA)?.[nv.canhGioi];
+  if (!Number.isFinite(raw) || !Number.isFinite(cap) || cap<=0) return;
+  const amount=Math.min(cap,Math.max(0,raw));
+  const count=amount>0 && amount<0.05 ? '<0.1' :
+    amount<cap && amount>cap-0.05 ? '>'+rounded(cap-0.1,1) : trialNumber.format(amount);
+  const slow=lib.HE_SO_NGUNG_TRE_BE_QUAN ?? rules.HE_SO_NGUNG_TRE_BE_QUAN;
+  const penalty=Number.isFinite(slow) ? ' drops to '+rounded(slow*100,1)+'%' : ' slows down';
+  const years=amount>0 ? safe('Trials duration',()=>{
+    const remain=lib.namLichLuyenCon ?? rules.namLichLuyenCon;
+    if (!remain || !lib.tocDoTuLuyen) return;
+    const site=tt.game.cultivationAtLocation ? tt.game.cultivationAtLocation() : lib.chuanBiBeQuan?.(ctx,{});
+    if (site?.chan || !(site?.tuViNam>0)) return;
+    const speed=lib.tocDoTuLuyen(nv,ctx.content);
+    const base=lib.TU_VI_MOI_NAM*speed;
+    if (base>0) return remain(nv,speed,site.tuViNam/base);
+  }) : 0;
+  const time=trialDuration(years);
+  const lead=time ? 'About '+time+' of full-speed seclusion here. ' : '';
+  const detail=lead+'At zero Trials, cultivation in seclusion'+penalty+'. Travel or win battles to refill Trials.';
+  return {amount,cap,count,detail,clock:amount===0?'Empty':time};
+}
+function updateTrials() {
+  const card=document.querySelector(trialCard);
+  if (!card) return;
+  let row=card.querySelector(':scope > .qi-trials');
+  const bars=card.querySelectorAll(':scope > .hud-thanh:not(.qi-trials)');
+  const anchor=bars[bars.length-1];
+  // Skip secret realms, partial renders and builds with a native fourth meter.
+  if (bars.length!==3 || card.hasAttribute('data-hud-cover')) { row?.remove(); return; }
+  const run=tt.state().run;
+  if (!run || run.ketThuc || run.realmTrip) { row?.remove(); return; }
+  if (!trialViews.has(run)) trialViews.set(run,read(trialView));
+  const v=trialViews.get(run);
+  if (!v) { row?.remove(); return; }
+  if (!row) {
+    row=document.createElement('div');
+    row.className='hud-thanh qi-trials';
+    row.tabIndex=0;
+    row.setAttribute('role','button');
+    row.setAttribute('aria-expanded','false');
+    row.addEventListener('click',fold);
+    row.addEventListener('keydown',fold);
+    const label=document.createElement('span'), track=document.createElement('div');
+    label.textContent='Trials';
+    track.className='vach';
+    track.setAttribute('aria-hidden','true');
+    const fill=document.createElement('div');
+    fill.className='day';
+    track.appendChild(fill);
+    const value=document.createElement('span');
+    value.className='hud-phu';
+    row.append(label,track,value);
+  }
+  if (anchor.nextElementSibling!==row) anchor.after(row);
+  const points=v.count+' / '+v.cap;
+  const suffix=v.clock?' · '+v.clock:'';
+  const text=(points.length+suffix.length>15 ? v.count+'/'+v.cap : points)+suffix;
+  if (row.qiTrialView===v) return;
+  row.qiTrialView=v;
+  if (row.lastElementChild.textContent!==text) row.lastElementChild.textContent=text;
+  row.querySelector('.day').style.width=(100*v.amount/v.cap)+'%';
+  row.toggleAttribute('data-empty',v.amount===0);
+  row.dataset.hint=v.detail;
+  row.setAttribute('aria-label','Trials '+points+'. '+v.detail);
+}
+
 
 let cached, prognosis;
 function pouchView() {
@@ -523,6 +609,14 @@ function pouchView() {
   return cached = {run,list,tags};
 }
 const sheet = `
+.hud-trang-thai .qi-trials{cursor:pointer}
+.qi-trials>:first-child{justify-self:start;border-bottom:1px dotted currentColor}
+.qi-trials .hud-phu{color:#285d4f;font-variant-numeric:tabular-nums;font-size:.95em}
+.qi-trials[data-empty] .hud-phu{color:var(--chu-do,#922721)}
+.qi-trials[aria-expanded="true"]::after{
+  grid-column:1/-1;content:attr(data-hint);padding:4px 7px;line-height:1.4;
+  background:#99825a12;border-inline-start:2px solid #988355;
+}
 .mod-khoi-noi .qi-score{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap;line-height:1.3;pointer-events:none}
 .mod-khoi-noi .qi-score svg{display:block;width:85px;height:17px;flex:none}
 .mod-khoi-noi .qi-score strong{font-size:13px;color:#285d4f;white-space:nowrap}
@@ -597,13 +691,14 @@ function attach() {
   style.id = 'quiet-insight-styles';
   style.textContent = sheet;
   document.head.appendChild(style);
-  const selector='.bnv,'+badgeTargets;
+  const selector=trialCard+',.bnv,'+badgeTargets;
   let pending = false;
   function plan() {
     if (pending) return;
     pending = true;
     requestAnimationFrame(()=>{
       pending=false;
+      safe('Trials bar',updateTrials);
       safe('character panel',decorate);
       safe('resource badges',decorateItems);
     });
@@ -615,7 +710,7 @@ function attach() {
         if (change.target.matches('.qi-item,[data-qi-tag],[data-tui]')) return plan();
         continue;
       }
-      if (change.target.closest?.('.bnv,.qi-item')) return plan();
+      if (change.target.matches?.(trialCard) || change.target.closest?.('.bnv,.qi-item')) return plan();
       for (const el of change.addedNodes) {
         if (el.nodeType === 1 && (el.matches(selector) || el.querySelector(selector))) return plan();
       }
@@ -728,7 +823,7 @@ function addPlace(host) {
   return ()=>{stop?.();badge?.remove();};
 }
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight', version:'1.3.1', apiVersion:1,
+  id:ID, name:'Quiet Insight', version:'1.4.0', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
     setupItems(handle);

@@ -2,6 +2,13 @@
 
 Original build dates, newest first. Each download contains the complete mod for that version.
 
+## v1.4.0 · Trials meter
+
+23 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.4.0.zip)
+
+- Added a Trials meter below **Longevity** on the map. It shows your current points, maximum points and estimated time left at full cultivation speed here.
+- Check the meter before entering seclusion. Travel or win battles to replenish Trials.
+
 ## v1.3.1 · Herb growth compatibility
 
 23 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.3.1.zip)
