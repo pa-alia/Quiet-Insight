@@ -1,37 +1,49 @@
 # Quiet Insight
 
-An unofficial mod for **Myriad Fates: Path to Immortality** · English interface · Mod API v1
+An unofficial English-language mod for **Myriad Fates: Path to Immortality** · Mod API v1
 
-[**Download Quiet Insight v1.4.2**](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.4.2.zip) · [Release notes](notes/v1.4.2.md) · [All versions](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
+[**Download v1.5.0**](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.5.0.zip) · [What changed](notes/v1.5.0.md) · [Older versions](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
 
-Compare cave sites, plan your next breakthrough and see what your beasts and Gu can use before you sell an item.
+Track the ingredients you want to keep, see how a potential master feels about you and decide which parts of your clan manor the family should tend while you’re away.
+
+| Crafting ingredients on a hunt | A potential master’s attitude | Family tending at the pond |
+| :---: | :---: | :---: |
+| ![Gear badges on visible hunt drops](images/hunt.png) | ![Two candidates with different attitudes and favor scores](images/master.png) | ![Pond tab with Hand to family to tend switched on](images/pond.png) |
 
 ## Install or update
 
-1. Back up your save. Download **Quiet-Insight-1.4.2.zip** above and leave it zipped.
-2. In the game, open **Settings → Mods → Install mod** and select the file.
-3. Let the game finish reloading. Check that the mod list shows **Quiet Insight 1.4.2**.
+1. Back up your save. Download [Quiet-Insight-1.5.0.zip](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.5.0.zip) and leave it zipped. GitHub’s **Code → Download ZIP** contains the whole project.
+2. Open **Settings → Mods → Install mod**, select the file and let the game reload.
+3. Check for **Quiet Insight 1.5.0** in the mod list, then continue your character.
 
-Each ZIP is a complete build. GitHub’s green **Code** button downloads the entire repository. The game needs the smaller ZIP linked above.
+**Save compatibility.** Browser tests on game builds **0.3.4b** and **0.3.5e** passed an upgrade from Quiet Insight 1.4.2 with an existing character. The native Android app and other game versions remain unverified. If the game temporarily disables mods after a restart, check **Manage mods** before entering seclusion.
 
-## What to look for
+## Try it in your next run
 
-- **Map** · Tap a visited site to compare cave stars, cultivation speed and your last visit. Three stars marks the standard range. Zero marks an unavailable site.
-- **Foundation** · Tap **Time to next realm** to see how much time you’ll spend cultivating and attempting the breakthrough.
-- **Pouch and trade** · **Evo** marks evolution materials, **Aid** optional supplies, **Fav** preferred food, **Feed** usable food and **Train** training items. Tap an item to see who needs it.
-- **Character card** · Check your Spirit Stones even with the card collapsed. Trials shows how long you can cultivate at full speed before slowing down.
+**Keep the right ingredients.** Open **🧩 → Craft targets** on the map. Pick a pill or tool recipe, then look for ⚙ in your pouch, supported trade lists, herb choices and visible hunt drops. A count of **2/3** means you have two and need three for a batch. Marks stay visible when you have enough. They won’t stop you selling an ingredient.
 
-| Last visit and cave rating | Familiar uses before a sale | Time to next realm |
-| :---: | :---: | :---: |
-| ![Last visit and four-star cave at Zixiong Forest](images/map.png) | ![Golden Carapace Husk has three uses for Goldie](images/familiar.png) | ![Foundation showing the preparation and breakthrough times](images/realm.png) |
+**Choose a master.** Check the relationship, attitude and favor on each candidate card. A red warning flags hostility. An unknown relationship is different from a neutral one.
 
-These examples show earlier layouts from the mod’s development. The exact layout varies with the game version.
+**Plan seclusion.** Tap a visited site to see your last visit and compare cave ratings. The Trials meter shows how long you can cultivate at full speed. Open **Foundation** and tap **Time to next realm** for the breakdown. Your Spirit Stone balance stays visible with the character card collapsed.
 
-### Optional herb growth
+**Check familiar needs before you sell.** Tap a marked item to see who needs it. **Evo** marks evolution materials, **Aid** optional supplies, **Fav** preferred food, **Feed** usable food and **Train** training items.
 
-**Faster cave herbs** is off by default. Enable it and reload for 10% faster growth in four-star caves or 25% in five-star caves. Only new plantings change. **PvP Sparring is disabled while this option is active.** Turn it off and reload to remove this restriction.
+## Family tending
 
-Visit history is stored locally for each life. It may stay behind if you move your save to another device.
+As clan head or ancestor, open **Mountain Estate** and use **Hand to family to tend** on each unlocked tab you want to automate. The three new switches start off. You can leave Spirit Field off and run the pond alone.
+
+| Tab | What happens when you switch it on |
+| --- | --- |
+| Spirit Field | The game’s original switch still handles crops and replanting. |
+| Pond | Young fish go to the storehouse. Breeding fish stay in the pond. |
+| Coop | The family stores the produce and leaves the birds in place. |
+| Brewing | The family stores finished tea and wine. You start each new batch. |
+
+Set the switches you want, then tap **Save and reload** if prompted. Leave room in the storehouse before a long retreat. Visit history, craft targets and tending orders are saved locally for each life. Tending orders are also specific to the manor.
+
+**PvP Sparring.** Family collection and the separate **Faster cave herbs** option change gameplay. To remove Quiet Insight’s Sparring restriction, turn off all three new switches and faster herbs, then reload. If a previous life or lost manor still has orders, **🧩 → Tending status** lets you clear all orders on this device. The original Spirit Field switch is independent.
+
+**Faster cave herbs** is off by default in the mod settings. It speeds up new plantings by 10% in four-star caves and 25% in five-star caves. Reload after changing it.
 
 ## Version archive
 
@@ -39,6 +51,7 @@ Choose a version number to download the original ZIP. Each set of notes includes
 
 | ZIP | Build date | Cumulative release notes |
 | --- | --- | --- |
+| [1.5.0](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.5.0.zip) | 25 December 2026 | [Family tending, craft targets and master relationships](notes/v1.5.0.md) |
 | [1.4.2](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.4.2.zip) | 23 December 2026 | [Trials during bottlenecks](notes/v1.4.2.md) |
 | [1.4.1](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.4.1.zip) | 23 December 2026 | [Spirit Stones at a glance](notes/v1.4.1.md) |
 | [1.4.0](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.4.0.zip) | 23 December 2026 | [Trials meter](notes/v1.4.0.md) |

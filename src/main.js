@@ -1,5 +1,5 @@
-// Quiet Insight 1.4.2  |  Myriad Fates, mod API v1
-// Display helpers plus an optional rule for new herb plantings.
+// Quiet Insight 1.5.0  |  Myriad Fates, mod API v1
+// Display helpers and local crafting targets. Optional faster herbs and clan collection.
 (() => {
 'use strict';
 const ID = 'quiet_insight';
@@ -123,6 +123,205 @@ function setupGardens(handle) {
   },false);
   if(useClock && estate) safe('estate sowing',()=>scope(estate,'tendSeatField'));
   handle.log?.('Faster cave herbs active · '+(useClock?'planting timer':'new cave plots')+' · 4★ +10%, 5★ +25%');
+}
+// Independent orders belong to one life and one manor on this device.
+// Core patches register at boot. Keep an unmodified session display-only
+// until the player explicitly asks the family to collect something.
+const orderStorage=ID+'.tending.1';
+const zones=['pond','coop','brew'];
+const orderKey=(run,slot,dp)=>JSON.stringify([run.banDo,run.seed,run.kiep,run.xuatPhat,run.namBatDau,slot,dp.namLap]);
+let orders=new Map(), collectionReady=false, estateUI=false;
+function loadOrders() {
+  const data=JSON.parse(localStorage.getItem(orderStorage)||'[]');
+  if (!Array.isArray(data)) return;
+  const list=new Map();
+  for (const row of data) {
+    if(!Array.isArray(row)||typeof row[0]!=='string'||!Array.isArray(row[1]))continue;
+    const active=zones.filter(z=>row[1].includes(z));
+    if(active.length)list.set(row[0],active);
+  }
+  orders=list;
+}
+function writeOrders(next) {
+  if(next.size)localStorage.setItem(orderStorage,JSON.stringify([...next]));
+  else localStorage.removeItem(orderStorage);
+  orders=next;
+}
+function estateInfo(run,slot,dp,zone) {
+  const lib=tt.core.index;
+  const description={
+    pond:'Your family stores young fish. Breeding fish stay in the pond.',
+    coop:'Your family stores coop goods. Birds stay in the coop.',
+    brew:'Your family stores finished tea and wine. Start new batches yourself.'
+  }[zone];
+  const blocked=id=>id&&!lib.khoConCho(dp,id);
+  const full=zone==='brew'?dp.brew.some(b=>b&&blocked(tt.content.brewRecipes.get(b.recipe)?.output?.item)):
+    dp[zone].some(p=>p&&blocked(lib.penProduct({run,content:tt.content},zone,p.item)));
+  return full?'Make room in the manor storehouse to collect new goods.':description;
+}
+function FamilySwitch({zone,place,info}) {
+  const R=tt.React,h=R.createElement;
+  const [,refresh]=R.useReducer(n=>n+1,0);
+  const [err,error]=R.useState('');
+  const active=orders.get(place)||[], on=active.includes(zone);
+  function change(checked) {
+    safe('tending switch',()=>{
+      const next=new Map(orders);
+      const group=zones.filter(k=>k===zone?checked:active.includes(k));
+      if(group.length)next.set(place,group);else next.delete(place);
+      try {writeOrders(next);error('');refresh()}
+      catch {error('Could not save the change on this device. The previous setting still applies.')}
+    });
+  }
+  async function restart(){
+    try {
+      if (localStorage.getItem('tu-tien:mods.booting')) {
+        error('Please wait for startup to finish, then try again.');return;
+      }
+      if (await tt.game.saveAllNow()!==true)throw Error();
+      window.location.reload();
+    } catch {error('Could not confirm a save. Save the game and reload when ready.')}
+  }
+  const start=!collectionReady&&orders.size>0;
+  const stop=collectionReady&&!orders.size&&!gardens;
+  const Toggle=tt.hud?.['ui/Toggle']?.Toggle;
+  const label='Hand to family to tend';
+  const control=Toggle?h(Toggle,{checked:on,onChange:change},label):
+    h('label',{className:'ui-toggle'+(on?' bat':'')},
+      h('input',{type:'checkbox',checked:on,onChange:e=>change(e.target.checked)}),
+      h('b',{className:'ui-toggle-gat','aria-hidden':true}),h('span',null,label));
+  const hint=start?(on?'Save and reload to start tending. PvP Sparring will be unavailable.':'Manual collection here. Reload to start tending the other facilities.'):
+    stop?'Collection stopped. Reload to restore Sparring if no other mod changes the rules.':
+    on?info:orders.size?'Manual collection here.':'Manual collection. Enabling family tending disables PvP Sparring.';
+  return h('div',{'data-qi-tending':zone},
+    h('div',{className:'estate-tend'},control),
+    h('div',{className:'qi-tend-note','aria-live':'polite'},err||hint),
+    (start||stop)&&h('button',{type:'button',className:'qi-reload',onClick:restart},'Save and reload'));
+}
+// A lost clan seat or an old life must not leave an inaccessible order
+// blocking Sparring. Only the estate tabs can turn collection on.
+function tendingStatus(root) {
+  const doc=root.ownerDocument, message=doc.createElement('p'),reset=doc.createElement('button');
+  message.textContent='Manage each switch in Mountain Estate → Pond, Coop or Brewing. To remove orders from inaccessible manors, clear all three choices for every life on this device. This leaves Spirit Fields alone.';
+  reset.className='qi-reload';reset.type='button';reset.textContent='Clear all tending orders';
+  let confirm=false;
+  reset.onclick=()=>{
+    if(!confirm){confirm=true;reset.textContent='Confirm clearing orders for all lives';return}
+    try {
+      writeOrders(new Map());reset.remove();
+      message.textContent='Orders cleared. Save and reload to apply the change to Sparring.';
+    } catch {message.textContent='Could not clear orders on this device.'}
+  };
+  root.append(message,reset);
+}
+function setupEstateUI(handle) {
+  const screen='hud/screens/estate/EstateScreen';
+  if(!handle.patchable('hud/').some(f=>f.path===screen&&f.names?.includes('EstateScreen')))return;
+  handle.patch(screen,'EstateScreen',original=>function(props){
+    const base=original.apply(this,arguments);
+    if(!live||!base)return base;
+    return safe('estate controls',()=>{
+      const R=tt.React,{run,dp}=props,slot=run.viTri,rows=base.props.children;
+      if(!Array.isArray(rows))return base;
+      const zone=rows.find(r=>r?.props?.className==='estate-tabs')?.props?.value;
+      const body=rows.find(r=>r?.props?.className==='estate-body');
+      if(!zones.includes(zone)||!Array.isArray(dp?.[zone])||!Array.isArray(body?.props?.children))return base;
+      if(!clanEstate({run,content:tt.content},slot,dp,tt.core.index))return base;
+      const place=orderKey(run,slot,dp);
+      const info=safe('estate storage',()=>estateInfo(run,slot,dp,zone),'Family collection is on.');
+      const control=R.createElement(FamilySwitch,{key:place+zone,zone,place,info});
+      const [intro,...rest]=body.props.children;
+      // Keep the original controls and avoid promising that auto-collected brews go to the pouch.
+      const text=zone==='brew'&&R.isValidElement(intro)
+        ?R.cloneElement(intro,{},'Brew tea or wine with herbs from your pouch. The family can store finished batches for you.')
+        :intro;
+      const decorated=R.cloneElement(body,{},text,control,...rest);
+      return R.cloneElement(base,{},...rows.map(el=>el===body?decorated:el));
+    },base);
+  });
+  estateUI=true;
+}
+function clanEstate(ctx,slot,dp,lib) {
+  if (!dp?.kho || dp.seatTier===undefined || !slot) return false;
+  const st=lib.seatOwnerAt(ctx,slot)?.st;
+  return st?.kind==='clan' && (st.role==='head' || st.role==='ancestor') &&
+    lib.dongPhuTai(ctx,slot)===dp;
+}
+function setupCollection(handle) {
+
+  const path='core/progress/estate';
+  const hooks=handle.patchable('core/').find(f=>f.path===path)?.names;
+  if (!['advancePen','tendSeatField'].every(k=>hooks?.includes(k)))
+    throw Error('Estate hooks missing. Use manual collection.');
+
+  safe('saved orders',loadOrders);
+  setupEstateUI(handle);
+  if(!estateUI||(!orders.size&&!gardens))return;
+  // One time step may cover years. The game advances nextAt for every
+  // interval, but only displays three products. Remember this step only.
+  const steps=new WeakMap();
+  handle.patch(path,'advancePen',original=>function(pen,now){
+    const start=pen?.nextAt, before=pen?.nest;
+    const result=original.apply(this,arguments);
+    if (pen && typeof pen==='object') {
+      steps.delete(pen);
+      if (Number.isFinite(start) && start<=now && pen.nextAt>now &&
+          Number.isSafeInteger(before) && before>=0 && before<=3)
+        steps.set(pen,{now,start,before,end:pen.nextAt,after:pen.nest,item:pen.item});
+    }
+    return result;
+  });
+  function units(pen,now,lib) {
+    const frame=steps.get(pen);
+    steps.delete(pen);
+    if (!frame || frame.now!==now || frame.end!==pen.nextAt ||
+        frame.after!==pen.nest || frame.item!==pen.item || pen.nest!==3) return pen.nest;
+    const interval=lib.penEvery(pen);
+    const cycles=(frame.end-frame.start)/interval, n=Math.round(cycles);
+    if (!(interval>0 && Number.isSafeInteger(n) && n>0 &&
+          Math.abs(cycles-n)<1e-6 && frame.end-now<=interval+1e-6)) return pen.nest;
+    return Math.max(pen.nest,frame.before+n);
+  }
+  function collect(ctx,slot,dp) {
+    if (!live || ctx?.readOnly || !ctx?.run || ctx.run.ketThuc || !dp || !orders.size) return;
+    const lib=tt.core.index,now=ctx.run.nam;
+    if (!Number.isFinite(now) || !clanEstate(ctx,slot,dp,lib)) return;
+    const enabled=orders.get(orderKey(ctx.run,slot,dp));
+    if (!enabled?.length) return;
+    if (typeof lib.noteEstateYield!=='function') throw Error('Estate records missing.');
+    const valid=id=>id && ctx.content.items.has(id) && lib.khoConCho(dp,id);
+    function store(id,count) {
+      if (!valid(id) || !Number.isSafeInteger(count) || count<1) return false;
+      const old=dp.kho[id]??0;
+      if (!Number.isSafeInteger(old) || old<0 || !Number.isSafeInteger(old+count)) return false;
+      dp.kho[id]=old+count;
+      return true;
+    }
+    for (const zone of ['pond','coop']) if(enabled.includes(zone)) for (const pen of dp[zone]??[]) {
+      if (!pen?.nest) continue;
+      const count=units(pen,now,lib);
+      if (!store(lib.penProduct(ctx,zone,pen.item),count)) continue;
+      pen.nest=0;
+      lib.noteEstateYield(dp,now,'animals',count);
+    }
+    if(!enabled.includes('brew')) return;
+    // The native yield counter records batches, not individual bottles.
+    // Never spend another recipe's ingredients or restart a vessel.
+    for (const [i,batch] of (dp.brew??[]).entries()) {
+      if (!batch || !lib.brewReady(batch,now)) continue;
+      const out=ctx.content.brewRecipes.get(batch.recipe)?.output;
+      if (!out || !store(out.item,out.count)) continue;
+      dp.brew[i]=null;
+      lib.noteEstateYield(dp,now,'brews',1);
+    }
+  }
+  handle.patch(path,'tendSeatField',original=>function(ctx,slot,dp){
+    const result=original.apply(this,arguments);
+    safe('family collection',()=>collect(ctx,slot,dp));
+    return result;
+  });
+  collectionReady=true;
+  handle.log?.('Family tending available · Pond, Coop and Brewing have independent switches.');
 }
 function herbPreview(item) {
   if(!gardens) return;
@@ -446,9 +645,220 @@ function setupVisits(handle) {
 function compactVisits() {
   return !inlineVisits || safe('compact view',()=>localStorage.getItem('thanhThiGon')==='1',false);
 }
+// Only decorate the choice cards. Never change eligibility, order or selection.
+function masterLine(id) {
+  const n=tt.state().run?.npc?.[id],lib=tt.core.index;
+  const person=n && tt.game.masterPerson?.(id);
+  const score=person?.affinity??n?.haoCam;
+  if (!n || person?.stranger || n.chuaGap || !Number.isFinite(score))
+    return {text:'Relationship unknown',tone:'unknown'};
+  const enemy=lib.actsHostile?.(n), bond=person?.bond?.label||lib.bondLabel?.(n);
+  const status=lib.tenHaoCam(score);
+  const tone=enemy||score<=-50?'hostile':score<=-20?'cold':score>=20?'warm':'plain';
+  const label=(score>0?'+':'')+rounded(score,1);
+  return {text:(tone==='hostile'?'⚠ ':'')+[bond,status+' ('+label+')'].filter(Boolean).join(' · '),tone};
+}
+function setupMasters(handle) {
+  const files=handle.patchable('hud/');
+  const current=files.some(f=>f.path==='hud/screens/MasterPicker'&&f.names.includes('MasterPicker'));
+  const path=current?'hud/screens/MasterPicker':'hud/RunPanels', name=current?'MasterPicker':'HoSoSuPhu';
+  if (!files.some(f=>f.path===path&&f.names.includes(name))) return;
+  handle.patch(path,name,original=>function(props){
+    const base=original.apply(this,arguments);
+    if(!live||!base)return base;
+    return safe('master relationships',()=>{
+      const R=tt.React,children=base.props.children;
+      const list=current?children.find(el=>el?.props?.className==='master-pick-list'):base;
+      const cards=list?.props?.children;
+      if(!Array.isArray(cards))return base;
+      const views=cards.map((card,i)=>{
+        const id=current?props.choices[i]?.person:props.ids[i];
+        if (!id||!R.isValidElement(card))return card;
+        const {text,tone}=masterLine(id);
+        const line=R.createElement('span',{key:'qi_bond',className:'qi-bond qi-'+tone},text);
+        if(current) return R.cloneElement(card,{},line,...R.Children.toArray(card.props.children));
+        return R.cloneElement(card,{title:R.createElement('span',{},card.props.title,line)});
+      });
+      const updated=R.cloneElement(list,{},...views);
+      return current?R.cloneElement(base,{},...children.map(x=>x===list?updated:x)):updated;
+    },base);
+  });
+}
+// A local shortlist, keyed by life and formula. Distinct recipes for the
+// same pill need different ingredients, even when the result is identical.
+const gear='⚙︎';
+const baseId=id=>id && typeof tt.itemBase==='function'?tt.itemBase(id):id;
+let targetBook, itemNames, nameSource;
+function targets(run) {
+  if (!run?.nhanVat || run.ketThuc) return;
+  const key=visitKey(run).replace('.visits.1.','.targets.1.');
+  if (targetBook?.key===key) return targetBook;
+  const raw=safe('saved targets',()=>JSON.parse(localStorage.getItem(key)||'[]'),[]);
+  return targetBook={key,ids:new Set(Array.isArray(raw)?raw.filter(x=>typeof x==='string'):[])};
+}
+function formulaType(dp) {
+  return dp?.nghe==='luyen_dan'?'Pills':dp?.nghe==='luyen_bao'?'Tools':null;
+}
+function lookupName(name) {
+  if (!name) return;
+  if (nameSource!==tt.content.items) {
+    nameSource=tt.content.items;
+    itemNames=new Map();
+    for (const it of nameSource.values()) {
+      if (!it.ten || !it.id) continue;
+      const id=baseId(it.id);
+      if (itemNames.has(it.ten) && itemNames.get(it.ten)!==id) itemNames.set(it.ten,null);
+      else itemNames.set(it.ten,id);
+    }
+  }
+  return itemNames.get(name.trim());
+}
+const craftGrades=['','Ordinary','Yellow','Mystic','Earth','Heaven','Divine'];
+const craftElements={kim:'Metal',moc:'Wood',thuy:'Water',hoa:'Fire',tho:'Earth'};
+function sideName(slot) {
+  const kind={yeu_tai:'beast material',linh_duoc:'herb',nguyen_lieu:'material'}[slot.loai]||'material';
+  const el=slot.he?.map(e=>craftElements[e]||e).join('/');
+  return [slot.pham>1?(craftGrades[slot.pham]||slot.pham)+'+':'',el,kind].filter(Boolean).join(' ');
+}
+function forCrafts(book) {
+  if(!book?.ids.size) return;
+  const formulas=[...book.ids].map(id=>tt.content.donPhuong.get(id)).filter(formulaType);
+  const matches=new Map(), fits=tt.core.index.fitsSide??tt.core.index.hopPhu;
+  return id=>{
+    id=baseId(id);
+    if (!id) return;
+    if (matches.has(id)) return matches.get(id);
+    const it=tt.content.items.get(id), lines=[];
+    if(it) for(const dp of formulas){
+      const name=tt.content.items.get(dp.ra)?.ten||dp.ten;
+      const need=dp.chu?.find(part=>part.id===id);
+      if(need) lines.push(gear+' '+name+' · '+(need.so||1)+' per batch');
+      else if(dp.phu?.some(slot=>fits?.(it,slot))) lines.push(gear+' '+name+' · Suitable secondary ingredient');
+    }
+    const detail=lines.join('\n');
+    matches.set(id,detail);
+    return detail;
+  };
+}
+function mountTargets(root) {
+  let run=tt.state().run;const book=targets(run);
+  if(!book){root.textContent='Load a character to choose crafting targets.';return}
+  const data=tt.content,items=data.items,known=new Set(run.nhanVat.donPhuong||[]);
+  const recipes=Array.from(data.donPhuong.values()).filter(dp=>formulaType(dp)&&items.has(dp.ra))
+    .sort((a,b)=>(+known.has(b.id)- +known.has(a.id)) ||
+      (items.get(a.ra).pham_cap-items.get(b.ra).pham_cap) || items.get(a.ra).ten.localeCompare(items.get(b.ra).ten));
+  const qty=new Map();
+  function countStock() {
+    qty.clear();
+    for(const [id,n] of Object.entries(run.nhanVat.tuiDo??{})){
+      const key=baseId(id);qty.set(key,(qty.get(key)||0)+n);
+    }
+  }
+  countStock();
+  function node(parent,tag,cls,text) {
+    const el=document.createElement(tag);
+    if(cls)el.className=cls;
+    if(text!==undefined)el.textContent=text;
+    parent.append(el);return el;
+  }
+  const panel=node(root,'section','qi-targets');
+  const tabs=node(panel,'div','qi-modes');
+  const search=node(panel,'input','qi-find');
+  search.type='search';search.placeholder='Find a recipe or material';search.setAttribute('aria-label',search.placeholder);
+  const filters=node(panel,'div','qi-filters'), label=node(filters,'label');
+  const learned=node(label,'input');learned.type='checkbox';label.append(' Learned only');
+  const total=node(filters,'span');total.setAttribute('aria-live','polite');
+  const hint=node(panel,'div','qi-note',gear+' marks ingredients. Counts show pouch stock / one batch.');
+  const list=node(panel,'div','qi-results');
+  let mode=book.ids.size?'Tracked':'Pills',limit=18;
+  const buttons=['Pills','Tools','Tracked'].map(name=>{
+    const b=node(tabs,'button','',name);b.type='button';
+    b.onclick=()=>{if(mode!==name){mode=name;search.value='';learned.checked=false;reset()}};
+    return b;
+  });
+  function describe(dp) {
+    return [...dp.chu.map(part=>(items.get(part.id)?.ten||part.id)+' '+(qty.get(part.id)||0)+'/'+(part.so||1)),
+      ...(dp.phu??[]).map(s=>sideName(s)+' ×'+(s.so||1))].join(' · ');
+  }
+  const normalize=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  function render(){
+    const active=recipes.filter(dp=>book.ids.has(dp.id)).length;
+    buttons[2].textContent='Tracked '+active;
+    buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(['Pills','Tools','Tracked'][i]===mode)));
+    const term=normalize(search.value.trim()),rows=recipes.filter(dp=>
+      (mode==='Tracked'?book.ids.has(dp.id):mode===formulaType(dp)) && (!learned.checked || known.has(dp.id)) &&
+      (!term || normalize([items.get(dp.ra).ten,dp.ten,describe(dp)].join(' ')).includes(term)));
+    total.textContent=rows.length+' '+(rows.length===1?'recipe':'recipes');
+    const scroll=list.scrollTop;list.replaceChildren();
+    if(!rows.length)node(list,'p','qi-empty',mode==='Tracked'&&!active?'Choose a pill or tool to track its ingredients.':'No matching recipes. Try a different filter.');
+    for(const dp of rows.slice(0,limit)){
+      const output=items.get(dp.ra), picked=book.ids.has(dp.id);
+      const b=node(list,'button','qi-recipe');b.type='button';b.setAttribute('aria-pressed',String(picked));
+      const top=node(b,'span','qi-output');
+      node(top,'strong','',output.ten);
+      node(top,'span','qi-mark',picked?'✓':'+').setAttribute('aria-hidden','true');
+      node(b,'span','qi-parts',describe(dp));
+      node(b,'small','qi-meta',[craftGrades[output.pham_cap],known.has(dp.id)?'Learned':'Unlearned',
+        dp.linh_thach?dp.linh_thach+(dp.linh_thach===1?' stone':' stones'):''].filter(Boolean).join(' · '));
+      b.onclick=()=>{
+        if(targets(tt.state().run)!==book)return;
+        if(picked)book.ids.delete(dp.id);else book.ids.add(dp.id);
+        try {localStorage.setItem(book.key,JSON.stringify([...book.ids]))}
+        catch {hint.textContent='Local storage unavailable. Targets will only last this session.'}
+        cached=null;render();safe('craft badges',decorateItems);
+      };
+    }
+    if(rows.length>limit){
+      const more=node(list,'button','qi-next','Show more');more.type='button';
+      more.onclick=()=>{limit+=18;render()};
+    }
+    list.scrollTop=scroll;
+  }
+  function reset(){limit=18;list.scrollTop=0;render()}
+  search.oninput=learned.onchange=reset;
+  for(const name of ['keydown','keyup'])panel.addEventListener(name,e=>{if(e.key!=='Escape')e.stopPropagation()});
+  render();
+  const off=tt.subscribe(()=>{
+    if(!panel.isConnected || tt.state().run===run)return;
+    run=tt.state().run;
+    if(targets(run)!==book){
+      panel.textContent='Reopen Craft targets for the new character.';return;
+    }
+    known.clear();
+    for(const id of run.nhanVat.donPhuong??[])known.add(id);
+    countStock();render();
+  });
+  return ()=>{off?.();panel.remove()};
+}
+// The hunt picker prints its public drops as a single string. Split only
+// the visible list, leaving risk, click actions and hidden rewards alone.
+function setupHuntDrops(handle) {
+  let huntRun,shown;
+  const path='hud/screens/HuntTargets';
+  if (!handle.patchable('hud/').some(f=>f.path===path&&f.names?.includes('HuntChoice')))return;
+  handle.patch(path,'HuntChoice',original=>function(props,...args){
+    const enriched=live && safe('hunt drops',()=>{
+      const R=tt.React, rows=props.children, last=Array.isArray(rows)&&rows[rows.length-1];
+      const parts=last?.props?.children, summary=Array.isArray(parts)&&parts[parts.length-1];
+      if(typeof summary!=='string'||!summary.includes(' · '))return;
+      const name=rows.find(x=>x?.type==='b')?.props?.children;
+      if (huntRun!==tt.state().run){shown=tt.game.huntTargets();huntRun=tt.state().run}
+      const beast=shown.find(x=>x.ten===name&&x.drops?.length&&summary.endsWith(x.drops.join(', ')));
+      if(!beast)return;
+      const tail=beast.drops.join(', '),out=[summary.slice(0,-tail.length)];
+      beast.drops.forEach((drop,i)=>{
+        if(i)out.push(', ');
+        out.push(R.createElement('span',{key:i,className:'qi-drop'},drop));
+      });
+      const updated=R.cloneElement(last,{},...parts.slice(0,-1),...out);
+      return {...props,children:[...rows.slice(0,-1),updated]};
+    });
+    return original.call(this,enriched||props,...args);
+  });
+}
 // Mark shared game renderers with the real item ID. Localized labels,
 // sorted slots and prices are deliberately not used to identify an item.
-const badgeTargets='.bnv-tt-anh.qi-item,.bnv-o.qi-item,.bnv-pham.qi-item,.bnv-tui [data-tui],.qi-small,[data-qi-tag]';
+const badgeTargets='.bnv-tt-anh.qi-item,.bnv-o.qi-item,.bnv-pham.qi-item,.bnv-tui [data-tui],.qi-small,b.ten-vat,.qi-drop,[data-qi-tag]';
 function identify(cls,item) {
   if(!item?.id) return cls;
   return (cls ? cls+' ' : '')+'qi-item qi-id-'+encodeURIComponent(item.id);
@@ -478,6 +888,10 @@ function setupItems(handle) {
 function applyBadge(cell,use) {
   if (use) {
     if (cell.dataset.qiTag!==use.tag) cell.dataset.qiTag=use.tag;
+    if(use.craft) {
+      const other=use.tag.slice(gear.length).trim();
+      if(cell.dataset.qiCraft!==other)cell.dataset.qiCraft=other;
+    } else if (cell.hasAttribute('data-qi-craft')) delete cell.dataset.qiCraft;
     if (!cell.hasAttribute('data-qi-help') || cell.title!==cell.dataset.qiHelp)
       cell.dataset.qiOld=cell.getAttribute('title') || '';
     const help=[cell.dataset.qiOld,use.detail].filter(Boolean).join('\n');
@@ -490,6 +904,7 @@ function applyBadge(cell,use) {
     }
     delete cell.dataset.qiOld;
     delete cell.dataset.qiTag;
+    delete cell.dataset.qiCraft;
     delete cell.dataset.qiHelp;
   }
 }
@@ -497,9 +912,13 @@ function decorateItems() {
   const cells=document.querySelectorAll(badgeTargets);
   if(!cells.length) return;
   const {list,tags}=pouchView();
+  const track=targets(tt.state().run)?.ids.size;
   for(const cell of cells) {
     let id;
-    if(cell.matches('.qi-item')) {
+    const named=cell.matches('b.ten-vat,.qi-drop');
+    if(named) {
+      if(track)id=lookupName(cell.textContent);
+    } else if(cell.matches('.qi-item')) {
       const token=Array.from(cell.classList).find(n=>n.startsWith('qi-id-'));
       if(token) id=decodeURIComponent(token.slice(6));
     } else if(cell.hasAttribute('data-tui')) id=list[Number(cell.dataset.tui)];
@@ -509,7 +928,7 @@ function decorateItems() {
          cell.parentElement.querySelector(':scope>.bnv-pham.qi-item') ||
          cell.closest('.ui-card-media')?.parentElement?.querySelector('.ui-card-title .bnv-pham.qi-item')))) id=null;
     const use=id && safe('familiar needs',()=>tags.get(id));
-    applyBadge(cell,use);
+    applyBadge(cell,(!named||use?.craft)?use:null);
   }
 }
 // The map status card already uses these bars on both wide and narrow screens.
@@ -652,11 +1071,49 @@ function pouchView() {
   const run = tt.state().run;
   const nv = run?.nhanVat;
   if (cached && cached.run === run) return cached;
-  const list = live && nv?.familiars?.length ? tt.core.index.bayTui(nv,tt.content) : [];
-  const tags = live && nv?.familiars?.length ? safe('familiar items',()=>makePetIndex(tt,run,true),new Map()) : new Map();
+  const craft=live && safe('craft list',()=>forCrafts(targets(run)));
+  const list = live && (nv?.familiars?.length || craft) ? tt.core.index.bayTui(nv,tt.content) : [];
+  const pets = live && nv?.familiars?.length ? safe('familiar items',()=>makePetIndex(tt,run,true),new Map()) : new Map();
+  const tags=craft?{get(id){
+    const pet=safe('pet material',()=>pets.get(id)),detail=craft(id);
+    if(!detail)return pet;
+    return {tag:gear+(pet?' '+pet.tag:''),detail:[detail,pet?.detail].filter(Boolean).join('\n'),craft:true};
+  }}:pets;
   return cached = {run,list,tags};
 }
 const sheet = `
+.qi-tend-note{font-size:0.9em;line-height:1.3;color:var(--chu-phu,#685c48);margin-top:3px}
+.qi-reload{background:#812721;color:#fff6e5;border:1px solid #531912;padding:.4em .7em;margin-top:6px;font:inherit;cursor:pointer}
+.qi-reload:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+
+.qi-targets{display:grid;gap:7px;color:var(--muc,#302e26);font-size:14px;line-height:1.3}
+.qi-targets button,.qi-targets input{box-sizing:border-box;font:inherit;color:inherit}
+.qi-modes,.qi-filters,.qi-output{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.qi-modes button,.qi-next,.qi-find{border:1px solid #948b75;background:#fff8;min-height:34px;padding:4px 6px}
+.qi-modes button{flex:1 1 auto;white-space:nowrap}
+.qi-modes button[aria-pressed=true]{background:#852523;color:#fff9e6;border-color:#631816}
+.qi-find{width:100%;min-width:0;font-size:16px!important}
+.qi-filters label{display:flex;align-items:center;gap:5px;cursor:pointer}
+.qi-filters input{width:17px;height:17px;accent-color:#166553;margin:0}
+.qi-note,.qi-meta,.qi-filters{font-size:12px;line-height:1.35;color:#655946}
+.qi-note{color:#195c4c}
+.qi-results{max-height:min(48dvh,420px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;display:flex;flex-direction:column;gap:5px}
+.qi-results button{width:100%;cursor:pointer;flex:none}
+.qi-recipe{display:grid;gap:3px;text-align:left;padding:6px 8px;border:1px solid #afa48d;background:#fff7}
+.qi-recipe[aria-pressed=true]{background:#e5efdd;border-color:#32735d;box-shadow:inset 3px 0 #32735d}
+.qi-output{color:#572e25;line-height:1.16;font-size:14px}
+.qi-output .qi-mark{color:#165945;font-size:19px;font-weight:700;line-height:1}
+.qi-parts{font-size:13px;line-height:1.3}
+.qi-recipe[aria-pressed=true] .qi-output{color:#145747}
+.qi-empty{margin:9px 0}
+
+.ten-vat[data-qi-tag]::before,.qi-drop[data-qi-tag]::before{margin-inline-end:3px;vertical-align:.08em}
+.qi-bond{display:block;line-height:1.3;font-size:.95em;color:#5a503d;white-space:normal;overflow-wrap:anywhere}
+.qi-bond.qi-unknown{font-style:italic}
+.qi-bond.qi-cold{color:#8d4b0b;font-weight:600}
+.qi-bond.qi-hostile{color:#95241c;font-weight:700}
+.qi-bond.qi-warm{color:#146353;font-weight:600}
+
 .hud-trang-thai .hud-danh[data-qi-funds]{grid-template-columns:minmax(0,1fr) auto;column-gap:6px}
 .hud-trang-thai .hud-danh[data-qi-funds]>.ten:first-child{padding-right:0}
 .hud-danh[data-qi-funds]>:not(:first-child):not(.qi-stones){grid-column:1/-1}
@@ -720,15 +1177,27 @@ const sheet = `
 [data-qi-tag="Feed"]::before{background:#3b596c}
 .bnv-o[data-qi-tag]:has(.ui-item-lock)::before{inset:18px auto auto 1px}
 [data-qi-tag="Train"]::before{background:#54417c}
+/* A vector avoids missing emoji fonts in the Android web view. */
+[data-qi-tag][data-qi-craft]::before{
+  content:attr(data-qi-craft);display:inline-block;vertical-align:middle;
+  height:15px;min-width:15px;line-height:15px;padding:0 2px 0 15px;
+  background:#80450f url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGcgZmlsbD0iI2ZmZjllNyI+PHJlY3QgeD0iMTAiIHk9IjEiIHdpZHRoPSI0IiBoZWlnaHQ9IjUiIHJ4PSIuNyIgdHJhbnNmb3JtPSJyb3RhdGUoMCAxMiAxMikiLz48cmVjdCB4PSIxMCIgeT0iMSIgd2lkdGg9IjQiIGhlaWdodD0iNSIgcng9Ii43IiB0cmFuc2Zvcm09InJvdGF0ZSg0NSAxMiAxMikiLz48cmVjdCB4PSIxMCIgeT0iMSIgd2lkdGg9IjQiIGhlaWdodD0iNSIgcng9Ii43IiB0cmFuc2Zvcm09InJvdGF0ZSg5MCAxMiAxMikiLz48cmVjdCB4PSIxMCIgeT0iMSIgd2lkdGg9IjQiIGhlaWdodD0iNSIgcng9Ii43IiB0cmFuc2Zvcm09InJvdGF0ZSgxMzUgMTIgMTIpIi8+PHJlY3QgeD0iMTAiIHk9IjEiIHdpZHRoPSI0IiBoZWlnaHQ9IjUiIHJ4PSIuNyIgdHJhbnNmb3JtPSJyb3RhdGUoMTgwIDEyIDEyKSIvPjxyZWN0IHg9IjEwIiB5PSIxIiB3aWR0aD0iNCIgaGVpZ2h0PSI1IiByeD0iLjciIHRyYW5zZm9ybT0icm90YXRlKDIyNSAxMiAxMikiLz48cmVjdCB4PSIxMCIgeT0iMSIgd2lkdGg9IjQiIGhlaWdodD0iNSIgcng9Ii43IiB0cmFuc2Zvcm09InJvdGF0ZSgyNzAgMTIgMTIpIi8+PHJlY3QgeD0iMTAiIHk9IjEiIHdpZHRoPSI0IiBoZWlnaHQ9IjUiIHJ4PSIuNyIgdHJhbnNmb3JtPSJyb3RhdGUoMzE1IDEyIDEyKSIvPjxjaXJjbGUgY3g9IjEyIiBjeT0iMTIiIHI9IjYuMyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmOWU3IiBzdHJva2Utd2lkdGg9IjQuNyIvPjwvZz48L3N2Zz4=") 1px center/13px 13px no-repeat;
+}
+[data-qi-tag][data-qi-craft=""]::before{padding-right:0}
 .bnv .bnv-ds[data-qi-foundation]{display:flex;flex-direction:column;reading-flow:flex-visual}
 .bnv .bnv-ds[data-qi-foundation]>div{flex-shrink:0}
-.bnv .bnv-ds[data-qi-foundation]>[data-qi-rate]~div:not([data-qi-time]){order:1}
-.bnv .bnv-ds>div[data-qi-time]{flex-wrap:wrap;row-gap:2px;cursor:pointer}
-.bnv .bnv-ds>div[data-qi-time]>dd{border-bottom:1px dotted currentColor;color:#146353}
-.bnv .bnv-ds>div[data-qi-late]>dd{color:var(--chu-do,#922721)}
+.bnv [data-qi-foundation]>[data-qi-time]{order:1}
+.bnv [data-qi-foundation]>[data-qi-rate]~div:not([data-qi-time]){order:2}
+.bnv div[data-qi-time]{flex-wrap:wrap;row-gap:2px;cursor:pointer}
+.bnv div[data-qi-time]>dd{border-bottom:1px dotted currentColor;color:#146353}
+.bnv div[data-qi-late]>dd{color:var(--chu-do,#922721)}
+.bnv .bnv-tiles:has(>[data-qi-time][aria-expanded="true"])::after,
 .bnv .bnv-ds>div[data-qi-time][aria-expanded="true"]::after{
  content:attr(data-qi-time);white-space:pre-line;flex:1 1 100%;font-size:.91em;
  padding:4px 7px;line-height:1.42;background:#99825a12;border-inline-start:2px solid #988355;
+}
+.bnv .bnv-tiles[data-qi-detail]:has(>[data-qi-time][aria-expanded="true"])::after{
+ content:attr(data-qi-detail);order:1;grid-column:1/-1;overflow-wrap:anywhere;
 }
 `;
 function fold(e) {
@@ -740,16 +1209,18 @@ function fold(e) {
 function decorate() {
   const card = document.querySelector('.bnv');
   if (!card) return;
-  for (const dt of card.querySelectorAll('.bnv-ds dt')) {
+  for (const dt of card.querySelectorAll('.bnv-ds dt,.bnv-tiles dt')) {
     if (dt.textContent !== ROW || !prognosis) continue;
     const el = dt.parentElement;
     // The game's stat hook only covers combat rows. Keep those nodes in
     // React's control and place the estimate after the annual rate via CSS.
     const group = el.parentElement;
     const rate = Array.from(group.children).find(row =>
-      /^(Cultivation|Tu luyện)$/i.test(row.querySelector('dt')?.textContent?.trim() || '')
+      row.querySelector('.character-rate-info') ||
+      /^(Cultivation( \/ yr)?|Tu luyện( \/ năm)?)$/i.test(row.querySelector('dt')?.textContent?.trim() || '')
     );
     group.toggleAttribute('data-qi-foundation',!!rate);
+    if(group.classList.contains('bnv-tiles'))group.dataset.qiDetail=prognosis.detail;
     if (rate) rate.toggleAttribute('data-qi-rate',true);
     if (!el.hasAttribute('data-qi-time')) {
       el.addEventListener('click',fold);
@@ -901,12 +1372,15 @@ function addPlace(host) {
   return ()=>{stop?.();badge?.remove();};
 }
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight', version:'1.4.2', apiVersion:1,
+  id:ID, name:'Quiet Insight', version:'1.5.0', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
     setupItems(handle);
+    safe('master list',()=>setupMasters(handle));
+    safe('hunt preview',()=>setupHuntDrops(handle));
     safe('travel display',()=>setupVisits(handle));
     safe('herb growth',()=>setupGardens(handle));
+    safe('family collection',()=>setupCollection(handle));
     displayHook('characterStats', (rows)=>{
       prognosis=forecast();
       if (!prognosis || !Array.isArray(rows)) return rows;
@@ -938,6 +1412,8 @@ function addPlace(host) {
       id:'cave',title:'Cave rating',mount:addPlace
     }));
     safe('mobile interface',attach);
+    if(orders.size)safe('tending status',()=>handle.ui.addPanel({id:'tending_status',title:'Tending status',mount:tendingStatus}));
+    safe('craft targets',()=>handle.ui.addPanel({id:'targets',title:'Craft targets',mount:mountTargets}));
   }
 });
 })();

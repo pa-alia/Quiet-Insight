@@ -1,9 +1,9 @@
 id: quiet_insight
 name: Quiet Insight
-version: "1.4.2"
+version: "1.5.0"
 api_version: 1
 author: "OpenAI"
-description: "Always-visible Spirit Stones, Trials and full-speed seclusion time, familiar item badges, visit history, cave ratings and time to the next realm. Faster cave herbs are optional."
+description: "Craft targets, master relationships, familiar badges, cave ratings, visit history, Spirit Stones, Trials and realm estimates. Optional faster herbs and separate family tending switches in Mountain Estate."
 options:
   - key: herb_growth
     type: bool

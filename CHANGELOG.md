@@ -2,6 +2,43 @@
 
 Original build dates, newest first. Each download contains the complete mod for that version.
 
+## v1.5.0 · Family tending, craft targets and master relationships
+
+25 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.5.0.zip)
+
+### Upgrading an existing character
+
+An upgrade from **1.4.2** passed save and reload tests on **0.3.4b** and **0.3.5e** in a mobile-sized browser. You can continue your character on those tested builds. The native Android app and other game versions remain unverified. Back up before updating. Allow startup to finish before reloading again. If the game temporarily disables mods after a restart, check **Manage mods** before entering seclusion.
+
+### Family tending in Mountain Estate
+
+- As clan head or ancestor, open the **Pond**, **Coop** or **Brewing** tab at your clan manor. Each unlocked facility has its own **Hand to family to tend** switch. All three start off. There is no Family collection switch in the mod settings.
+- **Spirit Field** keeps the game’s original control. You can leave it off, automate the pond, and collect coop goods and brews yourself.
+- **Pond** sends young fish to the manor storehouse. **Coop** sends produce there. Breeding fish and birds stay in place. Production intervals count during long retreats, including for slow-breeding fish.
+- **Brewing** moves finished tea and wine into storage. Start each new batch yourself. Your family spends no ingredients on replacement batches.
+- Choose the facilities you want, then tap **Save and reload** when prompted. After the game loads the collection rules, further changes take effect immediately. Turning a switch off stops collection for that facility. Goods already stored stay there.
+- Leave room in the storehouse. Existing stacks can grow. Products without space wait at the facility, where normal nest limits still apply. Private caves and sect estates keep their normal rules.
+- The game disables **PvP Sparring** when these collection rules or **Faster cave herbs** are active. Turn off all extra tending switches and faster herbs, then reload to remove Quiet Insight’s restriction. You can leave Spirit Field on. If a previous life or lost manor has active orders, **🧩 → Tending status** can clear all orders on this device.
+
+### Craft targets
+
+- Open **🧩 → Craft targets** on the map. You can drag the puzzle button aside if it covers another control.
+- Search **Pills** and **Tools** by product, recipe or ingredient. Filter to **Learned only** or plan ahead. Tap a recipe to track it, tap again to remove it, or open **Tracked** to see your list.
+- Cards show grade, learned status, stone cost where applicable and materials for one batch. **2/3** means two in your pouch and three needed.
+- Look for ⚙ in the pouch, supported item lists, wild herb choices and visible demon hunt drops. It can appear beside a familiar badge. The marker identifies a use even when you have enough. It neither reserves an item nor prevents you from selling it.
+- Alternatives are separate. Track the Mountain Ginseng recipe for Spring Return Pill and the Yellow Mud Loach alternative stays unmarked unless you need it for something else. Required secondary ingredients follow the type, grade and element requirements. Optional catalysts and hidden loot are excluded.
+
+### Choosing a master
+
+- Candidate cards now show relationship, attitude and signed favor before you commit. Hostile candidates have a red warning. Unknown relationships have a separate label.
+- Candidates, their order and the requirements for taking a master stay the same.
+
+### Foundation and local data
+
+- **Time to next realm** appears beside the annual cultivation rate in the tile layout and directly below it in Compact view. Tap for details. The estimate assumes uninterrupted seclusion here, no pills and one successful breakthrough attempt, with bottlenecks and depleted Trials accounted for.
+- Visit history, craft targets and family orders are stored locally per life. Orders also distinguish individual manors. These settings may stay behind when you transfer a save, and clearing app data can remove them. Copies of the same life on a device may share them.
+- Familiar badges still identify evolution materials (**Evo**), optional supplies (**Aid**), preferred food (**Fav**), other usable food (**Feed**) and training items (**Train**).
+
 ## v1.4.2 · Trials during bottlenecks
 
 23 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.4.2.zip)
