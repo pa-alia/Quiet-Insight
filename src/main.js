@@ -1,4 +1,4 @@
-// Quiet Insight 1.3.0  |  Myriad Fates, mod API v1
+// Quiet Insight 1.3.1  |  Myriad Fates, mod API v1
 // Display helpers plus an optional rule for new herb plantings.
 (() => {
 'use strict';
@@ -36,12 +36,17 @@ function caveStars(factor) {
   if (!(factor > 0)) return 0;
   return 1 + [0.85,1,1.15,1.4].filter(t=>factor+1e-9 >= t).length;
 }
-let gardens=false;
+let gardens=false, timedPreview=false;
 const growthBonus=stars=>stars===5?25:stars===4?10:0;
+function ownedCave(ctx,slot,lib) {
+  if (typeof lib.dongPhuTai==='function') return lib.dongPhuTai(ctx,slot);
+  const place=ctx?.run?.noiChon?.[slot];
+  return place?.chuNhan==='nguoi_choi' ? place.dongPhu : undefined;
+}
 function bedBonus(ctx,slot) {
   if (!gardens || !slot || !ctx?.run) return 0;
   const lib=tt.core.index;
-  const cave=lib.dongPhuTai(ctx,slot);
+  const cave=ownedCave(ctx,slot,lib);
   if (!cave) return 0;
   // The planting picker passes a smaller context than the planting action.
   const full=ctx.world?ctx:(live?{...tt.game.env,...ctx}:null);
@@ -51,43 +56,88 @@ function bedBonus(ctx,slot) {
 }
 function setupGardens(handle) {
   if (handle.options?.herb_growth !== true) return;
-  const beds='core/progress/dong_phu', estate='core/progress/estate';
-  const targets=[[beds,'gieoLinhDien'],[beds,'sowYearsAt'],[estate,'tendSeatField'],[beds,'sowYears']];
-  const files=handle.patchable('core/progress/');
-  if (!targets.every(([path,name])=>files.some(f=>f.path===path && f.names.includes(name)))) {
-    throw new Error('This game version lacks one or more planting hooks. Herb growth unchanged.');
+  // The original cave fields predate Mountain Estate and its automatic
+  // replanting. Only manual planting is required. Resolve each hook separately.
+  const files=handle.patchable('core/');
+  const beds='core/progress/dong_phu';
+  function locate(name,preferred=beds) {
+    const matches=files.filter(f=>f.names?.includes(name));
+    return matches.find(f=>f.path===preferred)?.path ?? (matches.length===1?matches[0].path:null);
   }
-  // sowYears has no location argument. The three synchronous callers know
-  // which bed is being planted, including auto-sowing at a distant seat.
+  const sow=locate('gieoLinhDien'), clock=locate('sowYears'), picker=locate('sowYearsAt');
+  const estate=locate('tendSeatField','core/progress/estate');
+  if(!sow) throw new Error('Manual planting (gieoLinhDien) is missing. Growth unchanged.');
+
+  // A scope supplies the slot to the base-year calculation. Auto-tending
+  // must use the field being tended, even if the player is somewhere else.
   let frame;
-  for (const [path,name] of targets.slice(0,3)) {
-    handle.patch(path,name,original=>function(ctx,...args) {
-      const prior=frame;
-      frame={ctx,slot:name==='gieoLinhDien'?ctx?.run?.viTri:args[0]};
-      try { return original.call(this,ctx,...args); }
-      finally { frame=prior; }
+  function scope(path,name) {
+    handle.patch(path,name,original=>function(ctx,...args){
+      const manual=name==='gieoLinhDien';
+      const slot=manual?ctx?.run?.viTri:args[0];
+      const parent=frame;
+      const current={ctx,slot,scaled:false};
+      const before=manual && gardens ? safe('field lookup',()=>{
+        const plots=ownedCave(ctx,slot,tt.core.index)?.linhDien;
+        return Array.isArray(plots) ? plots.length : undefined;
+      }) : undefined;
+      frame=current;
+      let result;
+      try { result=original.call(this,ctx,...args); }
+      finally { frame=parent; }
+      // Some builds calculate maturity inline. Only touch the single new
+      // matching crop, and only if the duration hook wasn't used.
+      if (manual && !current.scaled && !result && before!==undefined) {
+        safe('new planting',()=>{
+          const plots=ownedCave(ctx,slot,tt.core.index)?.linhDien;
+          if (!Array.isArray(plots) || plots.length!==before+1) return;
+          const bed=plots[before], now=ctx.run.nam;
+          if (!bed || bed.item!==args[0] || !Number.isFinite(now) ||
+              !Number.isFinite(bed.chinNam) || bed.chinNam<=now ||
+              (bed.sownAt!=null && bed.sownAt!==now)) return;
+          const bonus=bedBonus(ctx,slot);
+          if (bonus) bed.chinNam=now+(bed.chinNam-now)/(1+bonus/100);
+        });
+      }
+      return result;
     });
   }
-  // Shorten the base duration once, before the game's array calculation.
-  // The game owns the timestamps, the actual harvest and all subsequent care.
-  handle.patch(beds,'sowYears',original=>function(ctx,...args) {
-    const years=original.call(this,ctx,...args);
-    if (!frame || frame.ctx!==ctx || !(years>0 && Number.isFinite(years))) return years;
-    const bonus=safe('herb speed',()=>bedBonus(ctx,frame.slot),0);
-    return bonus?years/(1+bonus/100):years;
-  });
+  scope(sow,'gieoLinhDien');
   gardens=true;
+  // Scale the base duration before arrays. When the base helper doesn't
+  // exist, retain the original picker and only report the percentage.
+  const useClock=clock && safe('planting timer',()=>{
+    handle.patch(clock,'sowYears',original=>function(ctx,...args){
+      const years=original.call(this,ctx,...args);
+      if (!frame || frame.ctx!==ctx || !(years>0 && Number.isFinite(years))) return years;
+      const bonus=safe('herb speed',()=>bedBonus(ctx,frame.slot),0);
+      if (!bonus) return years;
+      frame.scaled=true;
+      return years/(1+bonus/100);
+    });
+    return true;
+  },false);
+  if(useClock && picker) timedPreview=safe('planting preview',()=>{
+    scope(picker,'sowYearsAt');
+    return true;
+  },false);
+  if(useClock && estate) safe('estate sowing',()=>scope(estate,'tendSeatField'));
+  handle.log?.('Faster cave herbs active · '+(useClock?'planting timer':'new cave plots')+' · 4★ +10%, 5★ +25%');
 }
 function herbPreview(item) {
-  if (!gardens || !tt.core.index.canSow(tt.content.items.get(item))) return;
+  if(!gardens) return;
+  const it=tt.content.items.get(item), check=tt.core.index.canSow;
+  if(!it || !(check ? check(it) : it.loai==='linh_duoc' && !it.tag?.some(t=>t.startsWith('ca_')))) return;
   return read((ctx,lib)=>{
     const slot=ctx.run.viTri,bonus=bedBonus(ctx,slot);
     if (!bonus) return;
-    const years=lib.sowYearsAt(ctx,slot,item);
+    const years=timedPreview && lib.sowYearsAt?.(ctx,slot,item);
     if (Number.isFinite(years) && years>0)
       return 'Sow here · ≈ '+duration(years)+' (herb growth +'+bonus+'%)';
+    return 'Sow here · Herb growth +'+bonus+'%';
   });
 }
+
 function caveSpeed(factor) {
   const delta = (factor-1)*100;
   if (Math.abs(delta) < 1e-7) return 'Standard speed';
@@ -109,7 +159,7 @@ function caveAt(slot) {
   return read((ctx, lib) => {
     const run = ctx.run;
     if (!slot || (run.viTri !== slot && !run.daKhamPha?.includes(slot))) return;
-    const own = lib.dongPhuTai(ctx,slot);
+    const own = ownedCave(ctx,slot,lib);
     const type = lib.placeKind(ctx,run,slot)?.id;
     const terrain = type === 'noi.son_thuy' ? 'son_thuy' : type === 'noi.phe_tich' ? 'phe_tich' : 'trong';
     if (!own && type && !['noi.son_thuy','noi.phe_tich','noi.hoang_da'].includes(type)) return;
@@ -354,7 +404,7 @@ function visitNote(slot) {
   let date=notebook?.key===visitKey(run)?notebook.dates[slot]:undefined;
   if(!Number.isFinite(date)) {
     // An established cave may retain an actual visit date from before install.
-    date=read((ctx,lib)=>lib.dongPhuTai?.(ctx,slot)?.lastVisit);
+    date=read((ctx,lib)=>ownedCave(ctx,slot,lib)?.lastVisit);
   }
   if(Number.isFinite(date) && date<=run.nam) {
     const year=Math.floor(date);
@@ -678,7 +728,7 @@ function addPlace(host) {
   return ()=>{stop?.();badge?.remove();};
 }
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight', version:'1.3.0', apiVersion:1,
+  id:ID, name:'Quiet Insight', version:'1.3.1', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
     setupItems(handle);

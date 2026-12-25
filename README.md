@@ -2,15 +2,15 @@
 
 An unofficial mod for **Myriad Fates: Path to Immortality** · English interface · Mod API v1
 
-[**Download Quiet Insight v1.3.0**](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.3.0.zip) · [Release notes](notes/v1.3.0.md) · [All versions](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
+[**Download Quiet Insight v1.3.1**](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.3.1.zip) · [Release notes](notes/v1.3.1.md) · [All versions](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
 
 Compare cave sites, plan your next breakthrough and see what your beasts and Gu can use before you sell an item.
 
 ## Install or update
 
-1. Back up your save. Download **Quiet-Insight-1.3.0.zip** above and leave it zipped.
+1. Back up your save. Download **Quiet-Insight-1.3.1.zip** above and leave it zipped.
 2. In the game, open **Settings → Mods → Install mod** and select the file.
-3. Let the game finish reloading. Check that the mod list shows **Quiet Insight 1.3.0**.
+3. Let the game finish reloading. Check that the mod list shows **Quiet Insight 1.3.1**.
 
 Each ZIP is a complete build. GitHub’s green **Code** button downloads the entire repository. The game needs the smaller ZIP linked above.
 
@@ -20,6 +20,7 @@ Choose a version number to download the original ZIP. Each set of notes includes
 
 | ZIP | Build date | Cumulative release notes |
 | --- | --- | --- |
+| [1.3.1](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.3.1.zip) | 23 December 2026 | [Herb growth compatibility](notes/v1.3.1.md) |
 | [1.3.0](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.3.0.zip) | 23 December 2026 | [Visit history and familiar badges in more places](notes/v1.3.0.md) |
 | [1.2.0](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.2.0.zip) | 22 December 2026 | [Faster cave herbs](notes/v1.2.0.md) |
 | [1.1.0](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.1.0.zip) | 22 December 2026 | [Cave star ratings](notes/v1.1.0.md) |

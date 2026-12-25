@@ -2,6 +2,13 @@
 
 Original build dates, newest first. Each download contains the complete mod for that version.
 
+## v1.3.1 · Herb growth compatibility
+
+23 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.3.1.zip)
+
+- Added support for older versions of the manual planting system.
+- Fixed the growth bonus for family-tended fields. The calculation now uses the field where the family replants, even while you’re away.
+
 ## v1.3.0 · Visit history and familiar badges in more places
 
 23 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.3.0.zip)
