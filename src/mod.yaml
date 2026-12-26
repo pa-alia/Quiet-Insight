@@ -1,12 +1,17 @@
 id: quiet_insight
 name: Quiet Insight
-version: "1.5.0"
+version: "1.5.9"
 api_version: 1
 author: "OpenAI"
-description: "Craft targets, master relationships, familiar badges, cave ratings, visit history, Spirit Stones, Trials and realm estimates. Optional faster herbs and separate family tending switches in Mountain Estate."
+description: "Preview pill details in the manor Apothecary. Optional balanced Spirit Field prices. Spot wine and tea herbs on item icons. Tap for recipes and amounts. Track recipes or individual ingredients in Crafting. See pouch shortages by recipe and familiar. Prepay in person at shops for sect or manor delivery. Battle speeds ×10 and ×20. Set crop targets and repeat tea or wine from manor storage. Tending reports in the Journal. Automatic sect stipends. Fishing spots, master relationships, familiar badges, cave ratings, visit history, Spirit Stones, Trials and realm estimates. Optional faster herbs and family tending in Mountain Estate."
 options:
   - key: herb_growth
     type: bool
     default: false
     label: "Faster cave herbs"
     hint: "New plantings grow 10% faster at 4 stars and 25% faster at 5 stars. Reload to apply. Sparring is unavailable while enabled."
+  - key: balanced_beds
+    type: bool
+    default: false
+    label: "Balanced herb bed prices"
+    hint: "Extra Spirit Field beds cost 750, 1,500, 2,250 stones and so on. Applies to caves and manors. Reload to apply. Disables PvP Sparring while enabled."
