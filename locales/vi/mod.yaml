@@ -1,0 +1,17 @@
+id: quiet_insight
+name: "Quiet Insight · Tiếng Việt"
+version: "1.5.22"
+api_version: 1
+author: "paalia"
+description: "So sánh động phủ, lên kế hoạch sản xuất và quản lý kho gia tộc. Hỗ trợ luyện chế, mua bán và chiến đấu. Không thể Tỉ thí PvP khi bật mod này."
+options:
+  - key: herb_growth
+    type: bool
+    default: false
+    label: "Linh dược trong động phủ lớn nhanh hơn"
+    hint: "Linh dược mới trồng lớn nhanh hơn 10% ở động phủ 4★ và 25% ở động phủ 5★. Tải lại để áp dụng."
+  - key: balanced_beds
+    type: bool
+    default: false
+    label: "Điều chỉnh giá luống ở Linh điền"
+    hint: "Luống mua thêm đầu tiên tốn 750 linh thạch. Mỗi luống tiếp theo đắt hơn luống trước 750 linh thạch. Tải lại để áp dụng."

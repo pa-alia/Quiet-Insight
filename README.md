@@ -1,12 +1,26 @@
 # Quiet Insight
 
-An unofficial English-language mod for **Myriad Fates: Path to Immortality** · Mod API v1
+An unofficial mod for **Myriad Fates: Path to Immortality** · Mod API v1 · English / Tiếng Việt
+
+### English
 
 📦 [**Quiet-Insight-1.5.22.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22.zip)
 
 📋 [**Quiet-Insight-1.5.22.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22.md)
 
 [Read the release notes](notes/v1.5.22.md) · [Version archive](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
+
+### Tiếng Việt
+
+📦 [**Quiet-Insight-1.5.22-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22-vi.zip)
+
+📋 [**Quiet-Insight-1.5.22-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22-vi.md) · [Đọc hướng dẫn](notes/v1.5.22-vi.md)
+
+Chọn **Tiếng Việt** trong game. Vào **Cấu hình → Mods → Cài mod**, chọn tệp ZIP rồi nhấn **Tải lại**. Hai bản dùng chung mã mod. Cài bản này sẽ thay bản tiếng Anh.
+
+**Tỉ thí PvP bị khóa khi bật v1.5.22.**
+
+## Quiet Insight v1.5.22
 
 Find a fishing spot with a four-star cave, plan which herbs your family grows first or set aside a seed before brewing. Quiet Insight adds these controls to the existing game screens. Open **Settings → Mods → Quiet Insight** after reloading for a seven-topic guide.
 
@@ -18,7 +32,7 @@ Find a fishing spot with a four-star cave, plan which herbs your family grows fi
 
 ## Install or update
 
-1. Back up your save. Download **Quiet-Insight-1.5.22.zip** and leave it zipped.
+1. Back up your save. Choose the English or Vietnamese ZIP above and leave it zipped. Both use the same mod ID, so installing one replaces the other.
 2. Open **Settings → Mods → Install mod**, select the ZIP and reload. Keep one copy of Quiet Insight installed.
 3. In **Settings → Mods → Quiet Insight**, tap **Map** to open the guide. Six other topics cover the estate, storage, clan, crafting, trading and combat.
 
@@ -84,7 +98,8 @@ Choose a version number to download the original installer. Each set of notes in
 
 | ZIP | Build date | Cumulative release notes |
 | --- | --- | --- |
-| [1.5.22](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22.zip) | 27 December 2026 | [Map filters, stock priorities, storage, marked sales and clan funds](notes/v1.5.22.md) |
+| [1.5.22 · Tiếng Việt](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22-vi.zip) | 27 December 2026 | [Hướng dẫn cài đặt và sử dụng](notes/v1.5.22-vi.md) |
+| [1.5.22 · English](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22.zip) | 27 December 2026 | [Map filters, stock priorities, storage, marked sales and clan funds](notes/v1.5.22.md) |
 | [1.5.9](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.5.9.zip) | 26 December 2026 | [Wine and tea badges, ingredient tracking, deliveries and manor orders](notes/v1.5.9.md) |
 | [1.5.0](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.5.0.zip) | 25 December 2026 | [Family tending, craft targets and master relationships](notes/v1.5.0.md) |
 | [1.4.2](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.4.2.zip) | 23 December 2026 | [Trials during bottlenecks](notes/v1.4.2.md) |
@@ -97,7 +112,7 @@ Choose a version number to download the original installer. Each set of notes in
 | [1.0.1](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.0.1.zip) | 22 December 2026 | [Location panel startup fix](notes/v1.0.1.md) |
 | [1.0.0](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.0.0.zip) | 22 December 2026 | [Cave estimates, realm forecast and familiar badges](notes/v1.0.0.md) |
 
-[Full changelog](CHANGELOG.md) · [SHA-256 checksums](SHA256SUMS) · [Mod source](src)
+[Full changelog](CHANGELOG.md) · [SHA-256 checksums](SHA256SUMS) · [English source](src) · [Mã nguồn tiếng Việt](locales/vi)
 
 ## Feedback
 

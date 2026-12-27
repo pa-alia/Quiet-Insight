@@ -6,6 +6,16 @@
 
 27 December 2026 · [Read the release notes](notes/v1.5.22.md) · [Version archive](https://github.com/pa-alia/Quiet-Insight#version-archive)
 
+### Tiếng Việt
+
+📦 [**Quiet-Insight-1.5.22-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22-vi.zip)
+
+📋 [**Quiet-Insight-1.5.22-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22-vi.md) · [Đọc hướng dẫn](notes/v1.5.22-vi.md)
+
+Chọn **Tiếng Việt** trong game. Vào **Cấu hình → Mods → Cài mod**, chọn tệp ZIP rồi nhấn **Tải lại**. Hai bản dùng chung mã mod. Cài bản này sẽ thay bản tiếng Anh.
+
+The Vietnamese installer shares the English mod ID and settings. It adds Vietnamese search with or without diacritics, keeps the first shop selection responsive after reloading for delivery, and lets the expanded Places panel scroll on 0.3.4b.
+
 ## v1.5.22 · Map filters and estate production priorities
 
 Looking for a fishing spot with a four-star cave? Open **More → Map → Places**, include **4★ and up** and **Fishing**, then choose **View on map**. Tap a result to centre the map and read its card. Your character stays put. To narrow the list to exactly four stars, exclude **5★ only**.
