@@ -1,14 +1,286 @@
 # Quiet Insight changelog
 
-📦 **[Quiet-Insight-1.5.9.zip](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.9/Quiet-Insight-1.5.9.zip)**
+📦 [**Quiet-Insight-1.5.22.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22.zip)
 
-📋 **[Quiet-Insight-1.5.9.md](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.9/Quiet-Insight-1.5.9.md)**
+📋 [**Quiet-Insight-1.5.22.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22.md)
 
-26 December 2026 · [Read the release notes](notes/v1.5.9.md) · [Version archive](https://github.com/pa-alia/Quiet-Insight#version-archive) · [SHA-256 checksums](SHA256SUMS)
+27 December 2026 · [Read the release notes](notes/v1.5.22.md) · [Version archive](https://github.com/pa-alia/Quiet-Insight#version-archive)
 
-The eight preview entries below record how features developed between v1.5.0 and v1.5.9. The v1.5.9 installer includes them all. Only public builds have download links.
+## v1.5.22 · Map filters and estate production priorities
+
+Looking for a fishing spot with a four-star cave? Open **More → Map → Places**, include **4★ and up** and **Fishing**, then choose **View on map**. Tap a result to centre the map and read its card. Your character stays put. To narrow the list to exactly four stars, exclude **5★ only**.
+
+### Install or update
+
+1. Back up your save. Download **Quiet-Insight-1.5.22.zip** and leave it zipped.
+2. Open **Settings → Mods → Install mod**, select the ZIP and reload. Keep one copy of Quiet Insight installed.
+3. In **Settings → Mods → Quiet Insight**, tap **Map** to open the guide. Six other topics cover the estate, storage, clan, crafting, trading and combat.
+
+**PvP Sparring is unavailable while Quiet Insight v1.5.22 is enabled.** The game classifies this version as rule-changing. Resolve any prepaid deliveries before disabling the mod.
+
+### What changed since v1.5.9
+
+- **Compare manor sites.** See ratings for visited settlements. Check the site before founding a house or compare both locations before moving. Active qi formations count in the move comparison.
+- **Set production priorities.** Open **Stock targets** in Spirit Field, Pond, Coop or Brewing. Sort by grade or shortage, then tap **Use as priority**. Filtered-out rows keep their ranks. Targets are minimums. Once the family covers every shortage, it can keep spending stored supplies on the highest-priority item it can make.
+- **Keep a seed.** In **Storehouse → In storage**, turn on **Keep 1 of each material** to protect the last copy during transfers, crafting and brewing. Family planting can still use it. For manual brewing and home crafting, choose the pouch, the local storehouse or both.
+- **Sell spare items.** Mark items in your pouch, review the quantities at a shop and confirm the sale once. The mod protects a copy of the exact quality used in saved meridian layouts. Unsold quantities stay marked.
+- **Check purchases.** Ownership ticks in shops, brewing badges when planting and realm labels on pill cards help you choose. Delivery alerts tell you where a parcel arrived, why it was refunded or when storage is full.
+- **Manage clan funds.** Compare tribute income and loyalty changes in **Diplomacy**. In **Clan → Storehouse**, the optional **Auto (free)** switch collects only the remaining penalty-free allowance at term end, when eligible. It starts off.
+
+### How Places filters work
+
+Choose **Cave rating**, **Activities** or **Events & services**. Each row has a green **✓ Include** button and a red **✕ Exclude** button. Tap the selected button again to clear that row. Tap **Done** to close the choices.
+
+- **Cave rating** uses the same one-to-five-star ratings as the location cards for visited wild sites and settlements. Select a minimum and optionally exclude an upper range. A rating filter hides unrated sites.
+- **Activities** includes fishing and categories found at your visited places, such as shops, auctions, hunting, mining, gathering, combat and local or world events.
+- **Events & services** lists individual names. Longer lists have a search box. Type part of a name to narrow the choices.
+- **All** requires every included activity and event at the same place. **Any** accepts one or more. Rating limits apply in both modes. Exclusions always take priority.
+- **Places nearby** limits the results after filtering. Open **View on map** and tap a match to centre the map and see its card. Your character stays put.
+- **Reset filters** clears all rules and keeps the game's nearby limit. Filters stay active when you close the panel and clear on reload.
+
+### Combinations to try
+
+| To find | Include ✓ | Exclude ✕ |
+| --- | --- | --- |
+| Four- and five-star fishing spots | 4★ and up, Fishing | — |
+| Three- and four-star sites | 3★ and up | 5★ only |
+| Five-star sites without a shop | 5★ only | Shops |
+| Places with a shop or an inn, without fishing | Shops, Inn, then choose **Any** | Fishing |
+
+The number on each row counts visited places for that choice alone. The match count combines your choices. With filters active, only visited locations and your current site can match. Fishing follows the existing fishing markers. Other activities use the events and services the game currently makes available, so names may change as conditions change. The filter cannot predict future random encounters. On large maps the game checks activities in batches.
+
+### Compatibility checks
+
+The v1.5.22 installer passed map and guide checks in touch-enabled Chromium on Myriad Fates **0.3.4b**, **0.3.5e** and **0.3.5l** at widths of 320, 393 and 412 pixels. Tests on 0.3.5l included upgrades from v1.5.9 and v1.5.22-preview. Existing stock targets and priorities survived the preview upgrade. These checks used test characters and placeholder artwork. Installation in the native Android app remains unverified.
+
+## Previous versions
+
+The entries below describe each version at the time it was built. The installation steps, Sparring restriction and production rules above apply to v1.5.22. Intermediate builds are documented here so you can trace each change. The version archive lists public installers.
+
+## v1.5.21-preview · Expandable feature guide
+
+After installing, **reload the game**, then open **Settings → Mods → Quiet Insight**. Tap a topic to see where to find its controls and how they work. Tap again to close it.
+
+- **Estate** · Sort and apply a production order.
+- **Storage** · Keep a seed for planting.
+- **Clan** · Collect penalty-free funds and compare tribute rates.
+- **Crafting** · Track recipes and choose ingredient sources.
+- **Trading** · Sell marked items and check deliveries.
+- **Map** · Compare cave ratings before founding or moving a manor.
+- **Combat** · Find the ×10 and ×20 speed settings.
+
+The game shows mod descriptions as plain text. This preview supplies a short summary for that field and draws each expandable row separately once Quiet Insight is running. If you see the previous description immediately after updating, reload and reopen the entry. A disabled mod cannot display its interactive guide.
+
+This update changes the Mods screen only. Gameplay and saved preferences carry over from 1.5.20-preview. The game still classifies Quiet Insight as rule-changing and locks PvP Sparring while enabled.
+
+## v1.5.20-preview · Manor ratings, treasury and stock controls
+
+### Compare manor sites before spending
+
+- **Map** — Tap any village, town, city or capital you have visited. Its location card shows stars and speed in both **Details** and **Compact** views. You can check it from elsewhere, including after reloading your save. Unvisited sites stay hidden.
+- **In town** — Expand **Cave rating** to see the local qi and how the rating is calculated. The rating uses your current realm, so it can change as you progress.
+- **Found a house** — Check the manor cave rating above the house name before buying.
+- **Move the manor** — Compare the current and new sites before paying. Active qi formations travel with the manor and count in the preview. Both percentages compare against the same standard cave. Site quality and plot availability are separate.
+
+### Collect the penalty-free balance
+
+In **Clan → Storehouse**, switch on **Auto (free)** beside **Withdraw**. It starts off. The number in the hint shows how much you could take safely now. The mod checks the amount again at the end of each council term, before the allowance resets.
+
+- Only the remaining penalty-free amount is eligible. If 70 stones are free and you have taken 20, the automatic payment is 50 at most.
+- The game's full withdrawal limit can be higher. The switch skips payment if the free allowance is exhausted, if the game predicts a penalty or if the clan head cannot withdraw. Normal location rules apply. Be at your manor or an active branch when the term ends.
+- The switch applies to the current clan leadership on this device. Check the journal for payments. Manual withdrawals still work as usual.
+
+### Set production priority from a sorted list
+
+In **Mountain Estate → Stock targets**, select a sort and tap **Use as priority**. This works in Spirit Field, Pond, Coop and Brewing. With a filter active, only visible items exchange positions. Hidden items keep their ranks and all target quantities stay the same. The full priority list returns with the arrows available. Use **Reset** to leave the saved order alone.
+
+### Keep a seed in storage
+
+Open **Storehouse → In storage** in your manor or personal cave. **Keep 1 of each material** starts off and is saved separately for each storehouse on this device.
+
+- Single transfers, **Max** and **Take All** leave one of each material behind. This includes herbs, raw materials and recipe ingredients such as certain drinks.
+- Crafting, manual brewing, repeat brewing and family brewing targets use only spare stored copies. Pouch quantities remain available.
+- Family planting can use the reserved seed. To take the final copy yourself, turn the switch off. Sect storage is separate.
+
+### Read the tribute options
+
+Tap **Tribute ⓘ** beside a vassal's **Minor**, **Medium** and **Major** choices in **Clan → Diplomacy**. The table compares yearly Spirit Stones, projected loyalty change per term and the loyalty target. Higher tribute lowers the loyalty target. The active row is highlighted. Opening the tooltip keeps your selection.
+
+**Settings → Mods** now shows seven short bullets with bold topic headings for Quiet Insight.
+
+## v1.5.19-preview · Material grades, sorting and filters
+
+Open **Mountain Estate → Spirit Field → Stock targets**. Choose **Grade ↓** and **Short** to see the highest-grade herbs that still need planting. The same controls are available in **Pond**, **Coop** and **Brewing**.
+
+Item names and icon borders use the game's grade colours. Each name has a written grade underneath. For example, Ancient Heartwood is Mystic (blue) and Cold Moon Laurel is Heaven (orange). The game uses green for Yellow Grade. The **Now** column keeps its stock colours.
+
+| Control | Choices |
+| --- | --- |
+| **Priority** | Saved order, grade high to low or low to high, name A–Z, biggest gap, or lowest quantity in hand |
+| **All grades** | Any one grade in the list, or all grades together |
+| **All items** | Short, Covered, Target set, No target, or all items |
+
+**Short** and **Biggest gap** use the amount still needed after counting expected harvests, produce ready to collect and batches underway. **Now** counts only the pouch and local storehouse. For instance, Cold Jade Ginseng at 8 of 10 counts as covered if one growing plant will yield three more.
+
+**Your production order stays the same.** While sorting or filtering, **Rank** shows each item's original position. You can still change targets and open item details. The coverage total includes hidden items. Tap **Reset** to bring back the full priority list, arrows and clear button. Reset keeps your target edits. Returning to the tab starts in priority order.
+
+## v1.5.18-preview · Production priorities, home crafting and technique counts
+
+### Keep producing after reaching your targets
+
+In **Mountain Estate**, open **Stock targets** under **Spirit Field**, **Pond**, **Coop** or **Brewing**. Each tab has its own priority list. Set a **Target** above zero for each item you want the family to produce. Turn on **Hand to family to tend** for that tab. If you see **Orders pending**, choose **Save and reload**.
+
+- **Tap an item icon** to see its details, storage breakdown and uses. Expand the secondary recipes to see where an item can substitute for another ingredient. Tracking a recipe adds the familiar gear marker to its ingredients.
+- **Now** adds your pouch and the local storehouse. Tap the icon to see amounts growing, brewing or ready to collect. A bed or batch already underway counts toward coverage, even before its output appears in **Now**.
+- **Use ↑ and ↓** to put the most important items first. From the third row down, you can also tap the icon and choose **Move to top**.
+- **Targets are minimums.** The family fills shortages from the top down. When all positive targets in the tab are covered, spare capacity goes to the highest-ranked item it can produce. If stock drops below a target, that shortage takes precedence over extra production.
+- **0** takes a row out of the priority list. Clearing every target restores normal tending, including any existing repeat brewing orders. To pause a facility, turn off family tending there. Turning off Brewing keeps its targets but clears older vessel repeats.
+
+For example, put Mugwort Leaf first with a target of 20 and White Bone Flower second with a target of 10. Once both are covered, the family uses spare beds for Mugwort Leaf. If you use four White Bone Flowers, the family fills that shortage first and then returns to Mugwort Leaf. Growing plants finish before their beds change hands.
+
+| Facility | What to set | How the family supplies it |
+| --- | --- | --- |
+| Spirit Field | Plantable herbs you own or have growing | Each new bed uses one unlocked seed from local storage. |
+| Pond | Fish by species | The family uses stored fish for breeding. Breeding fish in the pond are separate from available stock. |
+| Coop | Eggs, down and feathers | Set a target for the product. Tap it to see which bird supplies it and how many are stored. |
+| Brewing | Wine and tea | Jars and pans use the cheapest eligible unlocked herbs in storage. Batches finish in full. Each vessel follows the highest priority it can make. |
+
+**Family production can keep using stored ingredients after you reach every target.** The family leaves pouch ingredients alone. Lock items you want to keep. The family can reassign its own mature breeders after storing ready produce. Animals you placed yourself stay put.
+
+Priorities and targets are saved on this device for each character and estate. Saved targets remain visible at zero stock. The separate **Beds** planner has been removed. Existing bed orders continue until you edit a field target or clear the old plan. Brewing targets pause repeat recipes. Active family orders disable PvP Sparring.
+
+### Craft inside your mansion or cave
+
+Open **Crafting** in your own **Cave Abode** or the private chamber at your mansion. Choose **Both** to use the local storehouse first and cover the rest from your pouch. Choose **Storehouse** or **Pouch** to limit spending to one source. Tap the ingredient summary to check the total taken from each source for the selected batches.
+
+The source selector works for all four crafting disciplines. It skips locked ingredients and uses only the storehouse where you are standing. Crafting away from home, upgrading and dismantling keep the game's normal rules. Family tending is optional for manual crafting.
+
+### Read the pouch at a glance
+
+The old green tick meant you owned that item type. The yellow dot on a pouch slot meant another saved layout used it. Both markers are gone from pouch slots. The yellow points on the meridian board are unchanged.
+
+| What you own | What the pouch shows |
+| --- | --- |
+| One copy equipped in the active layout | The item stays on the grid and disappears from the pouch. |
+| A copy used only in another saved layout | A greyed-out icon. Tap it to see the layout. |
+| Two matching techniques with one equipped | The same corner number as a material stack, **2**. Tap to see **2 owned · 1 equipped · 1 spare**. |
+
+The number counts matching copies of the same quality carried by your character, including the equipped copy. Copies in storage are separate. Shop ownership checks, sale tags, saved-layout protection and the selection check for **Clear Pouch** still work.
+
+## v1.5.17-preview · Herb stock targets and marked sales
+
+The following planting rules applied to v1.5.17. Version 1.5.18 introduced the current priority system.
+
+### Grow enough of each herb
+
+In **Mountain Estate → Spirit Field**, enable **Hand to family to tend**. Open **Plan crops → Stock targets** and choose **Add stock target**. Tap the number to enter how many you want to keep. Choose **Save and reload** if the game shows **Orders pending**.
+
+For example, set Mugwort Leaf to **20**. With 6 in your pouch, 8 in the local storehouse and one bed growing, the family expects 17. Each new bed uses one stored leaf and yields three, a net gain of two. With room for two more beds, the family plants both and expects 21. It stops planting that herb until supplies fall below 20 again.
+
+- Each manor counts your pouch, its own storehouse and crops already growing there. Only unlocked seeds in that storehouse can be planted. If the last seed is in your pouch, put it in storage.
+- When several herbs need a bed, the family starts with the one furthest behind as a percentage of its target. It checks again as time advances. It waits for a harvest before changing a planted bed.
+- Targets guide planting. You can still use, brew or sell those herbs. Keep spare seeds if you're about to use the last of a crop.
+- **Beds** and **Stock targets** remember separate plans. Switching modes activates the selected plan. Clearing all stock targets restores normal replanting in that mode. Turning off family tending pauses planting.
+- Crop plans are saved on this device per character and manor. As with earlier family orders, active tending rules disable **PvP Sparring**.
+
+### Mark items as you go
+
+1. Open **Character → Meridians · Pouch → Mark for sale**. Tap stacks to toggle their tag, then tap **Done**. To mark part of a stack, open its item card and use **Mark for sale** and the quantity buttons.
+2. At a shop that buys for spirit stones, choose **Sell → Sell marked**. Review the quantities, prices and any items the shop will skip. Tap a quantity to skip the entire stack, or adjust it with **−** and **+**.
+3. Confirm once for the whole sale. The receipt shows what the merchant actually bought and paid. Unsold items stay marked, including anything above the shop's spending limit.
+
+Marks belong to the character and the exact item quality. New purchases and loot do not increase a marked quantity. Using or moving items out of the pouch reduces the mark. Normal selling and Quick Sell remain available separately.
+
+### Keep one copy for your meridian layouts
+
+Item cards now show which layouts use a technique or treasure. The green ownership check can match another quality. The reservation protects the exact quality used by a layout. If several layouts share one copy, that single copy covers all of them. You can sell duplicates. A saved plan for something you no longer own does not create an ownership check.
+
+The protection covers Sell, Quick Sell and Sell marked. This version also checks auction consignment, branch shop sales and attendant sale quotes. The sale reservation does not lock items against manual transfers or discards.
+
+## v1.5.16-preview · Cultivation realms on pill cards
+
+Look for **Realm** under the pill's name and grade. You can also see the finished pill's realm when viewing a recipe or choosing what to craft. For pills tied to one stage, the second line tells you whether you’re there yet or have already passed it.
+
+| Pill | When it helps |
+| --- | --- |
+| Pure Essence Pill | During seclusion at Foundation Establishment |
+| Golden Dew Pill | During seclusion at Core Formation |
+| Core Nurturing Dew | At Core Formation with a Low or Mid core, once per realm. A Grade One core is already above the limit. |
+| Soul Suppressing Pill | During the breakthrough from Core Formation to Nascent Soul |
+| Clear Heart Pill | Adds a chance bonus through Core Formation. At Nascent Soul it can only ease Heart Demon on eligible paths. |
+| Origin Restoring Pill | At Core Formation to treat the damage from a failed attempt at Nascent Soul |
+
+Healing pills show wound limits separately from battle potency. Meridian pills distinguish the regions they affect from your own cultivation level. **Any realm** means there is no cultivation requirement. Other conditions such as injuries, tolerance and previous use still apply.
+
+## v1.5.15-preview · Brew from the storehouse
+
+Open **Mountain Estate → Brewing** and tap **Brew Wine** or **Roast Tea**. Each recipe shows the herbs and quantities it will use before you start the batch. You can brew straight from the local storehouse even with a full pouch.
+
+| Ingredient source | What the recipe uses |
+| --- | --- |
+| **Both** (default) | The cheapest eligible herbs across both inventories. For the same herb, stored copies go first. |
+| **Storehouse** | Only herbs stored at this estate. Your pouch stays untouched. |
+| **Pouch** | Only herbs you carry. Stored supplies stay untouched. |
+
+For example, two Mugwort Leaves in the storehouse and one in your pouch will now fill a wine recipe that needs three. Choose **Both** to see 3/3. Choosing **Storehouse** instead shows 2/3 and keeps the Brew button disabled.
+
+- Your choice applies to both wine jars and the tea pan at this estate until you reload. Locked herbs are skipped in both inventories.
+- Browsing, changing sources and cancelling cost nothing. The game checks stock again when you start the batch.
+- Manual collection goes to the pouch. If it has no room for the finished drink, the batch waits in the vessel. With family tending active, the family collects into the storehouse as before. Repeat orders still use stored stock only.
+
+Family tending is optional for manual brewing.
+
+## v1.5.14-preview · Keep one copy for meridian layouts
+
+You can switch to your seclusion layout and sell spare manuals without losing the techniques in your combat layout. Protection is automatic in **Sell** and **Quick Sell**, even with **Keep of each** set to zero.
+
+- If you own three copies of a technique used by two layouts, you can sell two. An equipped copy already counts toward the one you keep.
+- The reserve matches the exact item and quality in the layout. A spare of another quality stays available to sell.
+- To sell the last copy, remove it from every layout. Your manual locks stay in effect until you release them.
+
+The reserve applies to shop sales. It cannot recover items sold before installation.
+
+## v1.5.13-preview · Already owned
+
+A green checkmark at the top of an item icon means you already own that technique, treasure or magic tool. Look for it in the market grid and on the selected item’s picture.
+
+- The check includes your pouch, equipped items, natal treasure, sect Quiet Room and home storage.
+- Different quality grades of the same item share one checkmark. Compare the grades if you’re shopping for an upgrade.
+- Pending orders, mastery and saved layouts alone do not count. The mark disappears when you no longer own a copy.
+
+## v1.5.12-preview · Brewing badges when planting
+
+Open **Spirit Field → Plant** to see which herbs you can brew before you fill your beds. The red wine glass and green teacup appear on the herb picture. The tracking gear and familiar labels stay beside the herb name.
+
+| Badge | Examples | One batch |
+| --- | --- | --- |
+| Wine | Blood Lingzhi or Clear Heart Grass | 3 of one herb make 2 bottles of Hundred Flowers Spirit Wine |
+| Tea | Pine Heart Mushroom, Ancient Heartwood or Whistling Wind Grass | 2 of one herb make 1 serving of Cloud Mist Ancient Tea |
+| Both | Mugwort Leaf, White Bone Flower or Vein Flower Grass | 3 of one herb make 2 wines, or 2 make 2 servings of Clear Mist Spirit Tea |
+
+Badges appear even if you have just one herb. You can use the search box or change filters without losing the badges. This update changes only the display. Planting, recipes, stock, tracking choices, delivery alerts and saves work as before.
+
+## v1.5.11-preview · Delivery notifications
+
+Quiet Insight now shows a delivery alert under the character stats on the map, even when the character panel is collapsed. Tap the alert to open **Tracker & delivery → Orders**. Tap **×** to dismiss one notice or **Mark all read** in Orders to clear the current set. Reading a notice leaves the order and your balance untouched.
+
+- **Delivered** shows the item, quantity and exact sect Quiet Room or mansion stash where you can collect it.
+- **Refunded** shows how many stones you got back and why. This covers orders the shop could not fill, unavailable items, lost destinations and refunds you request for held parcels.
+- **Delivery on hold** means storage is full. Free a slot and advance time for another delivery attempt, or request a refund under Orders. Dismissing this warning still leaves the final delivery or refund alert enabled.
+
+**Recent deliveries** keeps the last 20 completed or refunded orders in the character save, newest first. Several orders can finish together. The alert shows the number of unread updates and you can review them individually. The game still writes receipts to the Journal. Dismissals are remembered on the current device.
+
+Alerts cover prepaid purchases and special orders sent through Quiet Insight. Ordinary shop pickups are unchanged. History starts with orders that finish after installing this preview, including parcels already in transit. Older refunds remain in the Journal until those entries expire.
+
+If you already use deliveries, the alerts appear automatically.
+
+## v1.5.10 · Author credit
+
+Quiet Insight now lists **paalia** as its author under **Settings → Mods**. Only the author credit and version number changed. The mod ID, gameplay, settings and save format are unchanged.
 
 ## v1.5.9 · Wine and tea badges on herb icons
+
+26 December 2026 · [Download ZIP](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.9/Quiet-Insight-1.5.9.zip)
 
 Spot brewing ingredients in the market or your pouch before buying or selling. A **red wine glass** marks wine herbs. A **green teacup** marks tea herbs. **Mugwort Leaf, White Bone Flower and Vein Flower Grass** show both. The symbols work alongside the gear for tracked ingredients.
 
@@ -35,10 +307,6 @@ Back up your save. Open **Settings → Mods → Install mod**, choose **Quiet-In
 The ZIP was tested in touch-enabled Chromium on game builds **0.3.4b** and **0.3.5e**, including an upgrade from **1.5.8-preview** on 0.3.5e. Badge checks covered 2,334 item definitions per build, including reused tiles. Four herbs qualified for wine alone, seven for tea alone and three for both. Layout checks covered widths from 320 to 1,024 pixels, including tracked and locked herbs.
 
 The tests used sample characters and placeholder item artwork. The native Android app was not tested.
-
-## Previous versions
-
-The eight preview entries document changes included in v1.5.9. Older installation directions apply only to their original versions. Use the installation steps above for the current release.
 
 ## v1.5.8-preview · Time since your last visit
 

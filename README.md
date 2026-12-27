@@ -2,13 +2,15 @@
 
 An unofficial English-language mod for **Myriad Fates: Path to Immortality** · Mod API v1
 
-📦 **[Quiet-Insight-1.5.9.zip](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.9/Quiet-Insight-1.5.9.zip)**
+📦 [**Quiet-Insight-1.5.22.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22.zip)
 
-📋 **[Quiet-Insight-1.5.9.md](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.9/Quiet-Insight-1.5.9.md)**
+📋 [**Quiet-Insight-1.5.22.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22.md)
 
-[Read the release notes](notes/v1.5.9.md) · [Version archive](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
+[Read the release notes](notes/v1.5.22.md) · [Version archive](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
 
-Wondering whether to sell that last Mugwort Leaf? Look for a **red wine glass** or a **green teacup** on the herb. Tap it to see the recipes, quantities and yields. Keep five leaves to make two bottles of Hundred Flowers Spirit Wine and two servings of Clear Mist Spirit Tea.
+Find a fishing spot with a four-star cave, plan which herbs your family grows first or set aside a seed before brewing. Quiet Insight adds these controls to the existing game screens. Open **Settings → Mods → Quiet Insight** after reloading for a seven-topic guide.
+
+**PvP Sparring is unavailable while v1.5.22 is enabled.** The game classifies this version as rule-changing.
 
 | Crafting ingredients on a hunt | A potential master’s attitude | Family tending at the pond |
 | :---: | :---: | :---: |
@@ -16,18 +18,34 @@ Wondering whether to sell that last Mugwort Leaf? Look for a **red wine glass** 
 
 ## Install or update
 
-1. Back up your save. Download the **v1.5.9** installer above and leave it zipped. GitHub’s **Code → Download ZIP** contains the entire repository.
-2. Open **Settings → Mods → Install mod**, choose **Quiet-Insight-1.5.9.zip** and reload. Keep a single copy of Quiet Insight installed.
-3. Check for **Quiet Insight 1.5.9** in the mod list. Look at Mugwort Leaf, White Bone Flower or Vein Flower Grass in your pouch or at a shop to see both badges.
+1. Back up your save. Download **Quiet-Insight-1.5.22.zip** and leave it zipped.
+2. Open **Settings → Mods → Install mod**, select the ZIP and reload. Keep one copy of Quiet Insight installed.
+3. In **Settings → Mods → Quiet Insight**, tap **Map** to open the guide. Six other topics cover the estate, storage, clan, crafting, trading and combat.
 
-**Compatibility.** The ZIP was tested in touch-enabled Chromium on game builds **0.3.4b** and **0.3.5e**, including an upgrade from 1.5.8-preview on 0.3.5e. Tests used sample characters and placeholder artwork. The native Android app and other builds remain unverified. If the game disables mods after a restart, check **Manage mods** before entering seclusion.
+The installer was checked in touch-enabled Chromium on Myriad Fates **0.3.4b**, **0.3.5e** and **0.3.5l**, including an upgrade from v1.5.9 on 0.3.5l. The native Android app remains unverified. If the game disables mods after a restart, check **Manage mods** before entering seclusion.
+
+## Find a place on the map
+
+Open **More → Map → Places**. Tap **✓ Include** or **✕ Exclude** next to a rating, activity or named service. Tap the same button again to clear the rule.
+
+| Find | Include | Exclude |
+| --- | --- | --- |
+| Fishing at a four-star site | 4★ and up, Fishing | 5★ only |
+| A five-star site without a shop | 5★ only | Shops |
+| A shop or an inn away from fishing spots | Shops, Inn, then choose **Any** | Fishing |
+
+**All** requires every included activity or service. **Any** accepts one or more. Ratings and exclusions apply in both modes. Active filters cover visited places and your current site. Tap a match in **View on map** to see the card without travelling. **Reset filters** clears your choices. Reloading also clears them.
+
+Before you found a house or move a manor, check the settlement’s cave rating. A move compares both locations with your active qi formations included.
 
 ## Crafting, familiars and shopping
 
 - **Track a recipe or one ingredient.** In **Crafting**, tap **Track recipe** or tap an ingredient and select **Track ingredient**. Pin an exact material if a recipe accepts alternatives. A gear marks tracked items alongside the brewing badges. The badges never reserve stock or prevent a sale.
 - **Check what’s missing.** Open **Tracker** in Crafting or **🧩 → Tracker & delivery** on the map. Set the number of batches and expand **Shopping list** to see combined shortages across recipes and familiar upgrades. For example, if two recipes need three Cinnabar between them and you have two, the list tells you to buy one.
 - **Check familiar needs.** Tap a marked item to see who needs it. **Evo** marks evolution materials, **Aid** optional supplies, **Fav** preferred food, **Feed** usable food and **Train** training items.
-- **Arrange delivery.** Enable delivery in **Orders**, then visit a shop and prepay for eligible goods. Choose your sect Quiet Room or mansion stash. Track progress in **Orders** and check the **Journal** for arrivals or refunds. Finish or resolve pending deliveries before disabling delivery. Move goods to your pouch before crafting.
+- **Arrange delivery.** Enable delivery in **Orders**, then visit a shop and prepay for eligible goods. Choose your sect Quiet Room or mansion stash. Track progress in **Orders** and check the **Journal** for arrivals or refunds. Finish or resolve pending deliveries before disabling delivery. Tap a delivery alert on the map for arrivals, holds or refunds.
+- **Craft at home.** In your own cave or mansion chamber, use the local storehouse, your pouch or both. Manual wine and tea recipes offer the same choice. On a herb, look for a red wine glass or green teacup to see what you can brew.
+- **Review a sale.** Choose **Mark for sale** in the pouch and **Sell marked** at a shop. Check the quantities and prices before confirming. Sale protection keeps one copy of the exact quality needed for saved meridian layouts. A green tick in the market means you own the item, possibly at another quality.
 
 ## At the manor
 
@@ -35,12 +53,20 @@ As clan head or ancestor, open **Mountain Estate** and switch on **Hand to famil
 
 | Facility | What the family does |
 | --- | --- |
-| Spirit Field | Replants existing crops or follows your **Plan crops** targets using herbs from the storehouse. |
-| Brewing | Collects finished drinks. Choose **Repeat brewing** for a vessel to start new batches using your chosen herb from storage. |
-| Pond | Moves young fish into storage and leaves breeding fish in the pond. |
-| Coop | Stores produce and leaves birds in place. |
+| Spirit Field | Plants herbs using unlocked seeds from local storage. |
+| Brewing | Collects drinks and makes wine or tea from stored herbs. Brewing targets take precedence over vessel repeats. |
+| Pond | Uses stored fish for breeding and moves young fish to storage. |
+| Coop | Produces eggs, down or feathers using the birds available. |
 
-At the **Apothecary**, tap a pill under **Order** to inspect its effects and warnings before paying. The optional **Balanced herb bed prices** setting makes the first extra bed cost 750 spirit stones and each successive bed cost 750 more, in both caves and manors.
+In each tab, set positive **Stock targets** and order them with the arrows. You can also sort by grade, shortage, name or quantity, then tap **Use as priority**. Hidden rows keep their places. **Now** counts your pouch and the local storehouse. Coverage also counts expected output.
+
+**Targets are minimums.** The family fills shortages first, then keeps producing the highest-ranked item it can make. This can use stored ingredients even after all targets are covered. Turn off tending for a facility to pause it.
+
+In **Storehouse → In storage**, **Keep 1 of each material** protects the last stored copy when taking items, crafting or brewing. Family planting can still use the reserved seed. This option starts off and is separate for each storehouse.
+
+In **Clan → Storehouse**, turn on **Auto (free)** to collect any remaining penalty-free withdrawal at term end. You must be eligible and at your manor or an active branch. In **Clan → Diplomacy**, tap **Tribute ⓘ** to compare income and loyalty before choosing a rate.
+
+At the **Apothecary**, tap a pill under **Order** to check its realm, effects and warnings before paying. The optional **Balanced herb bed prices** setting makes the first extra bed cost 750 spirit stones and each successive bed cost 750 more, in both caves and manors.
 
 ## Travel, cultivation and combat
 
@@ -50,16 +76,15 @@ At the **Apothecary**, tap a pill under **Order** to inspect its effects and war
 - **Battle.** Open **⚡ Auto** in eligible PvE fights and cycle past ×5 to ×10 or ×20. At ×20 you have less time to intervene.
 - **Caves.** The optional **Faster cave herbs** setting speeds up new plantings by 10% in four-star caves and 25% in five-star caves. Reload after changing it.
 
-**PvP Sparring.** The display features alone leave Sparring available. Delivery, family tending orders, automatic stipends, faster cave herbs and balanced bed prices can disable it. Resolve outstanding orders, turn off the relevant gameplay options and reload. Use **🧩 → Tending status** or **Stipend status** to clear old orders across lives on this device if needed.
-
-**Moving a save.** Visit history, tracking choices and tending orders are local to this device. Paid parcels travel with your save. Enable delivery on the new device if needed.
+**Moving a save.** Visit history, tracking choices, production priorities, stock targets and tending orders are local to this device. Paid parcels travel with your save. Enable delivery on the new device if needed. Resolve outstanding deliveries before disabling the mod.
 
 ## Version archive
 
-Choose a version number to download the original installer. Each set of notes includes the full history through that build. The eight preview entries in the v1.5.9 notes document features now included in the public release. Back up your save before trying an older version. Downgrade compatibility is unverified.
+Choose a version number to download the original installer. Each set of notes includes the history through that build. Preview entries document changes included in later public releases. Back up your save before trying an older version. Downgrade compatibility is unverified.
 
 | ZIP | Build date | Cumulative release notes |
 | --- | --- | --- |
+| [1.5.22](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22.zip) | 27 December 2026 | [Map filters, stock priorities, storage, marked sales and clan funds](notes/v1.5.22.md) |
 | [1.5.9](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.5.9.zip) | 26 December 2026 | [Wine and tea badges, ingredient tracking, deliveries and manor orders](notes/v1.5.9.md) |
 | [1.5.0](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.5.0.zip) | 25 December 2026 | [Family tending, craft targets and master relationships](notes/v1.5.0.md) |
 | [1.4.2](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.4.2.zip) | 23 December 2026 | [Trials during bottlenecks](notes/v1.4.2.md) |
