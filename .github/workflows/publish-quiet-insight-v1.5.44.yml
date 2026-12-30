@@ -1,0 +1,84 @@
+name: Publish Quiet Insight v1.5.44 in English and Vietnamese
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-quiet-insight-v1.5.44.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'pa-alia/Quiet-Insight' && github.event.before == 'b43fd75df8c320ce555c139e241797b59b549364'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_REPO: pa-alia/Quiet-Insight
+      TARGET: b43fd75df8c320ce555c139e241797b59b549364
+      TAG: v1.5.44
+    steps:
+      - name: Check all 17 installers and both sets of release files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir source public
+          curl -fsSL --retry 4 --retry-all-errors "https://codeload.github.com/$GH_REPO/tar.gz/$TARGET" -o source.tar.gz
+          tar -xzf source.tar.gz -C source --strip-components=1
+          (cd source && test "$(wc -l < SHA256SUMS)" = 17 && sha256sum --check SHA256SUMS)
+          cp source/downloads/Quiet-Insight-1.5.44.zip Quiet-Insight-1.5.44.zip
+          cp source/downloads/Quiet-Insight-1.5.44-vi.zip Quiet-Insight-1.5.44-vi.zip
+          cp source/notes/v1.5.44.md Quiet-Insight-1.5.44.md
+          cp source/notes/v1.5.44-vi.md Quiet-Insight-1.5.44-vi.md
+          cat > tested.txt <<'SUMS'
+          d259d1b1bd08104064009ef5e5485fce8a30f81088625e983c26db64feed3b57  Quiet-Insight-1.5.44.zip
+          acf8ad19d30bfcabdd0d3764adf277f119c44450e86bee303d7a0cf157ac1319  Quiet-Insight-1.5.44-vi.zip
+          0c9e49f494eaf6d6f5df244994ef1e105adc76c758605e590a1eb9020a249d28  Quiet-Insight-1.5.44.md
+          dda02e03558131d0dca3b73c0b39c266ed81f74584167a2aae6ac4e4751a4523  Quiet-Insight-1.5.44-vi.md
+          SUMS
+          sha256sum --check tested.txt
+          for lang in en vi; do
+            dir=src
+            file=Quiet-Insight-1.5.44
+            if [[ "$lang" == vi ]]; then dir=locales/vi; file=$file-vi; fi
+            node --check "source/$dir/main.js"
+            unzip -t "$file.zip"
+            test "$(unzip -Z1 "$file.zip" | wc -l)" = 2
+            for entry in main.js mod.yaml; do
+              unzip -p "$file.zip" "$entry" | cmp - "source/$dir/$entry"
+            done
+            grep -Fxq 'author: "paalia"' "source/$dir/mod.yaml"
+            grep -Fxq 'id: quiet_insight' "source/$dir/mod.yaml"
+            grep -Fxq 'version: "1.5.44"' "source/$dir/mod.yaml"
+            test "$(grep -c '^## v' "$file.md")" = 54
+            diff <(awk '/^## v/{print $2}' source/CHANGELOG.md) <(awk '/^## v/{print $2}' "$file.md")
+          done
+      - name: Publish the two installers and two guides at the checked source commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/releases?per_page=100" | jq -e 'length == 13 and all(.[]; .tag_name != "v1.5.44")'
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v1.5.43
+          gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" | jq -e 'length == 0'
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh release create "$TAG" Quiet-Insight-1.5.44.zip Quiet-Insight-1.5.44-vi.zip Quiet-Insight-1.5.44.md Quiet-Insight-1.5.44-vi.md --target "$TARGET" --title "Quiet Insight v1.5.44" --notes-file Quiet-Insight-1.5.44.md --latest
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$TARGET"
+          gh api "repos/$GH_REPO/releases/latest" > latest.json
+          python3 - <<'PY'
+          import json,pathlib
+          release=json.load(open('latest.json'))
+          assert release['tag_name']=='v1.5.44' and not release['draft'] and not release['prerelease']
+          assert len(release['assets'])==4
+          assert release['body'].replace('\r\n','\n').strip()==pathlib.Path('Quiet-Insight-1.5.44.md').read_text().strip()
+          print('Latest stable release contains the full history and four assets')
+          PY
+      - name: Download the four public assets without credentials and compare every byte
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r checksum file; do
+            curl -fsSL --retry 6 --retry-delay 4 --max-time 40 --retry-all-errors "https://github.com/$GH_REPO/releases/download/$TAG/$file" -o "public/$file"
+            cmp "$file" "public/$file"
+            wc -c "public/$file"
+            sha256sum "public/$file"
+          done < tested.txt
+          (cd public && sha256sum --check ../tested.txt)
