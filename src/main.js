@@ -1,4 +1,4 @@
-// Quiet Insight 1.5.22  |  Myriad Fates, mod API v1
+// Quiet Insight 1.5.43  |  Myriad Fates, mod API v1
 // Display helpers and ingredient tracking. Optional prepaid deliveries, herbs, tending and stipends.
 (() => {
 'use strict';
@@ -304,7 +304,7 @@ function setupGardens(handle) {
 const orderStorage=ID+'.tending.1';
 const zones=['pond','coop','brew'];
 const orderKey=(run,slot,dp)=>JSON.stringify([run.banDo,run.seed,run.kiep,run.xuatPhat,run.namBatDau,slot,dp.namLap]);
-let orders=new Map(), collectionReady=false, estateUI=false;
+let orders=new Map(), estateUI=false;
 // Row order belongs to one character and estate. Save it in the same
 // transaction as other orders, but do not activate automation for sorting.
 let qiPriorities=new Map();
@@ -349,7 +349,7 @@ function qiRankOrder(plan,previous={}){
 function qiRememberOrder(next,priorities,key,plan){
   const order=qiRankOrder(plan,priorities.get(key));
   if(Object.values(order).some(ids=>ids.length))priorities.set(key,order);
-  if(plan.zones.length||plan.crops.length||plan.targets.length||zones.some(z=>plan.goals[z].length))next.set(key,plan);
+  if(plan.unified||plan.personal||plan.started||plan.zones.length||plan.crops.length||plan.targets.length||zones.some(z=>plan.goals[z].length))next.set(key,plan);
   else next.delete(key);
 }
 function loadOrders() {
@@ -365,6 +365,7 @@ function loadOrders() {
     // a two-tab plan. Editing the target column replaces the old rule.
     if(opts?.cropMode==='beds'||(!opts?.cropMode&&plan.crops.length))plan.cropMode='beds';
     plan.targets=opts?.targets;
+    for(const flag of ['personal','unified','started','extraBeds'])if(opts?.[flag]===true)plan[flag]=true;
     plan.priority=opts?.priority;
     plan.goals=opts?.goals;
     plan.ranks=opts?.ranks;
@@ -378,6 +379,7 @@ function loadOrders() {
 }
 function writeOrders(next,priorities=qiPriorities) {
   const rows=[...next].map(([key,plan])=>[key,plan.zones,{
+    unified:plan.unified,personal:plan.personal,started:plan.started,extraBeds:plan.extraBeds,
     crops:plan.crops,vessels:plan.vessels,targets:plan.targets,cropMode:plan.cropMode,priority:plan.priority,
     goals:plan.goals,ranks:plan.ranks,brewFrom:plan.brewFrom
   }]);
@@ -403,22 +405,23 @@ function editOrder(place,changes) {
 const herbName=id=>tt.content.items.get(id)?.ten||id;
 const supply=(run,dp,id)=>run.nhanVat.lockedItems?.includes(id)?0:Math.max(0,dp.kho[id]||0);
 const planted=(dp,id)=>dp.linhDien.filter(b=>b.item===id).length;
-const rulesPending=()=>!collectionReady&&orders.size>0;
-const canStop=()=>!qiTreasuryOrders.size&&!qiBedPrices&&!qiDeliveryReady()&&collectionReady&&!orders.size&&!gardens&&!stipends.size;
-function estateInfo(run,dp,zone,plan) {
+function estateInfo(run,dp,zone,plan,stores) {
   const lib=tt.core.index;
-  const blocked=id=>id&&!lib.khoConCho(dp,id);
+  const blocked=id=>id&&!stores.dest(id);
   if(zone==='brew'){
     if(dp.brew.some(b=>b&&blocked(tt.content.brewRecipes.get(b.recipe)?.output?.item)))
-      return 'Make room in the manor storehouse. Finished batches will wait.';
+      return 'Free storage space. Finished batches will wait.';
     if(plan.vessels.some(Boolean))return 'Active · Finished drinks go to the storehouse. Switching off clears repeats.';
     return 'Collect only · Finished batches go to the storehouse. Set a repeat order below to keep brewing.';
   }
   const pens=dp[zone].filter(Boolean);
-  if(!pens.length)return zone==='pond'?'Stock a breeding fish first.':'Stock a bird first.';
+  if(!pens.length)return zone==='pond'?'Set a target or stock a breeding fish.':'Set a target or stock a bird.';
   const ids=[...new Set(pens.map(p=>lib.penProduct({run,content:tt.content},zone,p.item)).filter(Boolean))];
-  if(ids.some(blocked))return 'Make room in the manor storehouse. Full nests hold up to three.';
-  const count=ids.reduce((n,id)=>n+(dp.kho[id]||0),0);
+  const locked=run.nhanVat.lockedItems||[];
+  if(pens.some(p=>p.nest&&(locked.includes(p.item)||locked.includes(lib.penProduct({run,content:tt.content},zone,p.item)))))
+    return 'Unlock the breeder and its produce to collect.'+(ids.some(blocked)?' Free storage space too.':'');
+  if(ids.some(blocked))return 'Free storage space. Each pen holds up to three.';
+  const count=ids.reduce((n,id)=>n+stores.total(id),0);
   const due=pens.some(p=>p.nest)?'Ready for pickup on the next time advance.':
     'Next yield in '+duration(Math.max(0,Math.min(...pens.map(p=>p.nextAt))-run.nam))+'.';
   return 'Active · '+(zone==='pond'?'Clears leaves and stores young fish.':'Feeds birds and stores their produce.')+
@@ -467,22 +470,22 @@ function batchSize(lib,content,index,r,id){
   const input=r.inputs[0],item=content.items.get(id);
   return item&&lib.canSow(item)&&lib.matchBrewInput(input,item)&&Number.isSafeInteger(input.count)&&input.count>0?input.count:0;
 }
-function BrewOrders({run,dp,plan,change}) {
+function BrewOrders({run,dp,plan,change,stores}) {
   const h=tt.React.createElement,lib=tt.core.index;
-  const plants=availablePlants(run,dp);
+  const plants=availablePlants(run,{...dp,kho:Object.fromEntries(stores.ids().map(id=>[id,stores.total(id)]))});
   const waiting=plan.vessels.filter((v,i)=>{
     if(!v)return false;
     const r=tt.content.brewRecipes.get(v.recipe),n=batchSize(lib,tt.content,i,r,v.herb);
-    return !n||qiBrewSupply(run,dp,v.herb)<n||!lib.khoConCho(dp,r.output.item);
+    return !n||stores.available(v.herb)<n||!stores.roomForDrink(r.output.item,dp.brew);
   }).length;
   const count=plan.vessels.filter(Boolean).length;
   return h('details',{className:'qi-plan'},h('summary',null,'Repeat brewing'+(count?' · '+count+' set':'')+(waiting?' · '+waiting+' waiting':'')),
-    h('p',null,'Choose a herb from the manor storehouse. Numbers show available stock. Your pouch stays untouched.'),
+    h('p',null,'Choose an herb. Counts exclude locks and reserves. Automatic brewing never spends pouch items.'),
     dp.brew.map((batch,i)=>{
       const jar=lib.brewVesselAt(i)==='jar',label=jar?'Wine jar '+(i+1):'Tea pan';
       const v=plan.vessels[i], r=tt.content.brewRecipes.get(v?.recipe);
       const recipes=[...tt.content.brewRecipes.values()].filter(x=>x.vessel===lib.brewVesselAt(i));
-      const n=v?batchSize(lib,tt.content,i,r,v.herb):0, have=v?qiBrewSupply(run,dp,v.herb):0;
+      const n=v?batchSize(lib,tt.content,i,r,v.herb):0, have=v?stores.available(v.herb):0;
       const choose=(recipe,herb)=>{
         const vessels=plan.vessels.slice();
         vessels[i]=recipe?{recipe,herb,from:run.nam}:null;
@@ -492,13 +495,13 @@ function BrewOrders({run,dp,plan,change}) {
         const count=batchSize(lib,tt.content,i,recipe,id);
         if(!count)return null;
         return h('option',{key:recipe.id+id,value:JSON.stringify([recipe.id,id])},
-          (jar?'Wine':herbName(recipe.output.item).replace(/ (Spirit|Ancient) Tea$/,''))+' · '+count+' × '+herbName(id)+' ('+qiBrewSupply(run,dp,id)+')');
+          (jar?'Wine':herbName(recipe.output.item).replace(/ (Spirit|Ancient) Tea$/,''))+' · '+count+' × '+herbName(id)+' ('+stores.available(id)+')');
       }).filter(Boolean));
       let status='No matching herbs in storage, beds or pouch.';
       if(v)status=!n?'Recipe unavailable. Choose again.':
         herbName(r.output.item)+' · '+n+' × '+herbName(v.herb)+' per batch. '+
         (run.nhanVat.lockedItems?.includes(v.herb)?'Herb locked.':have<n?'Waiting for '+(n-have)+' more in storage.':
-         !lib.khoConCho(dp,r.output.item)?'Needs storage space.':have+' available. '+(batch?'Repeats after collection.':'Starts when time advances.'));
+         !stores.roomForDrink(r.output.item,dp.brew)?'Needs storage space.':have+' available. '+(batch?'Repeats after collection.':'Starts when time advances.'));
       return h('label',{key:i},label,
         h('select',{'aria-label':label,value:v?JSON.stringify([v.recipe,v.herb]):'',
           onChange:e=>choose(...(e.target.value?JSON.parse(e.target.value):[]))},
@@ -516,71 +519,6 @@ function qiStock(run,dp,id){
   const stored=dp.kho[id]||0, pouch=run.nhanVat.tuiDo[id]||0, growing=planted(dp,id);
   return {stored,pouch,growing,projected:stored+pouch+growing*qiCropYield()};
 }
-function qiPlantToStock(ctx,slot,dp,targets,ripe){
-  const lib=tt.core.index,now=ctx.run.nam,limit=lib.fieldBeds(dp),yieldPerBed=qiCropYield();
-  if(!Number.isSafeInteger(limit)||limit<1||yieldPerBed<2||!dp.tended)return [];
-  const goals=targets.filter(p=>p.count>0&&Number.isSafeInteger(p.count)&&lib.canSow(ctx.content.items.get(p.id)));
-  if(!goals.length)return [];
-  // Plan with copies so a failed calculation cannot lose a harvested seed.
-  const ids=new Set(goals.map(t=>t.id)),kho={...dp.kho},beds=[],other=[],released=new Map(),sown=new Map();
-  const update=(m,id)=>m.set(id,(m.get(id)||0)+1);
-  function release(b){
-    kho[b.item]=(kho[b.item]||0)+1;
-    update(released,b.item);
-  }
-  for(const b of dp.linhDien){
-    // Native family tending already collected the crop and kept one seed.
-    // Only release seeds from successful renewals, never from immature beds
-    // or blocked harvests. All stock is still local to this estate.
-    const renewed=ripe.has(b)&&b.sownAt===now&&b.chinNam>now&&lib.khoConCho(dp,b.item);
-    if(renewed&&ids.has(b.item))release(b);
-    else {beds.push(b);if(renewed)other.push(b)}
-  }
-  const free=()=>beds.length<=limit?limit-beds.length+other.length:0;
-  function sow(id,max){
-    const n=Math.min(free(),supply(ctx.run,{kho},id),max);
-    if(!Number.isSafeInteger(n)||n<1)return;
-    const years=lib.sowYears(ctx,id)/(1+bedBonus(ctx,slot)/100);
-    if(!(Number.isFinite(years)&&years>0))return;
-    // Use empty beds before changing a different freshly harvested herb.
-    while(beds.length+n>limit){
-      const old=other.shift();
-      beds.splice(beds.indexOf(old),1);
-      release(old);
-    }
-    kho[id]-=n;
-    if(!kho[id])delete kho[id];
-    for(let i=0;i<n;i++)beds.push({item:id,sownAt:now,chinNam:now+years,arrayGrowth:true});
-    sown.set(id,(sown.get(id)||0)+n);
-  }
-  // Each bed spends one stored seed and contributes a whole harvest.
-  // Fill shortages in table order before starting any extra production.
-  const gap=({id,count})=>count-qiStock(ctx.run,{kho,linhDien:beds},id).projected;
-  for(const goal of goals){
-    if(!free())break;
-    sow(goal.id,Math.ceil(gap(goal)/(yieldPerBed-1)));
-  }
-  if(free()&&goals.every(goal=>gap(goal)<=0)){
-    for(const {id} of goals){
-      if(!free())break;
-      sow(id,free());
-    }
-  }
-  if(!released.size&&!sown.size)return [];
-  const notes=[];
-  for(const [id,n] of released){
-    const returned=n-(sown.get(id)||0);
-    if(returned>0)notes.push('returned '+herbName(id)+' ×'+returned+' to storage');
-  }
-  for(const [id,n] of sown){
-    const added=n-(released.get(id)||0);
-    if(added>0)notes.push('planted '+herbName(id)+' ×'+added);
-  }
-  dp.kho=kho;
-  dp.linhDien=beds;
-  return notes;
-}
-
 // Keep the same item ID and badge path as the planting screen. A permanent
 // wrapper lets a tracker edit add its first gear without reloading the list.
 function QiStockIcon({id,open,onToggle}){
@@ -636,13 +574,17 @@ function QiStockInfo({id,onClose}){
 
 // Per-estate stock targets use product IDs. Do not count a breeder as a
 // second product or a pending harvest as stock already in hand.
-function qiTableData(run,dp,place,plan,zone){
+function qiTableData(run,dp,place,plan,zone,stores){
   const L=tt.core.index,items=tt.content.items,ctx={content:tt.content,run};
   const field=zone==='field',brew=zone==='brew',goals=field?plan.targets:plan.goals[zone];
-  const qty=new Map(goals.map(t=>[t.id,t.count])),held=id=>(dp.kho[id]||0)+(run.nhanVat.tuiDo[id]||0);
+  const storedQty=id=>field?(dp.kho[id]||0):stores.total(id);
+  const qty=new Map(goals.map(t=>[t.id,t.count])),held=id=>storedQty(id)+(run.nhanVat.tuiDo[id]||0);
+  const eligible=brew?stores.ids().filter(k=>items.get(k)?.loai==='linh_duoc'&&stores.available(k)>0):[];
   const ids=new Set(qty.keys()),parents=new Map(),recipes=new Map(),pending=new Map();
   if(field){
     for(const id of availablePlants(run,dp))if(held(id)||planted(dp,id))ids.add(id);
+    for(const donor of dp.donors||[])for(const id of Object.keys(donor.dp.kho))
+      if(donor.dp.kho[id]>0&&L.canSow(items.get(id)))ids.add(id);
     if(plan.cropMode==='beds')for(const c of plan.crops)ids.add(c.id);
   }else if(brew){
     for(const r of tt.content.brewRecipes.values()){
@@ -668,15 +610,18 @@ function qiTableData(run,dp,place,plan,zone){
   }
   const sorted=[...new Set([...qiPriority(place,zone),...qty.keys(),...[...ids].sort((a,b)=>herbName(a).localeCompare(herbName(b)))])].filter(id=>ids.has(id));
   return sorted.map(id=>{
-    const stored=dp.kho[id]||0,pouch=run.nhanVat.tuiDo[id]||0,now=pouch+stored,target=qty.get(id)||0;
+    const stored=storedQty(id),pouch=run.nhanVat.tuiDo[id]||0,now=pouch+stored,target=qty.get(id)||0;
     let expected=now,state='',extra='';
     if(field){
       const {growing,projected}=qiStock(run,dp,id);
       expected=projected;
       extra=growing+' growing · '+projected+' expected';
+      const linked=(dp.donors||[]).reduce((n,c)=>n+(c.dp.kho[id]||0),0);
+      if(linked)extra+=' · '+linked+' in linked stores';
       if(!items.has(id))state='Unavailable';
       else if(run.nhanVat.lockedItems?.includes(id))state='Locked';
       else if(growing)state=growing+' growing';
+      else if(!stored&&linked)state='Linked seed';
       else if(!stored&&target)state='Store a seed';
       else if(plan.cropMode==='beds'&&plan.crops.some(c=>c.id===id))state='Old bed order';
     }else if(brew){
@@ -684,19 +629,19 @@ function qiTableData(run,dp,place,plan,zone){
       expected+=n;
       if(n)state=n+' brewing';
       if(r){
-        const ok=Object.keys(dp.kho).filter(k=>qiBrewSupply(run,dp,k)>0&&L.matchBrewInput(r.inputs[0],items.get(k)));
+        const ok=eligible.filter(k=>L.matchBrewInput(r.inputs[0],items.get(k)));
         const need=r.inputs[0].count;
-        extra=need+' herbs → '+r.output.count+' per batch · '+duration(r.brew_years)+'. '+(ok.length?'Eligible in storage · '+ok.map(k=>herbName(k)+' ×'+qiBrewSupply(run,dp,k)).join(', '):'No eligible herbs in storage.');
-        if(target&&!n&&ok.reduce((a,k)=>a+qiBrewSupply(run,dp,k),0)<need)state='Needs herbs';
+        extra=need+' herbs → '+r.output.count+' per batch · '+duration(r.brew_years)+'. '+(ok.length?'Eligible in storage · '+ok.map(k=>herbName(k)+' ×'+stores.available(k)).join(', '):'No eligible herbs in storage.');
+        if(target&&!n&&ok.reduce((a,k)=>a+stores.available(k),0)<need)state='Needs herbs';
       }else state='Unavailable';
     }else{
       const breeders=parents.get(id)||[],pens=dp[zone].filter(p=>p&&breeders.includes(p.item));
       const ready=pens.reduce((a,p)=>a+p.nest,0);
       expected+=ready;
-      extra=breeders.map(k=>herbName(k)+' ×'+(dp.kho[k]||0)+' in storage').join(' · ')+
+      extra=breeders.map(k=>herbName(k)+' ×'+stores.available(k)+' available').join(' · ')+
         ' · '+pens.length+' stocked · '+ready+' ready';
       if(pens.length)state=ready?ready+' ready':pens.length+' stocked';
-      else if(target&&!breeders.some(k=>supply(run,dp,k)>0))state=zone==='pond'?'Store a fish':'Store a bird';
+      else if(target&&!breeders.some(k=>stores.available(k)>0))state=zone==='pond'?'Store a fish':'Store a bird';
     }
     return {id,now,target,expected,state,extra,pouch,stored};
   });
@@ -753,11 +698,11 @@ function QiTargetInput({id,target,set,editing}){
       if(Number.isSafeInteger(n)&&n>=0){blank(false);set(id,n)}
     },onBlur:()=>{if(empty){blank(false);set(id,0)}editing?.(null)}});
 }
-function QiStockTable({run,dp,zone,place,plan,change}){
+function QiStockTable({run,dp,zone,place,plan,change,stores}){
   const R=tt.React,h=R.createElement;
   const [opened,open]=R.useState(null),[focus,mark]=R.useState(null),root=R.useRef(null);
   const field=zone==='field',brew=zone==='brew',legacy=field&&plan.cropMode==='beds'&&plan.crops.length;
-  const rows=qiTableData(run,dp,place,plan,zone),ids=rows.map(x=>x.id);
+  const rows=qiTableData(run,dp,place,plan,zone,stores),ids=rows.map(x=>x.id);
   const [sort,by]=R.useState('priority'),[grade,choose]=R.useState('all'),[filter,limit]=R.useState('all');
   const [editing,edit]=R.useState(null);
   const [saved,report]=R.useState(false);
@@ -840,12 +785,13 @@ function QiStockTable({run,dp,zone,place,plan,change}){
       h('td',null,h(QiTargetInput,{id,target,set,editing:sort==='gap'||filter!=='all'?edit:null}))),
       expanded&&h('tr',{className:'qi-stock-expanded'},h('td',{colSpan:4},
         h('div',{className:'qi-stock-counts'},h('b',null,stored+' stored · '+pouch+' in pouch'),
-          h('div',null,extra),!browsing&&i>1&&h('button',{type:'button',onClick:()=>move(i,0)},'Move to top')),
+          h('div',null,extra),field?dp.locations?.map(c=>h('div',{key:c.slot},c.name+' · '+(c.dp.kho[id]||0)+' stored · '+planted(c.dp,id)+' growing')):
+            stores.rows.length>1&&stores.rows.map((c,j)=>h('div',{key:c.slot},c.name+(j?'':' (here)')+' · '+(c.dp.kho[id]||0)+' stored')),!browsing&&i>1&&h('button',{type:'button',onClick:()=>move(i,0)},'Move to top')),
         h(QiStockInfo,{id,onClose:()=>open(null)}))));
   });
   return h('details',{ref:root,className:'qi-plan qi-stock-plan','data-qi-zone':zone},
     h('summary',null,'Stock targets'+(active.length?' · '+covered+'/'+active.length+' covered':'')+(!on&&active.length?' · paused':'')),
-    h('p',null,(browsing?'':'Top row first. ')+'Now counts your pouch and this storehouse. Tap an icon for uses.'),
+    h('p',null,(browsing?'':'Top row first. ')+(field&&dp.locations?'Now counts your pouch once and all cave stores. Tap an herb for the breakdown.':stores?.rows.length>1?'Now counts your pouch once and all linked stores. Tap a name for the breakdown.':'Now counts your pouch and this storehouse. Tap an icon for uses.')),
     !!legacy&&h('p',{className:'qi-notice'},'Existing bed orders continue until you edit a target or clear the plan.'),
     !!hasRepeats&&h('p',{className:'qi-notice'},active.length?'Repeat brewing is paused while targets are set.':'Setting a target pauses repeat brewing.'),
     rows.length||browsing?tools:null,
@@ -861,15 +807,15 @@ function QiStockTable({run,dp,zone,place,plan,change}){
       h('colgroup',null,h('col'),h('col',{className:'qi-col-prio'}),h('col',{className:'qi-col-now'}),h('col',{className:'qi-col-goal'})),
       h('thead',null,h('tr',null,...[kind,browsing?'Rank':'Priority','Now','Target'].map(name=>h('th',{scope:'col',key:name},name)))),
       h('tbody',null,cells.length?cells:h('tr',{className:'qi-no-results'},h('td',{colSpan:4},'No matches. Change a filter or tap Reset.')))):h('p',null,field?'Bring a plantable herb or store one here.':zone==='pond'?'Bring a breeding fish or stock a pond.':'Bring a bird or stock the coop.'),
-    h('small',null,browsing?'Reset restores the full list and priority arrows. Set 0 for no target.':'Set 0 for no target. Once all targets are covered, production continues from the top of the list.'),
-    h('small',null,field?'Growing herbs count towards the target. Each bed uses one unlocked seed from storage.':
-      brew?(qiKeepOne(run,dp)?'Brewing leaves one of each herb in storage.':'The family uses unlocked herbs in storage. Each batch finishes in full.'):
-      'The family stocks empty pens from unlocked breeders in storage. Breeders you placed stay in their pens.'),
-    !on&&h('small',null,'Turn on family tending to use the targets.'),
+    h('small',null,browsing?'Reset restores the full list and priority arrows. Set 0 for no target.':field&&dp.locations&&!plan.extraBeds?'Set 0 for no target. Spare beds stay empty once targets are covered.':'Set 0 for no target. Once all targets are covered, production continues from the top of the list.'),
+    h('small',null,field?(dp.donors?.length?'Local targets count this cave and your pouch. Seeds come from here first, then linked stores.':'Growing herbs count towards the target. Each bed uses one unlocked seed from storage.'):
+      brew?'Each batch uses unlocked herbs, local first. Each store keeps its own reserve.':
+      'Set a positive target to stock pens automatically. After shortages, spare pens use available targets in priority order. Breeders you place stay put.'),
+    !on&&h('small',null,field?'Turn on tending at a field to plant there.':'Turn on tending to use the targets.'),
     !browsing&&(active.length>0||!!legacy)&&h('button',{className:'qi-clear',type:'button',onClick:()=>put(ids,[])},legacy?'Clear crop plan':'Clear stock targets'),
-    h('small',null,'Active family orders disable PvP Sparring.'));
+    h('small',null,'Active tending orders disable PvP Sparring.'));
 }
-function FamilySwitch({zone,place,run,dp}) {
+function FamilySwitch({zone,place,run,dp,sect}) {
   const R=tt.React,h=R.createElement;
   const [,refresh]=R.useReducer(n=>n+1,0);
   const [err,error]=R.useState('');
@@ -878,67 +824,76 @@ function FamilySwitch({zone,place,run,dp}) {
     try{editOrder(place,updates);error('');refresh();return true}
     catch{error('Could not save this change. The last saved plan still applies.');return false}
   }
-  const props={zone,place,run,dp,plan,change};
+  const stores=qiProduction({run,content:tt.content},run.viTri,dp);
+  const props={zone,place,run,dp,plan,change,stores};
   const table=h(QiStockTable,props);
-  const waiting=rulesPending()||canStop();
-  if(zone==='field')return h('div',{className:'qi-field-plan'},
-    waiting&&h(CollectionSwitch,{hint:()=>rulesPending()?'Orders pending. Save and reload to activate.':'Reload to restore Sparring.',reload:()=>true}),
-    err,table);
   const enabled=plan.zones.includes(zone),targeted=plan.goals[zone].length>0;
   return h('div',{'data-qi-tending':zone},
     h(CollectionSwitch,{
-      label:'Hand to family to tend',on:()=>orders.get(place)?.zones.includes(zone)??false,
+      label:sect?'Hand to disciples to tend':'Hand to family to tend',on:()=>orders.get(place)?.zones.includes(zone)??false,
       write(checked){
         const next=zones.filter(k=>k===zone?checked:plan.zones.includes(k));
         editOrder(place,{zones:next,...(zone==='brew'?{brewFrom:run.nam,...(!checked?{vessels:[]}:{} )}:{})});
         error('');refresh();
       },
-      hint:on=>rulesPending()?'Orders pending. Save and reload to activate.':
-        canStop()?'Collection stopped. Reload to restore Sparring if no other mod changes the rules.':
-        on?(targeted?'The family checks stock as time advances.':safe('estate storage',()=>estateInfo(run,dp,zone,plan),'Check storage after time advances.')):
-        targeted?'Targets paused.':'Manual collection. Family tending disables PvP Sparring.',
-      reload:()=>rulesPending()||canStop()
+      hint:on=>{
+        if(!on)return targeted?'Targets paused.':'Manual collection. Automatic tending disables PvP Sparring.';
+        const info=safe('estate storage',()=>estateInfo(run,dp,zone,plan,stores),'Check storage after time advances.');
+        const note=targeted&&!/^(Free storage|Unlock)/.test(info)?'Tending runs when time advances.':
+          !targeted&&zone!=='brew'&&dp[zone].some(p=>!p)?'Collection only. Set a target to fill empty pens.'+(/^(Free storage|Unlock)/.test(info)?' '+info:''):info;
+        return (stores.rows.length>1?'Linked stores · '+stores.rows.length+' · Local first. ':'Local store only. ')+note;
+      },
+      reload:()=>false
     }),err,table,enabled&&zone==='brew'&&!targeted&&h(BrewOrders,props));
 }
 
-// An order is valid for one membership, including promotions. Leaving and
-// rejoining the sect, changing sects or starting a new life requires opting in.
-// One order per life and clan leadership. Keep the activation date so that
-// loading an older save or settling a backlog never pays an earlier term.
+// Keep legacy clan identities byte-for-byte. Sect orders have their own
+// namespace even when the same character heads both organisations.
 const qiTreasuryStorage=ID+'.clanDraw.1';
 let qiTreasuryOrders=new Map();
 function qiTreasuryKey(run,key,st){
-  if(!run||run.ketThuc||!key||st?.kind!=='clan'||st.role!=='head'||!Number.isFinite(st.since))return;
-  return JSON.stringify([run.banDo,run.seed,run.kiep,run.xuatPhat,run.namBatDau,key,st.since]);
+  if(!run||run.ketThuc||!key||!['clan','sect'].includes(st?.kind)||st.role!=='head'||!Number.isFinite(st.since))return;
+  const id=JSON.stringify([run.banDo,run.seed,run.kiep,run.xuatPhat,run.namBatDau,key,st.since]);
+  return st.kind==='sect'?'sect:'+id:id;
+}
+function qiTreasuryHead(ctx,kind){
+  const L=tt.core.index;
+  const own=kind==='sect'?L.headAdmin?.(ctx):kind==='clan'?L.clanAdmin?.(ctx):null;
+  if(own?.st?.kind===kind&&own.st.role==='head')return own;
 }
 function qiSaveTreasury(next){
   if(next.size)localStorage.setItem(qiTreasuryStorage,JSON.stringify([...next]));
   else localStorage.removeItem(qiTreasuryStorage);
   qiTreasuryOrders=next;
 }
-function qiTreasuryPanel(root){
+function qiTreasuryPanel(root,kind){
   const doc=root.ownerDocument,message=doc.createElement('p'),button=doc.createElement('button');
-  message.textContent='Manage automatic withdrawals in Clan → Storehouse. Clear every order here, including those for older characters on this device.';
-  button.type='button';button.className='qi-reload';button.textContent='Stop all automatic withdrawals';
+  const label=kind==='sect'?'Sect':'Clan';
+  message.textContent='Manage automatic withdrawals in '+label+' → Storehouse. This button also stops orders for older characters on this device.';
+  button.type='button';button.className='qi-reload';button.textContent='Stop all '+kind+' withdrawals';
   let confirm=false;
   button.onclick=()=>{
-    if(!confirm){confirm=true;button.textContent='Confirm for all clans';return}
+    if(!confirm){confirm=true;button.textContent='Confirm for all '+kind+'s';return}
     try{
-      qiSaveTreasury(new Map());button.remove();
-      message.textContent='Automatic withdrawals stopped for all clans.';
+      qiSaveTreasury(new Map([...qiTreasuryOrders].filter(([id])=>id.startsWith('sect:')!==(kind==='sect'))));
+      button.remove();
+      message.textContent='Automatic withdrawals stopped for all '+kind+'s.';
     }catch{message.textContent='Could not clear the orders on this device.'}
   };
   root.append(message,button);
 }
 function qiDrawAtClose(ctx,key,st,year){
   const run=ctx?.run,L=tt.core.index;
-  if(!run||ctx.readOnly||run.realmTrip||run.ketThuc||st?.kind!=='clan'||st.role!=='head')return;
-  const since=qiTreasuryOrders.get(qiTreasuryKey(run,key,st));
+  if(!run||ctx.readOnly||run.realmTrip||run.ketThuc)return;
+  const identity=qiTreasuryKey(run,key,st);
+  if(!identity)return;
+  const since=qiTreasuryOrders.get(identity);
   if(!Number.isFinite(since)||!(year>since)||year!==st.year||!(year>=st.councilNext)||
      !(year>(st.termStart??st.since)))return;
-  const own=L.clanAdmin(ctx);
+  const own=qiTreasuryHead(ctx,st.kind);
   if(own?.key!==key||own.st!==st)return;
-  const log=text=>L.logAt(ctx,year,'Clan treasury · '+text,{group:'nha',slot:st.seatSlot});
+  const sect=st.kind==='sect';
+  const log=text=>L.logAt(ctx,year,(sect?'Sect':'Clan')+' treasury · '+text,{group:'nha',slot:st.seatSlot??key});
   const cap=L.withdrawRoom?.(st),free=L.freeDrawRoom?.(st);
   if(!Number.isSafeInteger(cap)||!Number.isSafeInteger(free)||cap<=0||free<=0||
      !Number.isFinite(st.treasury)||cap>st.treasury)return;
@@ -954,7 +909,7 @@ function qiDrawAtClose(ctx,key,st,year){
   if(error){log('Skipped automatic withdrawal. '+error);return}
   log('Withdrew '+room+' spirit stones without penalty at term end.');
 }
-function QiTreasurySwitch({identity,treasury}){
+function QiTreasurySwitch({identity,treasury,kind}){
   const {room,free}=treasury;
   const limit=[room,free].every(n=>Number.isSafeInteger(n)&&n>=0)?Math.min(room,free):0;
   return tt.React.createElement(CollectionSwitch,{
@@ -963,40 +918,184 @@ function QiTreasurySwitch({identity,treasury}){
     write(enabled){
       const next=new Map(qiTreasuryOrders);
       if(enabled){
-        const run=tt.state().run,clan=tt.core.index.clanAdmin({run});
-        if(!clan||qiTreasuryKey(run,clan.key,clan.st)!==identity||!Number.isFinite(run.nam))throw Error();
-        next.set(identity,run.nam);
+        // Resolving the current sect also needs the active world.
+        const year=read(ctx=>{
+          const own=qiTreasuryHead(ctx,kind);
+          if(own&&qiTreasuryKey(ctx.run,own.key,own.st)===identity)return ctx.run.nam;
+        });
+        if(!Number.isFinite(year))throw Error();
+        next.set(identity,year);
       }else next.delete(identity);
       qiSaveTreasury(next);
     },
-    hint:()=> 'Withdraw the penalty-free maximum at term end ('+limit+' now). Requires your manor or an active branch.',
+    hint:()=> 'Withdraw the penalty-free maximum at term end ('+limit+' now). Requires '+(kind==='sect'?'sect headquarters':'your manor')+' or an active branch.',
     reload:()=>false
   });
 }
+// The game prices each grade separately. Expected profit includes purchased
+// inputs, market saturation, escort fees and the chance of losing a caravan.
+// The same comparison is used for the visible quote and the annual decision.
+function qiBestGrade(options,current){
+  if(!Array.isArray(options)||!options.length||!options.every(o=>
+    Number.isSafeInteger(o?.grade)&&o.grade>=0&&Number.isFinite(o.profit)))return;
+  let best=options.find(o=>o.grade===0&&o.profit===0);
+  if(!best)return;
+  for(const o of options){
+    if(o.grade>0&&o.profit>0&&(o.profit>best.profit||
+       (o.profit===best.profit&&o.grade===current)))best=o;
+  }
+  return best;
+}
+function qiSetupAutoGrade(handle){
+  const L=tt.core.index,R=tt.React,h=R.createElement,clone=R.cloneElement;
+  const core='core/admin/workshop',screen='hud/screens/admin/AdminTrade',stats='core/admin/stats';
+  const has=(p,n)=>handle.patchable(p).some(f=>f.path===p&&f.names?.includes(n));
+  if(!has(screen,'Workshop')||!has(core,'finishWorkshops')||!has(core,'runWorkshops')||
+    !['workshopLines','workshopOf','workshopGrades','tradeOutlets','planWorkshop',
+      'setWorkshopGrade','headAdmin','clanAdmin'].every(name=>typeof L[name]==='function'))return;
+  const store=ID+'.autoGrade.1';
+  let enabled=new Set(),ready=false;
+  const saved=JSON.parse(localStorage.getItem(store)||'[]');
+  if(!Array.isArray(saved)||!saved.every(x=>typeof x==='string'))return;
+  enabled=new Set(saved);
+  function save(id,on){
+    const next=new Set(enabled);
+    if(on)next.add(id);else next.delete(id);
+    if(next.size)localStorage.setItem(store,JSON.stringify([...next]));
+    else localStorage.removeItem(store);
+    enabled=next;
+  }
+  // Share the treasury feature's life and leadership identity, but never its
+  // settings. A new master, another life and another workshop stay independent.
+  function owner(ctx,key,st){
+    if(!st||!ctx?.run?.factionLive||ctx.run.realmTrip||st.role!=='head'||
+       ctx.run.admin?.[key]!==st)return;
+    const own=qiTreasuryHead(ctx,st.kind);
+    if(own?.key===key&&own.st===st)return qiTreasuryKey(ctx.run,key,st);
+  }
+  const order=(id,line)=>JSON.stringify([id,line]);
+  function select(ctx,key,st){
+    if(!ready||!enabled.size||ctx?.readOnly||st?.regent)return;
+    const id=owner(ctx,key,st);
+    if(!id)return;
+    const lines=L.workshopLines(st).filter(line=>enabled.has(order(id,line)));
+    if(!lines.length)return;
+    const grades=L.workshopGrades(ctx,key,st),outlets=L.tradeOutlets(ctx,key,st);
+    if(!grades.length||!outlets.length||!grades.every(g=>Number.isSafeInteger(g)&&g>0))return;
+    for(const line of lines){
+      const current=L.workshopOf(ctx,key,st,line).grade;
+      const offers=grades.map(g=>L.planWorkshop(ctx,key,st,line,g,outlets));
+      // Missing manager or no production capacity. Preserve the last setting
+      // until a real batch is possible, even if the old grade is Rest.
+      if(offers.some((x,i)=>x?.grade!==grades[i]||!Number.isFinite(x.value)||x.value<=0))continue;
+      const best=qiBestGrade([{grade:0,profit:0},...offers.map(x=>({grade:x.grade,profit:x.expected}))],current);
+      // The higher level doSetWorkshopGrade calls syncAdmin recursively.
+      if(best&&best.grade!==current)L.setWorkshopGrade(ctx,key,st,line,best.grade);
+    }
+  }
+  // This runs once inside each annual production pass, after due upgrades
+  // and commissions and before the game quotes, routes and settles the batch.
+  handle.patch(core,'finishWorkshops',base=>function(ctx,key,st,year){
+    const result=base.apply(this,arguments);
+    if(enabled.size&&year===st?.year+1)
+      safe('annual workshop choice',()=>select(ctx,key,st));
+    return result;
+  });
+  // On return from a time jump show the next forecast in the native figures.
+  // Reopening a panel or reading a quote must never change a grade.
+  if(has(stats,'syncAdmin'))handle.patch(stats,'syncAdmin',base=>function(ctx,key){
+    const st=enabled.size&&ctx?.run?.admin?.[key],before=st?.year;
+    const result=base.apply(this,arguments);
+    if(st&&st.year>before)safe('next workshop quote',()=>select(ctx,key,st));
+    return result;
+  });
+  function Workshop({tree,group,id,s,locked}){
+    const [error,setError]=R.useState('');
+    const [,refresh]=R.useReducer(n=>n+1,0);
+    const on=enabled.has(id),best=s.holder&&qiBestGrade(s.options,s.grade);
+    const buttons=group.props.children;
+    const write=value=>{
+      try {save(id,value);setError('');refresh();return true}
+      catch {setError('Could not save. The previous setting still applies.');return false}
+    };
+    function change(value){
+      if(!write(value)||!value||locked||!best||best.grade===s.grade)return;
+      // Use the original button for an immediate change and native redraw.
+      // Future batches reprice independently, even during one long seclusion.
+      const i=s.options.indexOf(best),button=buttons[i]?.props?.children;
+      if(button&&!button.props.disabled)button.props.onClick();
+    }
+    const text=locked?'Paused during regency':!s.holder?'Needs a manager':
+      !best?'No forecast':(on?'Next · ':'Best · ')+best.name+
+      (best.grade?' +'+rounded(best.profit,best.profit<1?2:0):'');
+    const Toggle=tt.hud?.['ui/Toggle']?.Toggle,label='Auto grade';
+    const control=Toggle?h(Toggle,{checked:on,onChange:change},label):
+      h('label',{className:'ui-toggle'+(on?' bat':'')},
+        h('input',{type:'checkbox',checked:on,onChange:e=>change(e.target.checked)}),
+        h('b',{className:'ui-toggle-gat','aria-hidden':true}),h('span',null,label));
+    const row=h('div',{className:'qi-auto-grade',key:'qi-auto-grade','data-line':s.line,
+      role:'group','aria-label':s.name+' · '+label},
+      control,h('span',{className:'hud-phu','aria-live':'polite'},error||text));
+    // A direct tap, including the current grade or Rest, returns just this
+    // line to manual control. Preserve the tooltips and native action.
+    const groupNext=!on||locked?group:clone(group,{},...buttons.map(item=>{
+      const b=item.props.children;
+      return clone(item,{},clone(b,{onClick:function(){
+        if(write(false))return b.props.onClick.apply(this,arguments);
+      }}));
+    }));
+    const rows=tree.props.children,i=rows.indexOf(group);
+    return clone(tree,{},...rows.slice(0,i),groupNext,row,...rows.slice(i+1));
+  }
+  handle.patch(screen,'Workshop',base=>function(props){
+    const tree=base.apply(this,arguments);
+    if(!ready||!live||!tree||props?.view?.role!=='head')return tree;
+    return safe('workshop switch',()=>{
+      const {view,s}=props,rows=tree.props.children;
+      if(!Array.isArray(rows)||!s?.line||!Array.isArray(s.options)||!s.options.length)return tree;
+      const group=rows.find(row=>row?.props?.className==='ql-doan'),buttons=group?.props.children;
+      if(!Array.isArray(buttons)||buttons.length!==s.options.length||!buttons.every((x,i)=>
+         x?.props?.children?.type==='button'&&typeof x.props.children.props.onClick==='function'&&
+         String(x.key)===String(s.options[i].grade)))return tree;
+      const identity=read(ctx=>owner(ctx,view.key,ctx.run.admin?.[view.key]));
+      if(!identity)return tree;
+      const id=order(identity,s.line);
+      const locked=!!view.lock&&view.lock.kind!=='place';
+      if(locked&&!enabled.has(id))return tree;
+      return h(Workshop,{key:id,tree,group,id,s,locked});
+    },tree);
+  });
+  ready=true;
+  handle.log?.('Auto grade available · Business → Workshops');
+}
+
 function qiSetupTreasury(handle){
   const L=tt.core.index,R=tt.React,path='core/admin/stats',screen='hud/screens/admin/AdminTreasury';
   const has=(p,k)=>handle.patchable(p).some(f=>f.path===p&&f.names?.includes(k));
   if(!has(path,'closeTerm')||!has(screen,'AdminTreasury')||
      !['clanAdmin','actBlock','withdrawRoom','freeDrawRoom','drawPenaltyDue','withdrawTreasury','logAt'].every(k=>typeof L[k]==='function'))return;
-  safe('clan withdrawal settings',()=>{
+  safe('treasury withdrawal settings',()=>{
     const saved=JSON.parse(localStorage.getItem(qiTreasuryStorage)||'[]');
     if(Array.isArray(saved))qiTreasuryOrders=new Map(saved.filter(x=>Array.isArray(x)&&typeof x[0]==='string'&&Number.isFinite(x[1])));
   });
   // closeTerm runs once per actual boundary, after yearly income and before
   // the old allowance expires. No calendar polling or save-field changes.
   handle.patch(path,'closeTerm',base=>function(ctx,key,st,year){
-    if(qiTreasuryOrders.size)safe('clan withdrawal',()=>qiDrawAtClose(ctx,key,st,year));
+    if(qiTreasuryOrders.size)safe('treasury withdrawal',()=>qiDrawAtClose(ctx,key,st,year));
     return base.apply(this,arguments);
   });
   handle.patch(screen,'AdminTreasury',base=>function(props){
     const node=base.apply(this,arguments),v=props?.view;
-    if(!live||v?.kind!=='clan'||v.role!=='head')return node;
-    return safe('clan withdrawal control',()=>{
-      const run=tt.state().run,identity=qiTreasuryKey(run,v.key,run?.admin?.[v.key]),rows=node?.props?.children;
+    if(!live||!['clan','sect'].includes(v?.kind)||v.role!=='head')return node;
+    return safe('treasury withdrawal control',()=>{
+      const identity=read(ctx=>{
+        const own=qiTreasuryHead(ctx,v.kind);
+        if(own?.key===v.key)return qiTreasuryKey(ctx.run,v.key,own.st);
+      }),rows=node?.props?.children;
       if(!identity||!Array.isArray(rows))return node;
       const buttons=rows.find(el=>el?.props?.className==='ql-hang-nut');
       if(!buttons||!Array.isArray(buttons.props.children))return node;
-      const extra=R.createElement(QiTreasurySwitch,{key:identity,identity,treasury:v.treasury});
+      const extra=R.createElement(QiTreasurySwitch,{key:identity,identity,kind:v.kind,treasury:v.treasury});
       const controls=R.cloneElement(buttons,{className:'ql-hang-nut qi-treasury'},...buttons.props.children,extra);
       return R.cloneElement(node,{},...rows.map(el=>el===buttons?controls:el));
     },node);
@@ -1107,19 +1206,19 @@ function setupStipends(handle) {
 // blocking Sparring. Only the estate tabs can turn collection on.
 function tendingStatus(root) {
   const doc=root.ownerDocument, message=doc.createElement('p'),reset=doc.createElement('button');
-  message.textContent='Manage crop plans and facility switches at Mountain Estate. Clear all family orders for every life on this device, including repeat brewing. The original Spirit Field switch is unchanged.';
+  message.textContent='Manage crop plans and facility switches at Mountain Estate. Clear all plans, personal field tending and repeat brewing for every life on this device. Native tending switches stay unchanged.';
   reset.className='qi-reload';reset.type='button';reset.textContent='Clear all tending orders';
   let confirm=false;
   reset.onclick=()=>{
     if(!confirm){confirm=true;reset.textContent='Confirm clearing orders for all lives';return}
     try {
       writeOrders(new Map());reset.remove();
-      message.textContent='Orders cleared. Save and reload to apply the change to Sparring.';
+      message.textContent='Orders cleared. Native tending switches are unchanged.';
     } catch {message.textContent='Could not clear orders on this device.'}
   };
   root.append(message,reset);
 }
-// Manual wine and tea use the storehouse at the current estate only.
+// Manual brewing and crafting have a separate pouch selector.
 // The game still chooses eligible items, prices, locks, vessels and timing.
 // Offer a standard Crafting choice in the two home menus. Native waiting,
 // batch history, venue bonuses and return to the menu work as for other
@@ -1150,6 +1249,56 @@ function setupHomeWorkshop(handle){
 // currency, output capacity and time all continue to use the real character.
 const qiWorkshopSources=new Map();
 const qiMaterials=new Set(['linh_duoc','yeu_tai','nguyen_lieu','dan_duoc']);
+// Recipe projections contain only counts. The split below references the
+// individual physical stores for this action only, never a synthetic save.
+function qiRecipeStores(run,dp,source){
+  const store={},depots=[];
+  if(source!=='pouch'){
+    const group=qiCaveGroup({run,content:tt.content},run.viTri);
+    if(group[0]?.dp!==dp)throw Error('Storehouse changed');
+    const locks=new Set(run.nhanVat.lockedItems||[]);
+    for(const {slot,dp:building,name} of group){
+      const free=qiIngredientStock(run,building,slot),available={};
+      for(const [id,n] of Object.entries(free)){
+        if(locks.has(id)||!Number.isSafeInteger(n)||n<=0||!tt.content.items.has(id))continue;
+        const total=(store[id]||0)+n;
+        if(!Number.isSafeInteger(total))continue;
+        store[id]=total;
+        available[id]=n;
+      }
+      depots.push({slot,dp:building,name,available,identity:qiReserveKey(run,building,slot),
+        reserved:qiKeepOne(run,building,slot)});
+    }
+  }
+  // Selecting Pouch skips stock collection, but the source button
+  // should still identify the same linked stores when switching back.
+  const linked=source==='pouch'?qiCaveGroup({run,content:tt.content},run.viTri).length>1:depots.length>1;
+  return {store,depots,linked,reserved:depots.some(d=>d.reserved),
+    route:JSON.stringify(depots.map(d=>[d.slot,d.identity,d.reserved]))};
+}
+function qiRecipeSplit(stock,id,n){
+  const parts=[];
+  for(const d of stock.depots){
+    if(n<=0)break;
+    const take=Math.min(n,d.available[id]||0);
+    if(take>0){parts.push({d,id,take});n-=take}
+  }
+  return parts;
+}
+// Inputs have already been combined by ID. Validate the entire split before
+// charging a store. The native routine is responsible for the pouch part.
+function qiRecipeSpend(run,parts){
+  for(const {d,id,take} of parts){
+    const have=d.dp.kho[id];
+    if(!Number.isSafeInteger(take)||take<1||!Number.isSafeInteger(have)||
+       run.nhanVat.lockedItems?.includes(id)||have-qiReserveCount(run,d.dp,id,d.slot)<take)
+      throw Error('Stored ingredients changed');
+  }
+  for(const {d,id,take} of parts){
+    if(d.dp.kho[id]===take)delete d.dp.kho[id];
+    else d.dp.kho[id]-=take;
+  }
+}
 function qiLocalInventory(run,committing=false){
   if(!live||!run?.nhanVat||run.ketThuc||run.tran||!run.viTri||run.viTri!==run.oNoi)return;
   const enc=run.active,slot=run.viTri;
@@ -1159,15 +1308,15 @@ function qiLocalInventory(run,committing=false){
   if(!dp||!((place?.chuNhan==='nguoi_choi'&&place.dongPhu===dp)||
       L.seatOwnerHere?.(ctx,slot)?.st?.seatCave===dp))return;
   const key=orderKey(run,slot,dp),source=qiWorkshopSources.get(key)||'both';
-  const store=qiIngredientStock(run,dp),nv=run.nhanVat,pouch=nv.tuiDo;
+  const stores=qiRecipeStores(run,dp,source),{store}=stores,nv=run.nhanVat,pouch=nv.tuiDo;
   const pool={...pouch},locked=new Set(nv.lockedItems||[]);
   for(const id of new Set([...Object.keys(store),...Object.keys(pouch)])){
     if(!qiMaterials.has(tt.content.items.get(id)?.loai))continue;
     const a=source==='store'?0:pouch[id]??0,b=source==='pouch'?0:store[id]??0;
-    if(locked.has(id)||!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<0||b<0||a+b===0)delete pool[id];
+    if(locked.has(id)||!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<0||b<0||!Number.isSafeInteger(a+b)||a+b===0)delete pool[id];
     else pool[id]=a+b;
   }
-  return {key,source,store,raw:dp.kho,reserved:qiKeepOne(run,dp),pouch,pool,view:{...run,nhanVat:{...nv,tuiDo:pool}}};
+  return {key,source,...stores,pouch,pool,view:{...run,nhanVat:{...nv,tuiDo:pool}}};
 }
 function qiCraftAvailable(id){
   const run=tt.state().run;
@@ -1196,8 +1345,8 @@ function setupLocalRecipes(handle){
   handle.patch(actions,preview,original=>function(ctx,choice,venue,...args){
     const tx=attempt.get(ctx);
     const stock=tx?qiLocalInventory(ctx.run,true):rendering||qiLocalInventory(ctx.run);
-    if(!stock||tx&&(stock.key!==tx.key||stock.source!==tx.source)){
-      if(tx)return {chan:'Local storage is no longer available.',soMeToiDa:0};
+    if(!stock||tx&&(stock.key!==tx.key||stock.source!==tx.source||stock.route!==tx.route)){
+      if(tx)return {chan:'Storehouses changed. Check the recipe again.',soMeToiDa:0};
       return original.apply(this,arguments);
     }
     const view=projected(ctx,stock);
@@ -1213,7 +1362,7 @@ function setupLocalRecipes(handle){
     const tx=attempt.get(ctx);
     if(!tx)return original.apply(this,arguments);
     const stock=qiLocalInventory(ctx.run,true);
-    if(!stock||stock.key!==tx.key)throw Error('Workshop changed');
+    if(!stock||stock.key!==tx.key||stock.source!==tx.source||stock.route!==tx.route)throw Error('Workshop changed');
     return original.call(this,projected(ctx,stock),...rest);
   });
   // The action clears waiting before entering runCraft. Scope deductions to
@@ -1221,7 +1370,7 @@ function setupLocalRecipes(handle){
   handle.patch(actions,runCraft,original=>function(ctx,choice,venue,...rest){
     const stock=qiLocalInventory(ctx.run,true);
     if(!stock||ctx.readOnly||!choice?.dp||!venue?.sheltered)return original.apply(this,arguments);
-    attempt.set(ctx,{key:stock.key,source:stock.source});
+    attempt.set(ctx,{key:stock.key,source:stock.source,route:stock.route});
     try{return original.apply(this,arguments)}
     finally{attempt.delete(ctx)}
   });
@@ -1229,13 +1378,11 @@ function setupLocalRecipes(handle){
     const tx=attempt.get(ctx);
     if(!tx)return original.apply(this,arguments);
     const stock=qiLocalInventory(ctx.run,true);
-    if(!stock||stock.key!==tx.key||tx.source!==stock.source||!Number.isSafeInteger(n)||n<=0||
+    if(!stock||stock.key!==tx.key||tx.source!==stock.source||tx.route!==stock.route||!Number.isSafeInteger(n)||n<=0||
        (stock.pool[id]||0)<n)throw Error('Workshop stock changed');
-    const used=stock.source==='pouch'?0:Math.min(n,stock.store[id]||0);
-    if(used){
-      if(used===stock.raw[id])delete stock.raw[id];
-      else stock.raw[id]-=used;
-    }
+    const portions=qiMaterials.has(tt.content.items.get(id)?.loai)?qiRecipeSplit(stock,id,n):[];
+    const used=portions.reduce((sum,p)=>sum+p.take,0);
+    qiRecipeSpend(ctx.run,portions);
     if(n>used)return original.call(this,ctx,id,n-used,...args);
   });
   const cls=(el,name)=>el?.props?.className?.split?.(' ').includes(name);
@@ -1251,9 +1398,9 @@ function setupLocalRecipes(handle){
     return children===el.props.children?el:clone(el,{children});
   }
   function panel(frame,update,reset){
-    const {key,source,store,pool,result,choice,missing}=frame;
+    const {key,source,store,pool,result,choice,missing,linked}=frame;
     const buttons=h('div',{className:'qi-brew-source',role:'group','aria-label':'Recipe ingredient source'},
-      ...[['both','Both'],['store','Storehouse'],['pouch','Pouch']].map(([id,label])=>
+      ...[['both','Both'],['store',linked?'Linked stores':'Storehouse'],['pouch','Pouch']].map(([id,label])=>
         h('button',{key:id,type:'button','aria-pressed':source===id,onClick:()=>{
           if(source===id)return;
           qiWorkshopSources.set(key,id);
@@ -1268,15 +1415,16 @@ function setupLocalRecipes(handle){
         const need=n*batches,have=Math.min(need,pool[id]||0);
         const a=source==='pouch'?0:Math.min(have,store[id]||0),b=have-a;
         stored+=a;bag+=b;short+=need-have;
-        rows.push(h('div',{key:id},herbName(id)+' · '+[a&&'Storehouse ×'+a,b&&'Pouch ×'+b,need>have&&'Short ×'+(need-have)].filter(Boolean).join(' · ')));
+        const origins=linked?qiRecipeSplit(frame,id,a).map(({d,take})=>d.name+' ×'+take):[a&&'Storehouse ×'+a];
+        rows.push(h('div',{key:id,style:{overflowWrap:'anywhere'}},herbName(id)+' · '+[...origins,b&&'Pouch ×'+b,need>have&&'Short ×'+(need-have)].filter(Boolean).join(' · ')));
       }
       const incomplete=result.dp.phu?.some((_,i)=>!choice.phu?.[i]);
-      const info=[stored&&'Storehouse ×'+stored,bag&&'Pouch ×'+bag,short&&'Short ×'+short,incomplete&&'Choose materials'].filter(Boolean).join(' · ');
+      const info=[stored&&(linked?'Linked stores ×':'Storehouse ×')+stored,bag&&'Pouch ×'+bag,short&&'Short ×'+short,incomplete&&'Choose materials'].filter(Boolean).join(' · ');
       if(info)detail=h('details',{key:result.dp.id},h('summary',{className:short?'qi-shortfall':''},info),...rows);
     }
     return h('div',{className:'qi-local-craft',key:'qi-local-craft'},
-      h('div',{className:'qi-source-title'},'Ingredients',h('small',null,source==='both'?'Storehouse first · Locked items skipped':'Locked items skipped')),
-      buttons,frame.reserved&&source!=='pouch'&&h('small',null,'One of each stored material is reserved.'),detail,missing&&reset&&h('button',{type:'button',className:'qi-reset',onClick:reset},'Reset ingredients'));
+      h('div',{className:'qi-source-title'},'Ingredients',h('small',null,linked?frame.depots.length+' stores · Local first · Locks respected':source==='both'?'Storehouse first · Locked items skipped':'Locked items skipped')),
+      buttons,frame.reserved&&source!=='pouch'&&h('small',null,linked?'Each store keeps its own reserves.':'One of each stored material is reserved.'),detail,missing&&reset&&h('button',{type:'button',className:'qi-reset',onClick:reset},'Reset ingredients'));
   }
   handle.patch(page,'KhungLuyenChe',original=>function(){
     const [,update]=R.useReducer(v=>v+1,0);
@@ -1305,12 +1453,12 @@ function brewStock(run,source){
   const ctx={run,content:tt.content},dp=tt.core.index.dongPhuTai(ctx,run.viTri);
   if(!dp?.kho||!Array.isArray(dp.brew))return;
   const nv=run.nhanVat,bag=source==='pouch'?nv.tuiDo:source==='store'?{}:{...nv.tuiDo};
-  const store=qiIngredientStock(run,dp);
+  const stores=qiRecipeStores(run,dp,source),{store}=stores;
   if(source!=='pouch')for(const [id,count] of Object.entries(store)){
     if(!Number.isSafeInteger(count)||count<=0||!tt.content.items.has(id))continue;
-    bag[id]=(bag[id]||0)+count;
+    if(Number.isSafeInteger((bag[id]||0)+count))bag[id]=(bag[id]||0)+count;
   }
-  return {dp,source,store,reserved:qiKeepOne(run,dp),view:{...ctx,run:{...run,nhanVat:{...nv,tuiDo:bag}}}};
+  return {dp,source,...stores,view:{...ctx,run:{...run,nhanVat:{...nv,tuiDo:bag}}}};
 }
 function manualPlan(stock,recipe){
   const plan=tt.core.index.brewPlan(stock.view,recipe);
@@ -1322,7 +1470,8 @@ function manualPlan(stock,recipe){
     if(fromStore>0)store.push([id,fromStore]);
     if(n>fromStore)pouch.push([id,n-fromStore]);
   }
-  return {plan,store,pouch,signature:JSON.stringify([store,pouch])};
+  const parts=store.flatMap(([id,n])=>qiRecipeSplit(stock,id,n));
+  return {plan,store,pouch,parts,signature:JSON.stringify([stock.route,parts.map(({d,id,take})=>[d.slot,id,take]),pouch])};
 }
 function setupManualBrewing(handle){
   const path='core/progress/estate',screen='hud/screens/estate/EstateScreen';
@@ -1354,13 +1503,10 @@ function setupManualBrewing(handle){
       if(reason)return reason;
       if(!tx.used||dp.brew[index]?.recipe!==id)throw Error(changed);
     } finally {pending.delete(ctx)}
-    if(!run.dev?.infinite)for(const [key,n] of tx.store){
-      dp.kho[key]-=n;
-      if(dp.kho[key]===0)delete dp.kho[key];
-    }
+    if(!run.dev?.infinite)qiRecipeSpend(run,tx.parts);
   }
   handle.patch(screen,'tabHint',original=>function(zone,...rest){
-    return manualBrewing&&zone==='brew'?'Choose herbs from your pouch, the local storehouse or both. Collect finished drinks into your pouch.':
+    return manualBrewing&&zone==='brew'?'Choose herbs from your pouch, available stores or both. Collect finished drinks into your pouch.':
       original.call(this,zone,...rest);
   });
   handle.patch(screen,'PickDialog',original=>function(props,...rest){
@@ -1382,7 +1528,7 @@ function setupManualBrewing(handle){
       if(!Array.isArray(rows)||!rows.length||!hint||!rows.every(row=>
         row?.props?.actions?.props&&tt.content.brewRecipes.has(row.key)))return dialog;
       const buttons=h('div',{className:'qi-brew-source',role:'group','aria-label':'Ingredient source'},
-        ...[['both','Both'],['store','Storehouse'],['pouch','Pouch']].map(([key,label])=>
+        ...[['both','Both'],['store',stock.linked?'Linked stores':'Storehouse'],['pouch','Pouch']].map(([key,label])=>
         h('button',{key,type:'button','aria-pressed':source===key,onClick:()=>{selections.set(place,key);refresh()}},label)));
       const cards=rows.map(row=>{
         const recipe=tt.content.brewRecipes.get(row.key),tx=manualPlan(stock,recipe);
@@ -1394,11 +1540,12 @@ function setupManualBrewing(handle){
         let i=0;
         const summary=need.replace(/\d+\/(\d+)/g,(_,n)=>tx.plan.have[i++]+'/'+n);
         if(i!==recipe.inputs.length)throw Error('Unknown recipe card');
-        const lines=(label,items)=>items.map(([id,n])=>h('div',{className:'qi-brew-portion',key:label+id},
+        const lines=(label,items,key=label)=>items.map(([id,n])=>h('div',{className:'qi-brew-portion',key:key+id,style:{overflowWrap:'anywhere'}},
           h('span',null,label),' ',herbName(id)+' ×'+n));
-        return clone(row,{actions:action},summary,separator,time==='1 years'?'1 year':time,...lines('Storehouse',tx.store),...lines('Pouch',tx.pouch));
+        const from=stock.linked?tx.parts.flatMap(({d,id,take})=>lines(d.name,[[id,take]],d.slot)):lines('Storehouse',tx.store);
+        return clone(row,{actions:action},summary,separator,time==='1 years'?'1 year':time,...from,...lines('Pouch',tx.pouch));
       });
-      const note='Cheapest unlocked herbs first.'+(source==='both'?' Storage first for the same herb.':'')+(stock.reserved&&source!=='pouch'?' One of each herb stays in storage.':'');
+      const note='Cheapest unlocked herbs first.'+(stock.linked?' Same herb, local then linked'+(source==='both'?' then pouch.':'.'):source==='both'?' Storage first for the same herb.':'')+(stock.reserved?' Store reserves apply.':'');
       return clone(dialog,{},filter,buttons,clone(list,{},...cards),clone(hint,{},note));
     },dialog);
   });
@@ -1420,19 +1567,39 @@ function setupEstateUI(handle) {
       const zone=rows.find(r=>r?.props?.className==='estate-tabs')?.props?.value;
       const body=rows.find(r=>r?.props?.className==='estate-body');
       if(!Array.isArray(body?.props?.children)||!(zone==='field'||(zones.includes(zone)&&Array.isArray(dp?.[zone]))))return base;
-      if(!clanEstate({...tt.game.env,run,content:tt.content},slot,dp,tt.core.index))return base;
+      const controlCtx={...tt.game.env,run,content:tt.content};
+      if(!qiAllCaves(controlCtx).some(c=>c.slot===slot&&c.dp===dp)||
+         (zone!=='field'&&!qiSeatEstate(controlCtx,slot,dp)))return base;
       const place=orderKey(run,slot,dp);
-      const control=R.createElement(FamilySwitch,{key:place+zone,zone,place,run,dp});
+      const sect=tt.core.index.seatOwnerAt?.(controlCtx,slot)?.st?.kind==='sect';
+      const control=R.createElement(zone==='field'?QiFieldPlan:FamilySwitch,{key:place+zone,zone,place,run,dp,sect});
       const [intro,...rest]=body.props.children;
       // Keep the original controls and avoid promising that auto-collected brews go to the pouch.
       const text=zone==='field'?null:zone==='brew'&&R.isValidElement(intro)
-        ?R.cloneElement(intro,{},manualBrewing?'Choose herbs from the storehouse, your pouch or both. Family orders use the storehouse only.':'Manual brewing uses your pouch. Family orders use the manor storehouse.')
+        ?R.cloneElement(intro,{},manualBrewing?'Choose ingredients for manual batches below. Automatic orders use storage only.':'Manual brewing uses your pouch. Automatic orders use storage only.')
         :intro;
       const decorated=R.cloneElement(body,{},text,control,...rest);
-      return R.cloneElement(base,{},...rows.map(el=>el===body?decorated:el));
+      // The numbered Harvest All belongs to the entire estate. Older
+      // builds have a field-only action, so keep their footer untouched.
+      const foot=rows.find(el=>el?.props?.className==='estate-foot');
+      let summary=foot;
+      if(foot?.props?.children?.[1]&&tt.core.index.estateReady){
+        const counts=tt.core.index.estateReady(dp,run.nam);
+        const labels={field:'Field',pond:'Pond',coop:'Coop',brew:'Brewing'};
+        const ready=Object.keys(labels).filter(k=>counts[k]>0).map(k=>labels[k]+' '+counts[k]);
+        if(ready.length){
+          const [year,...actions]=foot.props.children;
+          summary=R.cloneElement(foot,{},R.createElement('div',{className:'qi-ready'},year,
+            R.createElement('small',null,'Ready · '+ready.join(' · '))),...actions);
+        }
+      }
+      return R.cloneElement(base,{},...rows.map(el=>el===body?decorated:el===foot?summary:el));
     },base);
   });
   estateUI=true;
+}
+function qiSeatEstate(ctx,slot,dp){
+  return dp?.seatTier!==undefined&&!!dp.kho&&tt.core.index.dongPhuTai(ctx,slot)===dp;
 }
 function clanEstate(ctx,slot,dp,lib) {
   if (!dp?.kho || dp.seatTier===undefined || !slot) return false;
@@ -1440,151 +1607,300 @@ function clanEstate(ctx,slot,dp,lib) {
   return st?.kind==='clan' && (st.role==='head' || st.role==='ancestor') &&
     lib.dongPhuTai(ctx,slot)===dp;
 }
-// Pond and coop stock targets use only the storehouse attached to this seat.
-// A breeder is never counted as available stock while it occupies a pen.
-function qiTendPens(ctx,slot,dp,plan,zone,units,chores,notes){
-  const lib=tt.core.index,run=ctx.run,now=run.nam,items=ctx.content.items;
-  const targets=plan.goals?.[zone],original=dp[zone];
-  if(ctx.readOnly||run.ketThuc||!plan.zones.includes(zone)||!Array.isArray(original)||
-     !original.length||!targets?.length||!Number.isFinite(now))return;
-  const goals=targets.filter(t=>Number.isSafeInteger(t.count)&&t.count>0&&items.has(t.id));
-  if(!goals.length)return;
+// Resolve the network from the working estate, even while the player is away.
+// Writes go to real stacks. Snapshots only limit what an earlier batch can spend.
+function qiProduction(ctx,slot,dp,opening){
+  const {run,content}=ctx,L=tt.core.index;
+  const group=qiCaveGroup(ctx,slot);
+  const rows=group[0]?.dp===dp?group:[{slot,dp}];
+  const total=id=>rows.reduce((n,d)=>n+(d.dp.kho[id]||0),0);
+  const free=(d,id,early=false)=>{
+    const n=qiBrewSupply(run,d.dp,id,d.slot);
+    if(!Number.isSafeInteger(n)||n<=0)return 0;
+    if(!early)return n;
+    const before=opening?.get(d.dp);
+    return before?.now===run.nam?Math.min(n,before.free.get(id)||0):0;
+  };
+  const available=id=>rows.reduce((n,d)=>n+free(d,id),0);
+  const ids=()=>[...new Set(rows.flatMap(d=>Object.keys(d.dp.kho)))];
+  function dest(id,stores=rows){
+    return id&&content.items.has(id)&&stores.find(d=>L.khoConCho(d.dp,id));
+  }
+  function put(id,n){
+    const d=dest(id);
+    if(!d||!Number.isSafeInteger(n)||n<1)return false;
+    const old=d.dp.kho[id]??0;
+    if(!Number.isSafeInteger(old)||old<0||!Number.isSafeInteger(old+n))return false;
+    d.dp.kho[id]=old+n;
+    return true;
+  }
+  function debit(parts){
+    // Each source and item occurs at most once in a request.
+    if(!parts.length||parts.some(({d,id,n})=>!Number.isSafeInteger(n)||n<1||free(d,id)<n))return false;
+    for(const {d,id,n} of parts){
+      const kho=d.dp.kho;
+      kho[id]-=n;
+      if(!kho[id])delete kho[id];
+      const before=opening?.get(d.dp);
+      if(before?.now===run.nam)before.free.set(id,Math.max(0,(before.free.get(id)||0)-n));
+    }
+    return true;
+  }
+  function breeder(zone,product){
+    for(const d of rows)for(const id of Object.keys(d.dp.kho)){
+      if(free(d,id)&&L.canStock(zone,content.items.get(id))&&L.penProduct(ctx,zone,id)===product)
+        return {d,id,n:1};
+    }
+  }
+  // The recipe matcher and price ordering are the game's. Prefer even a
+  // partial local supply before filling the rest from the linked stores.
+  function ingredients(r,herb,early){
+    const input=r.inputs[0],parts=[],choices=[];
+    for(const d of rows){
+      for(const id of herb?[herb]:Object.keys(d.dp.kho)){
+        const n=free(d,id,early),it=content.items.get(id);
+        if(n&&it?.loai==='linh_duoc'&&L.matchBrewInput(input,it))
+          choices.push({d,id,n,local:d.dp===dp,price:it.gia??0});
+      }
+    }
+    choices.sort((a,b)=>Number(b.local)-Number(a.local)||a.price-b.price||a.id.localeCompare(b.id));
+    let need=input.count;
+    for(const {d,id,n} of choices){
+      const take=Math.min(n,need);
+      parts.push({d,id,n:take});
+      need-=take;
+      if(!need)return parts;
+    }
+  }
+  // Reserve a slot per distinct expected drink, without touching a real store.
+  function roomForDrink(id,jobs){
+    const stores=rows.map(d=>({dp:{...d.dp,kho:{...d.dp.kho}}}));
+    for(const [i,row] of rows.entries()){
+      if(!row.dp.brew?.length)continue;
+      if(i&&!orders.get(orderKey(run,row.slot,row.dp))?.zones.includes('brew'))continue;
+      const route=i?[stores[i],...stores.filter((_,j)=>i!==j)]:stores;
+      for(const job of i?row.dp.brew:jobs){
+        const out=job&&content.brewRecipes.get(job.recipe)?.output;
+        if(!out)continue;
+        const target=dest(out.item,route);
+        if(target)target.dp.kho[out.item]=(target.dp.kho[out.item]||0)+out.count;
+      }
+    }
+    return !!dest(id,stores);
+  }
+  return {rows,total,available,ids,free,dest,put,debit,breeder,ingredients,roomForDrink};
+}
+
+// A manual placement stays under the player's control. Both paths use the
+// game's species-specific interval, including the longer cycles of rare fish.
+function qiNewPen(ctx,zone,id,automatic=false){
+  const L=tt.core.index,it=ctx.content.items.get(id),now=ctx.run.nam;
+  if(!it||!L.canStock(zone,it)||!Number.isFinite(now))return;
+  const growth=tt.core['balance/cultivation']?.ESTATE_GROW_YEARS??1;
+  const every=L.penEveryFor(it);
+  if(!Number.isFinite(growth)||growth<=0||every!=null&&!(Number.isFinite(every)&&every>0))return;
+  const nextAt=now+Math.max(growth,every||0);
+  if(!Number.isFinite(nextAt)||nextAt<=now)return;
+  return {item:id,since:now,nest:0,nextAt,...(every?{every}:{}),...(automatic?{qiStocked:true}:{})};
+}
+
+function qiSetupStockPicker(handle){
+  const path='hud/screens/estate/EstateScreen',L=tt.core.index;
+  if(!handle.patchable('hud/').some(x=>x.path===path&&x.names.includes('PickDialog'))||
+     !L.canStock||!L.penEveryFor||!L.stockPen)return;
+  const R=tt.React,h=R.createElement,clone=R.cloneElement;
+  function options(ctx,pick,source){
+    const {run,content}=ctx,{zone,index}=pick,slot=run.viTri;
+    if(!['pond','coop'].includes(zone)||!Number.isInteger(index)||index<0)return;
+    const dp=L.dongPhuTai(ctx,slot);
+    if(!dp?.kho||!Array.isArray(dp[zone])||index>=dp[zone].length||dp[zone][index])return;
+    const stores=qiProduction(ctx,slot,dp);
+    if(stores.rows[0].dp!==dp||!stores.rows[0].name)return;
+    const place=orderKey(run,slot,dp),bag=run.nhanVat.tuiDo;
+    const ids=new Set([...(source==='pouch'?[]:stores.ids()),...(source==='store'?[]:Object.keys(bag))]);
+    const choices=new Map(),counts={};
+    for(const id of ids){
+      const it=content.items.get(id);
+      if(!it||!L.canStock(zone,it))continue;
+      const locked=run.nhanVat.lockedItems?.includes(id);
+      const held=source==='store'?0:bag[id]||0;
+      const stored=source==='pouch'?0:stores.total(id);
+      const owned=stored+held;
+      if(!Number.isSafeInteger(owned)||owned<=0)continue;
+      const parts=[];
+      if(!locked&&stored)for(const [i,d] of stores.rows.entries()){
+        const n=stores.free(d,id);
+        if(n)parts.push({d,n,label:i?d.name:'Here'});
+      }
+      if(!locked&&held>0)parts.push({n:held,label:'Pouch'});
+      const first=parts[0],available=parts.reduce((sum,x)=>sum+x.n,0);
+      const reason=locked?'Locked':!available?'Reserved · Keep 1 of each material':'';
+      counts[id]=available||owned;
+      const key=JSON.stringify([place,zone,index,id,source,first?.d?qiReserveKey(run,first.d.dp,first.d.slot):'pouch',first?.d?.slot]);
+      choices.set(id,{key,parts,first,reason,kept:locked?0:owned-available,available});
+    }
+    return {dp,stores,choices,counts,linked:stores.rows.length>1};
+  }
+  function placeOne(ctx,pick,source,id,key){
+    const {run}=ctx,changed='Breeder or storage changed. Reopen this slot.';
+    if(ctx.readOnly||run.ketThuc||run.tran||run.active?.waiting?.kind!=='linh_dien')return changed;
+    const current=options(ctx,pick,source),choice=current?.choices.get(id);
+    if(!choice?.first||choice.key!==key||choice.reason)return changed;
+    const {zone,index}=pick,d=choice.first.d;
+    if(!d)return L.stockPen(ctx,zone,index,id);
+    // Never send a stored breeder through the live pouch. That could
+    // trigger item-loss events or disturb equipped pieces and bag layout.
+    const pen=qiNewPen(ctx,zone,id);
+    if(!pen||!current.stores.debit([{d,id,n:1}]))return changed;
+    current.dp[zone][index]=pen;
+  }
+  handle.patch(path,'PickDialog',base=>function(props,...rest){
+    const {run,pick}=props;
+    const [source,setSource]=R.useState('both');
+    const view=live&&pick?.kind==='stock'&&typeof tt.game.actKinhMach==='function'&&safe('breeder inventory',()=>
+      options({...tt.game.env,run,content:tt.content},pick,source));
+    // Only the dialog receives the merged counts. The game builds its
+    // original localized item names, icons and stock buttons from them.
+    const display=view?{...props,run:{...run,nhanVat:{...run.nhanVat,tuiDo:view.counts}}}:props;
+    const dialog=base.call(this,display,...rest);
+    if(!view||!dialog)return dialog;
+    const {zone,index}=pick;
+    const buttons=h('div',{className:'qi-brew-source qi-pen-source',role:'group','aria-label':'Breeder source'},
+      ...[['both','Both'],['store',view.linked?'Linked stores':'Storehouse'],['pouch','Pouch']].map(([key,label])=>
+        h('button',{key,type:'button','aria-pressed':source===key,onClick:()=>setSource(key)},label)));
+    const parts=dialog.props.children,list=Array.isArray(parts)&&parts.find(x=>x?.props?.className==='estate-pick-list');
+    const unavailable=h('div',{className:'hud-phu qi-pen-empty'},'Reopen the slot or take a breeder into your pouch.');
+    if(!list)return clone(dialog,{},unavailable);
+    return safe('breeder choices',()=>{
+      let cards=list.props.children;
+      if(!view.choices.size){
+        const where=source==='pouch'?'your pouch':source==='store'?(view.linked?'linked storage':'this storehouse'):
+          view.linked?'linked storage or your pouch':'this storehouse or your pouch';
+        cards=h('div',{className:'hud-phu qi-pen-empty'},'No eligible '+(zone==='pond'?'fish':'birds')+' in '+where+'.'+
+          (!view.linked&&source!=='pouch'?' Check the Teleport Arrays at both caves.':''));
+      }else{
+        if(!Array.isArray(cards)||cards.length!==view.choices.size)throw Error('Unexpected stock list');
+        cards=cards.map(row=>{
+          const id=row.key,choice=view.choices.get(id),action=row.props.actions;
+          if(!choice||!R.isValidElement(action))throw Error('Unexpected stock row');
+          const button=clone(action,{disabled:!!choice.reason,onClick:()=>{
+            if(choice.reason)return;
+            tt.game.actKinhMach(ctx=>placeOne(ctx,{zone,index},source,id,choice.key));
+            props.onClose();
+          }});
+          const origin=choice.reason||('From '+choice.first.label);
+          const detail=choice.parts.length>1?choice.parts.map(p=>p.label+' ×'+p.n).join(' · '):'';
+          const info=[detail,choice.kept?choice.kept+' reserved':''].filter(Boolean).join(' · ');
+          const pen=qiNewPen({run,content:tt.content},zone,id);
+          const desc=pen?.every?'First yield in '+duration(pen.nextAt-run.nam)+', then every '+duration(pen.every)+'.':
+            typeof row.props.children==='string'?row.props.children.replace(/\b1 years\b/g,'1 year'):row.props.children;
+          return clone(row,{actions:button},desc,
+            h('div',{className:'qi-pen-origin'+(choice.reason?' qi-blocked':''),'data-qi-item':id},
+              h('b',null,origin),info&&h('small',null,info)));
+        });
+      }
+      return clone(dialog,{},buttons,clone(list,{children:cards}),
+        h('small',{className:'qi-pen-help'},source==='pouch'?'Uses one breeder from your pouch.':
+          (view.linked?'Here first, then linked stores':'This storehouse first')+(source==='both'?', then your pouch.':'. Your pouch stays untouched.')));
+    },clone(dialog,{},unavailable));
+  });
+}
+
+// Collect all eligible pens, including manual breeders and products already
+// above target. Priorities decide what to stock, never which yields to discard.
+function qiTendPens(ctx,dp,plan,zone,units,chores,notes,stores){
+  const L=tt.core.index,run=ctx.run,now=run.nam,items=ctx.content.items,pens=dp[zone];
+  if(!pens?.length||!Number.isFinite(now))return;
+  const goals=(plan.goals?.[zone]||[]).filter(g=>Number.isSafeInteger(g.count)&&g.count>0&&items.has(g.id));
   const balances=tt.core['balance/cultivation'];
   const growth=balances?.ESTATE_GROW_YEARS??1,cap=balances?.ESTATE_NEST_MAX??3;
   if(!(Number.isFinite(growth)&&growth>0&&Number.isSafeInteger(cap)&&cap>0))return;
-  const pens=original.map(p=>p&&{...p}),kho={...dp.kho},view={...dp,kho};
   const locked=id=>run.nhanVat.lockedItems?.includes(id);
-  const product=item=>lib.penProduct(ctx,zone,item);
-  const gap=g=>g.count-(run.nhanVat.tuiDo[g.id]||0)-(kho[g.id]||0);
-  const jobKind=zone==='pond'?'leaves':'grain',done=new Set();
-  const earned=new Map(),stocked=new Map(),returned=new Map(),ready=new Map();
+  const product=item=>L.penProduct(ctx,zone,item);
+  const gap=g=>g.count-(run.nhanVat.tuiDo[g.id]||0)-stores.total(g.id);
+  const jobKind=zone==='pond'?'leaves':'grain';
+  const chore=i=>chores.findIndex(c=>c.kind===jobKind&&c.target===i);
+  const earned=new Map(),stocked=new Map(),returned=new Map(),assigned=new Set();
   const record=(map,id,n)=>map.set(id,(map.get(id)||0)+n);
-  const room=id=>items.has(id)&&lib.khoConCho(view,id);
-  const put=(id,n)=>{
-    const sum=(kho[id]||0)+n;
-    if(n<=0||!Number.isSafeInteger(sum)||!room(id))return false;
-    kho[id]=sum;
-    return true;
-  };
-  const chore=i=>chores.find(c=>c.kind===jobKind&&c.target===i);
-  // Read the pre-advance counter only once, even if a second pass is due.
-  // The native nest holds up to the game's cap between collections.
-  function collectGoal(g,extra){
-    const id=g.id;
-    if(locked(id)||!room(id))return;
-    for(const [i,p] of pens.entries()){
-      const need=extra?Infinity:gap(g);
-      if(need<=0)break;
-      if(!p||locked(p.item)||product(p.item)!==id||!lib.penGrown(p,now))continue;
-      if(!ready.has(i))ready.set(i,units(original[i],now,lib));
-      const have=ready.get(i);
-      if(!Number.isSafeInteger(have)||have<0)continue;
-      const job=original[i].nest<cap&&chore(i);
-      const bonus=job&&!done.has(job)&&need>have?1:0;
-      const count=Math.min(need,have+bonus);
-      if(!put(id,count))continue;
-      if(bonus)done.add(job);
-      ready.set(i,have+bonus-count);
-      p.nest=Math.min(cap,ready.get(i));
-      record(earned,id,count);
-    }
-  }
-  for(const g of goals)collectGoal(g,false);
-  const covered=goals.every(g=>gap(g)<=0);
-  const assigned=new Set();
-  const movable=(i,swap=false)=>{
-    const p=pens[i];
-    if(p?.qiStocked!==true||assigned.has(i)||!lib.penGrown(p,now)||
-       locked(p.item)||locked(product(p.item))||!room(p.item))return false;
-    if(!p.nest)return true;
-    // A full nest must not strand a family pen on the old priority.
-    // Check both deposits together before collecting an existing nest.
+  for(const [i,p] of pens.entries()){
+    if(!p)continue;
     const id=product(p.item);
-    return swap&&goals.some(g=>g.id===id)&&room(id)&&
-      lib.khoConCho({...view,kho:{...kho,[id]:(kho[id]||0)+p.nest}},p.item);
-  };
-  const release=(i,swap=false)=>{
+    if(!id||locked(p.item)||locked(id))continue;
+    const job=chore(i),bonus=job>=0&&p.nest<cap?1:0;
+    const count=units(p,now,L)+bonus;
+    if(!stores.put(id,count))continue;
+    if(bonus)chores.splice(job,1);
+    p.nest=0;
+    record(earned,id,count);
+  }
+  // A pen may be reassigned only after its nest is empty and its old
+  // breeder can be safely returned. Never displace a player-stocked pen.
+  const movable=i=>{
     const p=pens[i];
-    if(!movable(i,swap))return false;
-    if(p.nest){
-      const id=product(p.item),count=ready.get(i)??units(original[i],now,lib);
-      if(!Number.isSafeInteger(count)||count<p.nest||!put(id,count))return false;
-      record(earned,id,count);
-      p.nest=0;
-    }
-    if(!put(p.item,1))return false;
-    // A seasonal job for the previous animal cannot feed its replacement.
+    return p?.qiStocked===true&&!assigned.has(i)&&!p.nest&&L.penGrown(p,now)&&
+      !locked(p.item)&&!locked(product(p.item))&&!!stores.dest(p.item);
+  };
+  const release=i=>{
+    const p=pens[i];
+    if(!movable(i)||!stores.put(p.item,1))return false;
     const j=chore(i);
-    if(j)done.add(j);
+    if(j>=0)chores.splice(j,1);
     record(returned,p.item,1);
     pens[i]=null;
     return true;
   };
-  function fill(g,extra){
-    if(locked(g.id)||!room(g.id))return;
-    // Keep existing pens and reuse their progress. Never move a manual
-    // breeder or a growing animal. Store any ready produce before a swap.
-    let needed=extra?Infinity:gap(g);
-    if(needed<=0)return;
-    for(const [i,p] of pens.entries()){
-      if(!p||product(p.item)!==g.id||locked(p.item))continue;
+  const covered=goals.every(g=>gap(g)<=0);
+  function stock(g,spare){
+    if(locked(g.id)||!stores.dest(g.id))return;
+    let need=covered||spare?Infinity:gap(g);
+    if(need<=0)return;
+    if(!spare)for(const [i,p] of pens.entries()){
+      if(!p||locked(p.item)||product(p.item)!==g.id)continue;
       assigned.add(i);
-      if(--needed<=0)return;
+      if(--need<=0)break;
     }
-    for(let left=pens.length;left>0&&needed>0;left--){
-      const item=Object.keys(kho).find(id=>Number.isSafeInteger(kho[id])&&kho[id]>0&&
-        !locked(id)&&lib.canStock(zone,items.get(id))&&product(id)===g.id);
-      if(!item)break;
-      const every=lib.penEveryFor(items.get(item));
-      if(every!=null&&!(Number.isFinite(every)&&every>0))break;
-      let index=pens.findIndex(p=>!p);
-      if(index<0){
-        index=pens.findIndex((p,i)=>product(p.item)!==g.id&&movable(i));
-        if(index<0)index=pens.findIndex((p,i)=>product(p.item)!==g.id&&movable(i,true));
-        if(index<0||!release(index,true))break;
+    while(need>0){
+      const source=stores.breeder(zone,g.id);
+      if(!source)break;
+      const item=source.id,pen=qiNewPen(ctx,zone,item,true);
+      if(!pen)break;
+      let i=pens.findIndex(p=>!p);
+      if(i<0){
+        if(spare)break;
+        i=pens.findIndex((p,j)=>product(p.item)!==g.id&&movable(j));
+        if(i<0||!release(i))break;
       }
-      if(--kho[item]===0)delete kho[item];
-      pens[index]={item,since:now,nest:0,nextAt:now+Math.max(growth,every||0),
-        ...(every?{every}:{}),qiStocked:true};
-      assigned.add(index);
+      if(!stores.debit([source]))break;
+      pens[i]=pen;
+      assigned.add(i);
       record(stocked,item,1);
-      needed--;
+      need--;
     }
   }
-  if(covered){
-    // After every goal is met, give each available slot to the first
-    // feasible product. Leave other ready nests for later shortages.
-    const top=goals.find(g=>!locked(g.id)&&room(g.id)&&(
-      pens.some(p=>p&&!locked(p.item)&&product(p.item)===g.id)||
-      (pens.some((p,i)=>!p||movable(i,true))&&Object.keys(kho).some(id=>
-        kho[id]>0&&!locked(id)&&lib.canStock(zone,items.get(id))&&product(id)===g.id))));
-    if(top)collectGoal(top,true);
+  for(const g of goals)stock(g,false);
+  if(goals.length)for(const [i,p] of pens.entries()){
+    if(p&&!goals.some(g=>g.id===product(p.item)))release(i);
   }
-  for(const g of goals)fill(g,covered);
-  // When a product is removed from the plan, return an idle family
-  // breeder. Other idle animals can keep their progress until needed.
-  for(const [i,p] of pens.entries())if(p&&!goals.some(g=>g.id===product(p.item)))release(i);
-  if(!earned.size&&!stocked.size&&!returned.size)return;
-  dp.kho=kho;
-  dp[zone]=pens;
-  for(let i=chores.length-1;i>=0;i--)if(done.has(chores[i]))chores.splice(i,1);
+  // A missing or locked species must not leave unrelated slots idle.
+  // Only use spare slots, and only species with a positive target.
+  for(const g of goals){
+    if(!pens.some(p=>!p))break;
+    stock(g,true);
+  }
   for(const [id,n] of earned){
-    lib.noteEstateYield(dp,now,'animals',n);
+    L.noteEstateYield(dp,now,'animals',n);
     notes.push('stored '+herbName(id)+' ×'+n);
   }
   for(const [id,n] of returned)notes.push('returned '+herbName(id)+' ×'+n+' to storage');
   for(const [id,n] of stocked)notes.push('stocked '+herbName(id)+' ×'+n);
 }
 
-// Service the whole brewery together, in time order. At each opportunity,
-// the first feasible target chooses its ingredients before any lower row.
-function qiTendBrews(ctx,slot,dp,plan,elapsed,stock,notes){
-  const {run,content}=ctx,lib=tt.core.index,now=run.nam,jobs=dp.brew;
-  if(!Array.isArray(jobs)||!jobs.length||ctx.readOnly||run.ketThuc||
-     !Number.isFinite(now)||!Number.isFinite(elapsed)||elapsed<=0)return;
-  const recipes=content.brewRecipes,owner=run.nhanVat;
-  const goals=[];
-  for(const {id,count} of plan.goals.brew){
+// Target orders and per-vessel repeats share one clock and the same stocks.
+function qiTendBrews(ctx,dp,plan,elapsed,stores,notes){
+  const {run,content}=ctx,L=tt.core.index,now=run.nam,jobs=dp.brew;
+  if(!Array.isArray(jobs)||!jobs.length||!Number.isFinite(now)||!Number.isFinite(elapsed)||elapsed<=0)return;
+  const recipes=content.brewRecipes,targets=plan.goals?.brew||[],goals=[];
+  for(const {id,count} of targets){
     if(!(Number.isSafeInteger(count)&&count>0&&content.items.has(id)))continue;
     const r=[...recipes.values()].find(r=>r.output?.item===id);
     if(r&&r.inputs?.length===1&&r.inputs[0].kind==='linh_duoc'&&
@@ -1592,86 +1908,66 @@ function qiTendBrews(ctx,slot,dp,plan,elapsed,stock,notes){
        Number.isSafeInteger(r.output.count)&&r.output.count>0&&
        Number.isFinite(r.brew_years)&&r.brew_years>0)goals.push({id,count,r});
   }
-  const spent=new Map(),stored=new Map();
+  const spent=new Map(),stored=new Map(),first=now-elapsed;
   function collectReady(at){
     for(const [i,b] of jobs.entries()){
-      if(!b||!lib.brewReady(b,at))continue;
+      if(!b||!L.brewReady(b,at))continue;
       const out=recipes.get(b.recipe)?.output;
-      if(!out||!content.items.has(out.item)||!lib.khoConCho(dp,out.item))continue;
-      const n=dp.kho[out.item]??0;
-      if(!(Number.isSafeInteger(n)&&n>=0&&Number.isSafeInteger(out.count)&&out.count>0&&Number.isSafeInteger(n+out.count)))continue;
-      dp.kho[out.item]=n+out.count;
+      if(!out||!stores.put(out.item,out.count))continue;
       jobs[i]=null;
-      lib.noteEstateYield(dp,now,'brews',1);
+      L.noteEstateYield(dp,now,'brews',1);
       stored.set(out.item,(stored.get(out.item)||0)+out.count);
     }
   }
-  function start(i,r,at){
+  function start(i,r,at,herb){
     const end=at+r.brew_years;
     if(!(Number.isFinite(end)&&end>at))return false;
-    // Before this step ends, only pre-harvest stock can have been used.
-    const bag={};
-    for(const id of Object.keys(dp.kho)){
-      const have=qiBrewSupply(run,dp,id,slot),n=at<now?Math.min(have,stock.get(id)||0):have;
-      if(n>0&&Number.isSafeInteger(n)&&content.items.get(id)?.loai==='linh_duoc')bag[id]=n;
-    }
-    // Use the game's own price, tie breaks and matching logic. Its planner
-    // only reads the detached inventory. No pouch transfer is required.
-    const view={content,run:{...run,nhanVat:{...owner,tuiDo:bag}}};
-    const pick=lib.brewPlan(view,r);
-    if(!pick?.ok||!pick.take?.length)return false;
-    const take=new Map();
-    let total=0;
-    for(const [id,n] of pick.take){
-      const q=(take.get(id)||0)+n;
-      if(!Number.isSafeInteger(n)||n<=0||!(q<=bag[id]))return false;
-      take.set(id,q);total+=n;
-    }
-    if(total!==r.inputs[0].count)return false;
-    for(const [id,n] of take){
-      dp.kho[id]-=n;
-      if(!dp.kho[id])delete dp.kho[id];
-      stock.set(id,Math.max(0,(stock.get(id)||0)-n));
+    const parts=stores.ingredients(r,herb,at<now);
+    if(!parts||!stores.roomForDrink(r.output.item,jobs)||!stores.debit(parts))return false;
+    jobs[i]={recipe:r.id,readyAt:end};
+    for(const {id,n} of parts){
       const label=herbName(id)+' for '+herbName(r.output.item);
       spent.set(label,(spent.get(label)||0)+n);
     }
-    jobs[i]={recipe:r.id,readyAt:end};
     return true;
   }
   const from=Number.isFinite(plan.brewFrom)?plan.brewFrom:now;
-  let at=Math.min(now,Math.max(now-elapsed,from));
-  for(;;){
+  const covered=({id,count})=>{
+    let have=stores.total(id)+(run.nhanVat.tuiDo[id]||0);
+    for(const b of jobs)if(b){
+      const out=recipes.get(b.recipe)?.output;
+      if(out?.item===id)have+=out.count;
+    }
+    return have>=count;
+  };
+  for(let at=first;;){
     collectReady(at);
-    if(at>=from&&jobs.some(b=>!b)){
-      // Count active batches, including manual ones. Also reserve room
-      // for their outputs before promising a slot to another drink.
-      const expected={...dp.kho};
-      for(const b of jobs)if(b){
-        const out=recipes.get(b.recipe)?.output;
-        if(out)expected[out.item]=(expected[out.item]||0)+out.count;
+    if(!targets.length){
+      for(const [i,b] of jobs.entries()){
+        const v=plan.vessels[i];
+        if(b||!v||at<v.from)continue;
+        const r=recipes.get(v.recipe);
+        if(batchSize(L,content,i,r,v.herb))start(i,r,at,v.herb);
       }
-      const covered=({id,count})=>(expected[id]||0)+(owner.tuiDo[id]||0)>=count;
+    }else if(at>=from&&jobs.some(b=>!b)){
       function fill(extra){
         for(const goal of goals){
-          const {id,r}=goal;
           if(!extra&&covered(goal))continue;
-          if(!lib.khoConCho({...dp,kho:expected},id))continue;
           for(const [i,b] of jobs.entries()){
-            if(b||lib.brewVesselAt(i)!==r.vessel)continue;
-            if(!start(i,r,at))break;
-            expected[id]=(expected[id]||0)+r.output.count;
+            if(b||L.brewVesselAt(i)!==goal.r.vessel)continue;
+            if(!start(i,goal.r,at))break;
             if(!extra&&covered(goal))break;
           }
         }
       }
       fill(false);
-      // Once all positive targets are covered (including in-flight batches),
-      // keep spare vessels working on the first feasible drink in the list.
       if(goals.every(covered)&&jobs.some(b=>!b))fill(true);
     }
     if(at>=now)break;
     let next=now;
     for(const b of jobs)if(b&&b.readyAt>at&&b.readyAt<next)next=b.readyAt;
+    if(targets.length){if(from>at&&from<next)next=from}
+    else for(const v of plan.vessels)if(v&&v.from>at&&v.from<next)next=v.from;
     at=next;
   }
   for(const [label,n] of spent)notes.push('used '+n+' × '+label);
@@ -1687,7 +1983,7 @@ function setupCollection(handle) {
 
   safe('saved orders',loadOrders);
   setupEstateUI(handle);
-  if(!estateUI||(!orders.size&&!gardens&&!stipends.size))return;
+  if(!estateUI)return;
   // One time step may cover years. The game advances nextAt for every
   // interval, but only displays three products. Remember this step only.
   const steps=new WeakMap();
@@ -1718,8 +2014,9 @@ function setupCollection(handle) {
   function plant(ctx,slot,dp,plan,ripe) {
     const lib=tt.core.index, beds=dp.linhDien, now=ctx.run.nam;
     if(!dp.tended)return [];
-    if(plan.cropMode==='stock')return plan.targets.length?qiPlantToStock(ctx,slot,dp,plan.targets,ripe):[];
+    if(plan.cropMode==='stock')return [];
     if(!plan.crops.length)return [];
+    const stores=qiCaveGroup(ctx,slot);
     const limit=lib.fieldBeds(dp);
     const wants=new Map(plan.crops.map(p=>[p.id,p.count]));
     const notes=[];
@@ -1727,7 +2024,9 @@ function setupCollection(handle) {
     for(const [id,target] of wants) {
       if(!lib.canSow(ctx.content.items.get(id)))continue;
       let n=0;
-      while(planted(dp,id)<target&&supply(ctx.run,dp,id)>=1) {
+      while(planted(dp,id)<target) {
+        const donor=stores.find(d=>supply(ctx.run,d.dp,id)>0);
+        if(!donor)break;
         let old;
         if(beds.length>=limit) {
           old=beds.find(b=>ripe.has(b)&&b.sownAt===now&&b.chinNam>now&&
@@ -1742,33 +2041,39 @@ function setupCollection(handle) {
           ripe.delete(old);
           Object.assign(old,next);
         }else beds.push(next);
-        if(--dp.kho[id]===0)delete dp.kho[id];
+        if(--donor.dp.kho[id]===0)delete donor.dp.kho[id];
         n++;
       }
       if(n)notes.push('planted '+herbName(id)+' ×'+n);
     }
     return notes;
   }
-  const frames=new WeakMap();
+  const frames=new WeakMap(),opening=new WeakMap();
   function active(ctx,slot,dp) {
     if(!live||ctx?.readOnly||!ctx?.run||ctx.run.ketThuc||!orders.size||!dp?.kho)return;
-    const plan=orders.get(orderKey(ctx.run,slot,dp));
-    if(plan&&clanEstate(ctx,slot,dp,tt.core.index))return plan;
+    const plan=orders.get(orderKey(ctx.run,slot,dp))||qiWhole(ctx.run);
+    if(plan&&qiSeatEstate(ctx,slot,dp))return plan;
   }
   handle.patch(path,'tendSeatField',original=>function(ctx,slot,dp){
     const frame=safe('manor schedule',()=>{
-      const plan=active(ctx,slot,dp);
-      if(!plan)return;
+      if(!live||ctx.readOnly||!dp?.kho||ctx.run.ketThuc||(!orders.size&&!(dp.tended&&dp.truyenTong?.pham)))return;
       const now=ctx.run.nam;
+      // Snapshot every potential donor before its native field harvest.
+      const free=new Map();
+      if([...orders.values()].some(p=>p.zones.includes('brew'))){
+        for(const id of Object.keys(dp.kho))if(ctx.content.items.get(id)?.loai==='linh_duoc')
+          free.set(id,qiBrewSupply(ctx.run,dp,id,slot));
+        opening.set(dp,{free,now});
+      }
+      const plan=active(ctx,slot,dp);
+      if(!plan&&!(dp.tended&&dp.truyenTong?.pham))return;
       const ripe=new Set(dp.linhDien.filter(b=>b.chinNam<=now));
-      const stock=new Map(plan.vessels.filter(Boolean).map(v=>[v.herb,qiBrewSupply(ctx.run,dp,v.herb,slot)]));
-      if(plan.goals?.brew?.length)for(const id of Object.keys(dp.kho))stock.set(id,qiBrewSupply(ctx.run,dp,id,slot));
-      return {plan,ripe,stock,now,notes:[]};
+      return {plan,ripe,now,notes:[]};
     });
     const result=original.apply(this,arguments);
     if(frame){
       frames.set(dp,frame);
-      frame.notes=safe('planned crops',()=>plant(ctx,slot,dp,frame.plan,frame.ripe),[]);
+      if(frame.plan?.cropMode==='beds'&&!qiWhole(ctx.run))frame.notes=safe('planned crops',()=>plant(ctx,slot,dp,frame.plan,frame.ripe),[]);
     }
     return result;
   });
@@ -1779,97 +2084,28 @@ function setupCollection(handle) {
     const f=frames.get(dp);
     frames.delete(dp);
     const frame=f?.now===now&&f.plan===plan?f:null;
-    const notes=frame?.notes||[],stock=frame?.stock||new Map();
-    const enabled=plan.zones;
-    const valid=id=>id&&ctx.content.items.has(id)&&lib.khoConCho(dp,id);
-    function store(id,n) {
-      if(!valid(id)||!Number.isSafeInteger(n)||n<1)return false;
-      const old=dp.kho[id]??0;
-      if(!Number.isSafeInteger(old)||old<0||!Number.isSafeInteger(old+n))return false;
-      dp.kho[id]=old+n;
-      return true;
+    const notes=frame?.notes||[],enabled=plan.zones;
+    if(enabled.length){
+      const stores=qiProduction(ctx,slot,dp,opening);
+      const chores=lib.choresOf(ctx.run,dp);
+      for(const zone of ['pond','coop'])if(enabled.includes(zone))
+        qiTendPens(ctx,dp,plan,zone,units,chores,notes,stores);
+      if(enabled.includes('brew'))qiTendBrews(ctx,dp,plan,elapsed,stores,notes);
     }
-    // Only complete chores the game actually rolled for the current season.
-    // In the native action, grain and leaves each add one free nest product.
-    const chores=lib.choresOf(ctx.run,dp);
-    for(const zone of ['pond','coop'])if(enabled.includes(zone)){
-      if(plan.goals?.[zone]?.length){qiTendPens(ctx,slot,dp,plan,zone,units,chores,notes);continue}
-      const products=new Map();
-      for(const [index,pen] of (dp[zone]??[]).entries()){
-        if(!pen)continue;
-        const id=lib.penProduct(ctx,zone,pen.item);
-        if(!valid(id))continue;
-        let count=units(pen,now,lib);
-        const job=chores.findIndex(c=>c.target===index&&c.kind===(zone==='pond'?'leaves':'grain'));
-        if(job>=0&&pen.nest<3)count++;
-        if(!store(id,count))continue;
-        if(job>=0&&pen.nest<3)chores.splice(job,1);
-        pen.nest=0;
-        lib.noteEstateYield(dp,now,'animals',count);
-        products.set(id,(products.get(id)||0)+count);
-      }
-      for(const [id,n] of products)notes.push('stored '+herbName(id)+' ×'+n);
-    }
-    if(enabled.includes('brew')&&plan.goals?.brew?.length){
-      qiTendBrews(ctx,slot,dp,plan,elapsed,stock,notes);
-    }else if(enabled.includes('brew')) {
-      const recipes=ctx.content.brewRecipes;
-      const stored=new Map();
-      function deliver(r,n) {
-        const out=r?.output;
-        if(!out||!store(out.item,n*out.count))return false;
-        lib.noteEstateYield(dp,now,'brews',n);
-        stored.set(out.item,(stored.get(out.item)||0)+n*out.count);
-        return true;
-      }
-      const jobs=[];
-      for(const [i,b] of (dp.brew??[]).entries()){
-        let start=now-elapsed;
-        if(b){
-          if(!lib.brewReady(b,now)||!deliver(recipes.get(b.recipe),1))continue;
-          dp.brew[i]=null;
-          start=Math.max(start,b.readyAt);
-        }
-        const v=plan.vessels[i];
-        if(!v||now<v.from)continue;
-        const r=recipes.get(v.recipe),qty=batchSize(lib,ctx.content,i,r,v.herb);
-        if(qty)jobs.push({i,r,qty,id:v.herb,at:Math.max(start,v.from)});
-      }
-      // All vessels share the same inventory. Start each batch in time
-      // order, breaking ties by vessel number. Newly harvested herbs
-      // are available only at the end of this time step.
-      const spent=new Map();
-      while(jobs.length){
-        jobs.sort((a,b)=>a.at-b.at||a.i-b.i);
-        const job=jobs.shift(),{i,r,qty,id,at}=job;
-        const have=qiBrewSupply(ctx.run,dp,id,slot);
-        if(!Number.isSafeInteger(have)||have<qty||!valid(r.output.item))continue;
-        const old=Math.min(have,stock.get(id)||0);
-        if(old<qty&&at<now){job.at=now;jobs.push(job);continue}
-        const end=at+r.brew_years;
-        if(!(end>at))continue;
-        if(end<=now+1e-9){
-          if(!deliver(r,1))continue;
-          job.at=end;jobs.push(job);
-        }else dp.brew[i]={recipe:r.id,readyAt:end};
-        stock.set(id,Math.max(0,old-qty));
-        dp.kho[id]-=qty;
-        if(!dp.kho[id])delete dp.kho[id];
-        const usage=herbName(id)+' for '+herbName(r.output.item);
-        spent.set(usage,(spent.get(usage)||0)+qty);
-      }
-      for(const [usage,count] of spent)notes.push('used '+count+' × '+usage);
-      for(const [id,n] of stored)notes.push('stored '+herbName(id)+' ×'+n);
-    }
-    if(notes.length)lib.log(ctx,'Manor family · '+notes.join(', ')+'.','system',undefined,{group:'nha',slot});
+    if(notes.length)lib.log(ctx,(lib.seatOwnerAt?.(ctx,slot)?.st?.kind==='sect'?'Sect disciples · ':'Manor family · ')+notes.join(', ')+'.','system',undefined,{group:'nha',slot});
   }
   // Run after estate production, harvest and seasonal jobs, including when
   // away from home. Re-entering the menu is never a collection trigger.
   handle.patch('core/kernel/modHooks','emitModEvent',original=>function(ctx,event,data){
     const result=original.apply(this,arguments);
-    if(event==='timePass'&&data?.years>0&&orders.size&&live&&!ctx.readOnly&&!ctx.run?.ketThuc)
+    if(event==='timePass'&&data?.years>0&&live&&!ctx.readOnly&&!ctx.run?.ketThuc)
       safe('family collection',()=>{
         const lib=tt.core.index;
+        if(!orders.size&&!lib.dongPhuCua(ctx).some(s=>{
+          const dp=lib.dongPhuTai(ctx,s);
+          return dp?.tended&&dp.truyenTong?.pham&&dp.linhDien.some(b=>b.chinNam<=ctx.run.nam);
+        }))return;
+        safe('coordinated planting',()=>qiBedOrders(ctx,frames));
         for(const slot of lib.dongPhuCua(ctx)) {
           const dp=lib.dongPhuTai(ctx,slot);
           if(dp?.seatTier!==undefined)safe('manor delivery',()=>collect(ctx,slot,dp,data.years));
@@ -1877,8 +2113,7 @@ function setupCollection(handle) {
       });
     return result;
   });
-  collectionReady=true;
-  handle.log?.('Family tending available · Pond, Coop and Brewing have independent switches.');
+  handle.log?.('Estate tending available · Pond, Coop and Brewing have independent switches.');
 }
 // Card hints reflect recipe eligibility, regardless of current stock or
 // locks. The brewery's own matcher handles dual elements and excluded fish.
@@ -3817,7 +4052,7 @@ function qiLayoutNumbers(nv,id){
   const active=km.activeLoadout??0;
   km.loadouts.forEach((layout,i)=>{
     const pieces=i===active?km.manh:layout?.pieces;
-    if(pieces?.some(p=>p.item===id))nums.push(String(i+1)+(i===active?' (active)':''));
+    if(pieces?.some(p=>p.item===id))nums.push(String(i+1)+(qiSetName(i)?' · '+qiSetName(i):'')+(i===active?' (active)':''));
   });
   return nums;
 }
@@ -4081,6 +4316,147 @@ function qiSaleBadge(cell,n){
   const label='Marked for sale ×'+n;
   if(tag.getAttribute('aria-label')!==label)tag.setAttribute('aria-label',label);
 }
+// A stack is unused only when that exact quality is unassigned everywhere.
+// The live grid supersedes its last saved snapshot. Plans still count when
+// the piece is in a storehouse and is missing from the character's bag.
+function qiUsedStacks(nv){
+  const used=new Set(Object.values(nv.trangBi||{})), km=nv.kinhMach;
+  if(nv.natal?.item)used.add(nv.natal.item);
+  const take=pieces=>{for(const p of pieces||[])if(p?.item)used.add(p.item)};
+  take(km?.manh);
+  km?.loadouts?.forEach((set,i)=>{if(i!==(km.activeLoadout??0))take(set?.pieces)});
+  return used;
+}
+function qiUnusedGroup(it){
+  return it?.loai==='cong_phap'?1:it?.loai==='phap_khi'||it?.loai==='dung_cu'?2:0;
+}
+function qiUnusedView(nv,mode,change){
+  const used=qiUsedStacks(nv);
+  return {mode,change,match:it=>!!(qiUnusedGroup(it)&mode)&&!!it.id&&!used.has(it.id)};
+}
+const qiUnusedEmpty='No unused items match. Change or clear your filters.';
+const qiUnusedOptions=[{value:1,label:'Techniques'},{value:2,label:'Tools'}];
+function qiUnusedPicker(view){
+  const h=tt.React.createElement;
+  return h('div',{className:'qi-unused-options',role:'group','aria-label':'Unused'},
+    h('span',null,'Unused'),...qiUnusedOptions.map(o=>h('button',{key:o.value,type:'button',
+      className:'qi-sale-btn','aria-pressed':!!(view.mode&o.value),
+      onClick:()=>view.change(view.mode^o.value)},o.label)));
+}
+// Older grids contain the item cells directly. On 0.3.6 the native
+// Gradual component draws them in batches via a render callback.
+function qiPouchBatch(grid){
+  const Gradual=tt.src?.['hud/ui/hooks/useGradualCount']?.Gradual;
+  return tt.React.Children.toArray(grid.props.children).find(el=>
+    typeof el?.props?.children==='function'&&Number.isSafeInteger(el.props.total)&&
+    el.props.total>=0&&(!Gradual||el.type===Gradual));
+}
+function qiUnusedGrid(grid,view){
+  if(!view?.mode)return grid;
+  const R=tt.React,batch=qiPouchBatch(grid);
+  const filter=(cells,complete)=>{
+    const items=[];
+    // Keep original keys, events and slot numbers, including ring slots.
+    R.Children.forEach(cells,cell=>{if(view.match(cell?.props?.it))items.push(cell)});
+    if(items.length||!complete)return items;
+    return R.createElement('div',{className:'bnv-loc-rong hud-phu'},qiUnusedEmpty);
+  };
+  if(batch){
+    const {children:render,total}=batch.props;
+    return R.cloneElement(grid,{children:R.cloneElement(batch,{
+      children:count=>filter(render(count),count>=total)
+    })});
+  }
+  return R.cloneElement(grid,{children:filter(grid.props.children,true)});
+}
+let qiNativeUnused=false;
+function qiUnusedBar(row,view,source){
+  if(!qiNativeUnused||!view)return row;
+  const R=tt.React,kids=row.props.children;
+  if(!Array.isArray(kids))return row;
+  return R.cloneElement(row,{children:kids.map(el=>{
+    const p=el?.props;
+    if(!p?.value||!Array.isArray(p.items)||!Array.isArray(p.kinds))return el;
+    // Keep the user's normal filter options available even at zero matches.
+    const all=source||p.items;
+    return R.cloneElement(el,{items:all,kinds:source?tt.core.index.kindsPresent(all):p.kinds,qiUnused:view});
+  })});
+}
+function qiSetupUnusedBar(handle){
+  const path='hud/ui/ItemFilterBar',R=tt.React,L=tt.core.index;
+  const Filter=tt.src['hud/ui/FilterButton']?.FilterButton;
+  if(!Filter||!L.matchItemFilter||!L.kindsPresent||
+     !handle.patchable(path).some(f=>f.path===path&&f.names?.includes('ItemFilterBar')))return;
+  handle.patch(path,'ItemFilterBar',base=>function(props){
+    const tree=base.apply(this,arguments),v=props.qiUnused;
+    if(!live||!v||!tree)return tree;
+    return safe('unused item choices',()=>{
+      const kids=tree.props.children;
+      const old=kids.find(x=>Array.isArray(x?.props?.groups));
+      const group={key:'qi-unused',label:'Unused',options:qiUnusedOptions,
+        value:qiUnusedOptions.filter(x=>v.mode&x.value).map(x=>x.value),
+        onChange:values=>v.change(values.reduce((m,i)=>m|i,0))};
+      const count=props.items.filter(it=>(!v.mode||v.match(it))&&L.matchItemFilter(it,props.value)).length;
+      const picker={groups:[group,...(old?.props.groups||[])],
+        result:count+(count===1?' matching item':' matching items'),
+        onClear:()=>{v.change(0);old?.props.onClear?.()}};
+      if(old)return R.cloneElement(tree,{children:kids.map(x=>x===old?R.cloneElement(old,picker):x)});
+      // Sparse inventories can lack a native Filters button altogether.
+      return R.cloneElement(tree,{children:[...kids,R.createElement(Filter,{...picker,key:'qi-unused'})]});
+    },tree);
+  });
+  qiNativeUnused=true;
+}
+// QuickMove buttons close over the full unfiltered stock. Retain the
+// native subset (locks, merge, search, reserves) and intersect with ours.
+function qiLimitQuickMove(el,visible){
+  const R=tt.React;
+  if(!R.isValidElement(el))return el;
+  if(Array.isArray(el.props.ids))return R.cloneElement(el,{ids:el.props.ids.filter(id=>visible.has(id))});
+  if(el.type===R.Fragment)return R.cloneElement(el,{children:R.Children.map(el.props.children,
+    child=>qiLimitQuickMove(child,visible))});
+  return el;
+}
+function qiUnusedTab(tab,v){
+  if(tab.custom||!Array.isArray(tab.entries))return tab;
+  let next=tab;
+  if(v.mode){
+    const entries=tab.entries.filter(e=>v.match(e.item));
+    const ids=new Set(entries.map(e=>e.key));
+    next={...tab,entries,empty:qiUnusedEmpty};
+    if(tab.footerStart)next.footerStart=filter=>qiLimitQuickMove(tab.footerStart(filter,ids),ids);
+  }
+  if(qiNativeUnused)return next;
+  const R=tt.React,header=tab.header;
+  return {...next,header:filter=>R.createElement(R.Fragment,null,
+    typeof header==='function'?header(filter):header,qiUnusedPicker(v))};
+}
+function qiSetupUnusedStorage(handle){
+  const path='hud/ui/TradeModal',R=tt.React;
+  handle.patch(path,'TradeModal',base=>function(props,...args){
+    const [selected,set]=R.useState({});
+    const tabs=props.tabs,nv=tt.state()?.run?.nhanVat;
+    if(!live||!nv||!tabs?.some(t=>t.key==='kho')||!tabs.some(t=>t.key==='tui'))
+      return base.call(this,props,...args);
+    const view=key=>qiUnusedView(nv,selected[key]||0,mode=>set(prev=>({...prev,[key]:mode})));
+    // Reduce the actual tab entries before the native component resolves
+    // selection. A hidden item then has neither a detail action nor Enter.
+    const input=safe('unused storage entries',()=>({...props,tabs:tabs.map(t=>qiUnusedTab(t,view(t.key)))}),props);
+    const tree=base.call(this,input,...args);
+    if(!tree||!qiNativeUnused||input===props)return tree;
+    return safe('unused storage filters',()=>{
+      const body=tree.props.children,rows=body?.props?.children;
+      if(!Array.isArray(rows))return tree;
+      const key=rows.find(x=>x?.props?.items?.some?.(t=>t.key==='kho'))?.props.value;
+      const tab=tabs.find(t=>t.key===key);
+      if(!tab||tab.custom)return tree;
+      const updated=rows.map(el=>el?.props?.className==='ui-trade-filters'?
+        qiUnusedBar(el,view(key),tab.entries.map(e=>e.item)):el);
+      return R.cloneElement(tree,{},R.cloneElement(body,{children:updated}));
+    },tree);
+  });
+}
+
 function qiSaleUI(handle){
   const R=tt.React,h=R.createElement,clone=R.cloneElement,L=tt.core.index;
   const Modal=tt.src['hud/ui/Modal'].Modal,Icon=tt.src['hud/ui/ItemIcon'].ItemIcon;
@@ -4138,19 +4514,36 @@ function qiSaleUI(handle){
     return h(R.Fragment,null,tool,next);
   }
   // Keep the native sort/filter and drag handlers intact outside mark mode.
-  function findPouch(el){
+  function findPouch(el,view){
     if(Array.isArray(el)){
-      const row=el.map(findPouch);
+      // Discard keeps a separate selection. Never hide marked stacks
+      // behind a changed filter before the player reviews the discard.
+      const grid=el.find(x=>classes(x,'bnv-tui')&&classes(x,'dang-don'));
+      if(grid){
+        // The native Clear selection action is enabled even when a marked
+        // slot is still outside the first batch. Keep the old direct check.
+        const bar=el.find(x=>classes(x,'bnv-don'));
+        if(bar?.props.children?.[1]?.props?.disabled===false||
+           R.Children.toArray(grid.props.children).some(x=>classes(x,'danh-dau')))
+          view={...view,discardMarked:true};
+      }
+      const row=el.map(x=>findPouch(x,view));
       return row.some((v,i)=>v!==el[i])?row:el;
     }
     if(!R.isValidElement(el))return el;
-    if(classes(el,'bnv-tui'))return h(Pouch,{key:'qi-pouch',grid:el});
+    if(classes(el,'bnv-loc-tui'))return view?.discardMarked?
+      clone(el,{},h('span',{className:'hud-phu'},'Clear your selection to change filters.')):qiUnusedBar(el,view);
+    if(classes(el,'bnv-tui')){
+      const pouch=h(Pouch,{key:'qi-pouch',grid:qiUnusedGrid(el,view)});
+      if(qiNativeUnused||!view||view.discardMarked)return pouch;
+      return h(R.Fragment,{key:'qi-legacy-pouch'},qiUnusedPicker(view),pouch);
+    }
     const props=el.props;
     if(props.pieces?.bag){
-      return clone(el,{pieces:{...props.pieces,bag:findPouch(props.pieces.bag)},original:findPouch(props.original)});
+      return clone(el,{pieces:{...props.pieces,bag:findPouch(props.pieces.bag,view)},original:findPouch(props.original,view)});
     }
-    if(!props.children||classes(el,'bnv-trai')||classes(el,'bnv-giua')||classes(el,'bnv-tieu-de-tui'))return el;
-    const children=findPouch(props.children);
+    if(!props.children||classes(el,'bnv-trai')||classes(el,'bnv-giua'))return el;
+    const children=findPouch(props.children,view);
     return children===props.children?el:clone(el,{children});
   }
   function Review({onClose,onSold}){
@@ -4223,7 +4616,9 @@ function qiSaleUI(handle){
   });
   handle.patch(character,'BangNhanVat',base=>function(...args){
     const panel=base.apply(this,args);
-    return live&&panel?safe('pouch marking',()=>findPouch(panel),panel):panel;
+    const [mode,change]=R.useState(0);
+    return live&&panel?safe('pouch marking',()=>findPouch(panel,
+      qiUnusedView(state().nhanVat,mode,change)),panel):panel;
   });
   handle.patch(trade,'TradeModal',base=>function(props,...args){
     const view=props.notice?.props?.view;
@@ -4508,14 +4903,61 @@ function pouchView() {
 }
 // The manifest describes the mod even when no script is running. The guide
 // uses its own data, so it does not depend on line breaks or markup there.
-const qiSummary='Compare cave sites, plan production and manage clan funds. Includes crafting, trading and battle tools.';
+const qiSummary='Compare caves, plan production and manage sect and clan funds. Includes crafting and battle tools.';
 const qiFeatures=[
+  ['Inventory','Find unused techniques and tools',
+    'Pouch or Storehouse → Filters → Unused','Select Techniques, Tools or both. Choose Tools for magic tools and crafting tools. The pouch includes ring slots. Use Clear filters to reset.',
+    'What counts as unused','The filter hides equipment, the natal treasure and every piece in your live meridians or other saved sets. It checks each quality separately and hides the whole stack of a used piece. Locks stay in effect.'],
+  ['Bottleneck','Dao Obstacle reminder',
+    'Pouch → Use','Check the warning before using a bottleneck item. With Autosaves on, the last confirmed manual use keeps a Before pill copy. Break Bottleneck in Seclusion asks separately.',
+    'Settings → General → Autosaves → Find earlier years','Check recent game backups for your current life. Export wanted copies before restoring.'],
+  ['Autosaves','Local history',
+    'Settings → General → Autosaves','Keep five recent saves on this device. Choose an interval or turn autosaving off. Opening Seclusion or Breakthrough also keeps a separate copy for that screen.',
+    'Restore or export','Restore replaces progress in the current slot after confirmation. A backup is made first. Export a .vkt file for safekeeping outside the game. One Life is excluded.'],
+  ['Seclusion','Array fund',
+    'Seclusion → Auto top-up','Select a duration. On entering meditation, Quiet Insight adds only the missing stones for all installed disks and Spirit Gathering. Refining pays only upkeep. Changing your plan or cancelling costs nothing.',
+    'Payment source','At headquarters the selected pouch or treasury pays for this session. Off skips the deposit. A short balance requires a shorter session, another source or Off. Use Array Eye to manage the fund manually.'],
+  ['Seclusion','Pills and techniques',
+    'Seclusion → Before seclusion','Check the pills for your realm and the selected duration. Select uses the game’s own pill control. You can change the quantity under Cultivation pills before entering.',
+    'Meridians → Sets','Enter Meditation asks before using a slower set. Choose Never mind to review your sets or Continue to keep the active one. Expand Techniques to compare speed before pills. Breakthrough compares the separate Techniques bonus.'],
+  ['Caves','Planting and shared storage',
+    'Mountain Estate → Spirit Field','Turn on One plan for all caves. Enable tending wherever you want beds planted. Existing local plans are saved. Set a target once and tap Plant empty beds or let time advance.',
+    'Storehouse → Linked','Install a Teleport Array in the Array Eye at both caves. The sect gate alone does not count. Here shows just this cave. Open the field list to see which stores are connected. Your sect Quiet Room stays separate.'],
   ['Estate','Stock priorities',
-    'Mountain Estate → Stock targets','Sort by grade, name, shortage or quantity. Tap Use as priority to save the order. Hidden items keep their ranks.'],
+    'Mountain Estate → Stock targets','Sort by grade, name, shortage or quantity. Tap Use as priority to save the order. Hidden items keep their ranks.',
+    'Pond, Coop and Brewing','Turn on tending on each tab. On the next time advance, all ready pens are collected even if targets are met. Inputs come from this store first, then connected stores. Overflow goes to a connected store with room. Harvest All collects manually into your pouch.',
+    'Empty pond and coop slots','Choose a breeder for the empty slot. With Both selected, the game checks this store first, then linked stores, then your pouch. Choose Linked stores to leave your pouch untouched. Automatic tending needs a positive stock target to fill pens.'],
+  ['Storage','Exact quantities',
+    'Storehouse → In storage or In pouch','Select a stack, tap the number between − and + and type how many to move. Tap Take or Store to confirm. You can also type the amount on the Mansion tab.',
+    'Limits','Enter a whole number from 1 to the available amount. Max respects material reserves. Enter finishes editing. Escape restores the previous quantity.'],
   ['Storage','Material reserve',
-    'Storehouse → In storage','Turn on Keep 1 of each material. Taking, crafting and brewing leave one copy behind. Family planting can use the last seed.'],
-  ['Clan','Withdrawals and tribute',
-    'Clan → Storehouse','Auto (free) collects the remaining penalty-free amount at term end when you are at your manor or an active branch.',
+    'Storehouse → In storage','Turn on Keep 1 of each material. Taking, crafting and brewing leave one copy behind. Planting can use the last seed.'],
+  ['Household','Staff assignments',
+    'Household Affairs → People','Current marks the holder of the selected office. Assigned shows another post. Assigning someone to a new office vacates their previous one. Branches and temporary duties are shown separately.'],
+  ['Personnel','Meet a council member',
+    'Direct access','Personnel opens the roster directly when the only other choice would be to leave. Special choices remain available.',
+    'Voter actions','Open Trust, then tap someone you can meet to chat, give a gift or discuss cultivation. Back to Trust refreshes the list. Away members still count.'],
+  ['Sect and clan','What each score does',
+    'Affairs → Prestige or Renown','Tap the score to see the change in diplomacy odds, the minimum for Demand Submission and the annual gift chance per eligible town. The target column shows what would change if the score settled at its current target.',
+    'Other scores','Tap a card for its contribution to base strength, vassal loyalty, treasury reserves or defense. The original sources and one-time changes follow the effects.'],
+  ['Tiers','Clan and sect progression',
+    'Affairs → Tier','Check the exact scores, consecutive council checks, realm, location and treasury cost. All tiers lists each promotion and its benefits. Use Raise Tier on the main screen when ready.',
+    'Affairs → Optional titles','See what counts toward each title and how it raises the Renown or Prestige target. Titles are never required to advance.'],
+  ['Trust','Sect and clan councils',
+    'Who counts','Tap Trust in Sect Affairs or Household Affairs. Voters appear in ascending favor order. Tap an available name for actions or the info button for limits and policy changes. A strict majority blocks a new elders’ plot. An existing plot still needs a response.',
+    'Donations','Preview the number of supporters before depositing spirit stones. Chat and gifts alone stop at 40 for acquaintances. Use other actions to cross the voting threshold.'],
+  ['Mansion','Moving stored items',
+    'Linked storage','Open your cave Storehouse and select Mansion to move goods to your clan manor. Check the source, quantity and available space before sending.',
+    'Ownership','The clan manor receives the selected items. Faction funds and paid upgrades stay where they are.'],
+  ['Sect leadership','Seclusion and cave protection',
+    'Elders’ plot','Seclusion ends early if the elders plot against you. Resolve the plot before starting again. Ignoring it through the next council can still cost you the seat.',
+    'Forced removal','Returned goods go to your clan manor first. Check your pouch for overflow. Retake the same sect and reopen its cave to recover paid facilities and unfinished crops and brews. Both safeguards are on by default under Mods → Quiet Insight.'],
+  ['Sect and clan','Automatic workshop grades',
+    'Business → Workshops','As Clan Head or Sect Master, turn on Auto grade for each workshop you want to manage. It picks the most profitable grade now and checks again every year, including during seclusion.',
+    'Profit and losses','The estimate includes materials, market demand, escort fees and caravan risk. If no grade offers a profit, the workshop rests and checks again next year. A missing manager or regency pauses switching.',
+    'Manual control','Tap a grade or Rest to turn off Auto grade for that workshop. You can also switch it off to keep the selected grade. Choices are saved on this device for this character and leadership term.'],
+  ['Sect and clan','Withdrawals and tribute',
+    'Sect → Storehouse or Clan → Storehouse','As head, enable Auto (free) separately for each treasury. At term end, it collects the remaining penalty-free amount at headquarters or an active branch. Manual withdrawals count toward the limit.',
     'Clan → Diplomacy','Tap Tribute ⓘ to compare payments, loyalty changes and targets.'],
   ['Crafting','Recipe tracker',
     'Crafting → Select a recipe','Tap Track recipe to follow missing ingredients. At home, choose your pouch, the storehouse or both.'],
@@ -4525,8 +4967,13 @@ const qiFeatures=[
   ['Map','Ratings and activities',
     'More → Map → Places','Use ✓ to include and ✕ to exclude a star range, activity or event. Tap again to clear it. All or Any combines activities and events. Exclusions always apply. Tap a match to find it on the map. Reset filters restores the full view.',
     'Map → Location card','Tap a visited site for cave or manor ratings. When moving, compare both sites with active qi formations included.'],
-  ['Combat','×10 and ×20 speed',
-    'Battle → Auto','Tap the speed number to cycle past ×5. This speeds up animations and automatic actions.']
+  ['Character','Name your sets',
+    'Character → Meridians · Pouch → Rename','Enter a name for each unlocked set and tap Save names. Leave a field blank to restore the number. Labels follow the character when you export or import the save.',
+    'Also shown in','Seclusion, breakthrough, protected item notes and battle previews. Renaming does not switch sets, move items or spend time.'],
+  ['Combat','Meridian sets and battle speed',
+    'Before battle → Meridians','Tap the current set to compare saved layouts. Use a complete set to update this battle without taking a turn. It stays equipped afterwards. Turn off Auto Quick Battle if you want to review every encounter.',
+    'Hide skills','Hidden skills stay equipped. The comparison labels them as hidden because Auto can still use them. Change visibility in the game’s Auto menu.',
+    'Battle → Auto','Tap the speed number to cycle past ×5 through ×10, ×20, ×40 and ×80, then back to ×1. The speed applies to animations and automatic actions. Your choice carries over to later battles on this device.']
 ];
 function qiFeatureList(doc){
   const list=doc.createElement('ul');
@@ -4587,6 +5034,102 @@ function qiReserveMaterial(id){
 function qiReserveCount(run,dp,id,slot=run?.viTri){
   return qiKeepOne(run,dp,slot)&&qiReserveMaterial(id)?1:0;
 }
+// Storage uses the same trade panel and stepper as shops. Mark only the
+// quantity of the selected storage stack. Let the game handle every move.
+function qiSetupStorageInput(handle){
+  const trade='hud/ui/TradeModal',stepper='hud/ui/Stepper';
+  const can=(path,name)=>handle.patchable(path).some(p=>p.path===path&&p.names?.includes(name));
+  if(!can(trade,'TradeModal')||!can(stepper,'Stepper'))return;
+  const R=tt.React,h=R.createElement,clone=R.cloneElement;
+  function Amount({value,max,onChange,invalid,edit,label}){
+    const prior=R.useRef(value),first=R.useRef(false);
+    return h('input',{className:'qi-store-count',type:'text',inputMode:'numeric',pattern:'[0-9]*',
+      autoComplete:'off',enterKeyHint:'done',spellCheck:false,
+      'aria-label':label+' quantity, 1 to '+max,'aria-invalid':invalid!==null,
+      value:invalid??String(value),style:{width:'clamp(3.1em, '+(String(max).length+1.5)+'ch, 8em)'},
+      onFocus:e=>{prior.current=value;first.current=true;e.currentTarget.select()},
+      onClick:e=>{if(first.current)e.currentTarget.select();first.current=false},
+      onChange:e=>{
+        first.current=false;
+        const s=e.currentTarget.value,n=Number(s);
+        if(!/^[0-9]+$/.test(s)||!Number.isSafeInteger(n)||n<1||n>max){edit(s);return}
+        onChange(n);
+      },
+      onKeyDown:e=>{
+        e.stopPropagation();
+        if(e.nativeEvent.isComposing)return;
+        if(e.key==='Escape'){
+          e.preventDefault();onChange(Math.min(max,prior.current));e.currentTarget.blur();
+        }else if(e.key==='Enter'){
+          e.preventDefault();
+          if(invalid===null)e.currentTarget.blur();else e.currentTarget.select();
+        }
+      }});
+  }
+  handle.patch(stepper,'Stepper',base=>function(props){
+    const row=base.apply(this,arguments);
+    if(!props.qiQuantity)return row;
+    return safe('storage counter',()=>{
+      const parts=row?.props?.children;
+      if(!Array.isArray(parts)||row.props.className!=='bo-dem'||parts[2]?.type!=='b')return row;
+      const input=h(Amount,{...props.qiQuantity,value:props.value,max:props.max,onChange:props.onChange});
+      return clone(row,{},...parts.map((part,i)=>{
+        if(i===2)return input;
+        // Both end buttons can repair a mistyped amount, even if the
+        // game's last valid selection was already at that endpoint.
+        if(props.qiQuantity.invalid!==null&&(i===0||i===4)&&part?.type==='button')
+          return clone(part,{disabled:false});
+        return part;
+      }));
+    },row);
+  });
+  handle.patch(trade,'TradeModal',base=>function(props){
+    const tree=base.apply(this,arguments);
+    const [draft,setDraft]=R.useState(null);
+    if(!live||!tree||!props.tabs?.some(t=>t.key==='kho')||!props.tabs.some(t=>t.key==='tui'))return tree;
+    return safe('storage amount',()=>{
+      const body=tree.props.children,rows=body?.props?.children;
+      if(!Array.isArray(rows))return tree;
+      const tabKey=rows.find(r=>r?.props?.items?.some?.(t=>t.key==='kho'))?.props.value;
+      const tab=props.tabs.find(t=>t.key===tabKey);
+      const content=rows.find(r=>r?.props?.className==='ui-trade-content has-selection');
+      const grid=content?.props.children[0]?.props.children;
+      const entry=tab?.entries.find(e=>e.key===grid?.props?.selectedKey);
+      const key=entry&&!entry.lockedReason&&!entry.short&&entry.maxQty>1?
+        JSON.stringify([tab.key,entry.key,entry.maxQty]):null;
+      if(draft&&draft.key!==key)setDraft(null);
+      if(!key)return tree;
+      const invalid=draft?.key===key?draft.text:null;
+      const edit=text=>setDraft({key,text});
+      const replace=(el,old,next)=>clone(el,{children:el.props.children.map(x=>x===old?next:x)});
+      function walk(el){
+        if(Array.isArray(el)){
+          const out=el.map(walk);
+          return out.some((c,i)=>c!==el[i])?out:el;
+        }
+        if(!R.isValidElement(el))return el;
+        const p=el.props;
+        if(el===grid)return invalid===null?el:clone(el,{onConfirmSelection:()=>{}});
+        if(p.className==='ui-trade-quantity'){
+          const step=p.children.find(c=>c?.props?.min===1&&c.props.max===entry.maxQty);
+          if(!step||!Number.isSafeInteger(entry.maxQty)||typeof step.props.onChange!=='function')return el;
+          const next=clone(step,{key,edges:'Max',qiQuantity:{invalid,edit,label:tab.actionLabel},
+            onChange:n=>{setDraft(null);step.props.onChange(n)}});
+          return replace(el,step,next);
+        }
+        if(invalid!==null&&p.className==='ui-trade-detail-actions'){
+          const button=p.children[0];
+          return clone(el,{},clone(button,{disabled:true,onClick:undefined}),...p.children.slice(1),
+            h('span',{className:'qi-count-error',role:'status'},'Enter 1–'+entry.maxQty));
+        }
+        const children=walk(p.children);
+        return children===p.children?el:clone(el,{children});
+      }
+      return clone(tree,{},clone(body,{children:walk(rows),...(invalid!==null?{onEnter:()=>{}}:{})}));
+    },tree);
+  });
+}
+
 function qiSetupReserve(handle){
   const core='core/progress/dong_phu',panel='hud/screens/ManDongPhu';
   const can=(path,name)=>handle.patchable(path).some(p=>p.path===path&&p.names?.includes(name));
@@ -4633,7 +5176,7 @@ function qiSetupReserve(handle){
           h('input',{type:'checkbox',checked:enabled,onChange:e=>change(e.target.checked)}),
           h('b',{className:'ui-toggle-gat','aria-hidden':true}),h('span',null,'Keep 1 of each material')),
         error&&h('small',{role:'alert',className:'chu-do'},error),
-        enabled&&h('small',null,'Taking, crafting and brewing leave one here. Family planting can use the last seed.'));
+        enabled&&h('small',null,'Taking, crafting and brewing leave one here. Planting can use the last seed.'));
       const header=filter=>h(R.Fragment,null,typeof tab.header==='function'?tab.header(filter):tab.header,control);
       const next={...tab,header};
       if(enabled){
@@ -4708,6 +5251,86 @@ function QiTributeHelp({v,clan}){
       h('circle',{cx:9,cy:5.8,r:1,fill:'currentColor'}),
       h('path',{d:'M9 9v3.4',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round'})));
 }
+// Read roles by person ID. Two retainers can share a name. Keep the game's
+// candidate order, selection handlers, restrictions and stat chips intact.
+function qiSetupHousehold(handle){
+  const R=tt.React,h=R.createElement,views=new WeakMap();
+  function patch(screen,name,decorate){
+    const path='hud/screens/admin/'+screen;
+    if(!handle.patchable('hud/').some(m=>m.path===path&&m.names.includes(name)))return;
+    handle.patch(path,name,base=>function(props){
+      const tree=base.apply(this,arguments);
+      if(!live||!tree)return tree;
+      return safe('household '+name,()=>decorate(tree,props),tree);
+    });
+  }
+  patch('AdminPeople','AdminPeople',(tree,{view})=>{
+    if(view?.duty)views.set(view.duty,view);
+    return tree;
+  });
+  function markers(view,person,office,branch){
+    const run=tt.state().run,id=person.id,badges=[];
+    const add=(role,text)=>badges.push(h('span',{key:badges.length,className:'qi-job','data-role':role},text));
+    const held=view.offices?.find(o=>o.holder?.id===id);
+    const role=held?.name||person.holds;
+    if(role){
+      const current=office&&(office.holder?.id===id||held?.id===office.id);
+      add(current?'current':'assigned',(current?'Current · ':'Assigned · ')+role);
+    }
+    for(const b of view.branches?.rows||[])if(b.keeper?.id===id){
+      const current=branch&&branch.index===b.index;
+      add(current?'current':'assigned',(current?'Current · ':'')+'Branch · '+b.name);
+    }
+    const job=run.errands?.find(j=>j.npc===id);
+    if(job)add('duty',({training:'Training',reclaim:'Recovering goods',envoy:'Envoy mission',plot:'On mission'})[job.kind]||'On errand');
+    const task=run.attendantJobs?.find(j=>j.npc===id);
+    if(task)add('duty',({sell:'Selling goods',buy:'Buying goods',store:'Delivering goods'})[task.kind]||'On duty');
+    for(const st of Object.values(run.admin||{})){
+      if(st.guardInvite?.npc===id&&st.guardInvite.until>=run.nam)add('duty','Guard duty');
+      if(st.craftOrders?.some(j=>j.npc===id))add('duty','Crafting');
+    }
+    if(!badges.length)return null;
+    return h('span',{className:'qi-jobs'},...badges);
+  }
+  function list(tree,props,candidates){
+    const view=props.view||views.get(props.duty);
+    if(!view||!candidates?.length)return tree;
+    const byId=new Map(candidates.map(p=>[String(p.id),p]));
+    function walk(el){
+      if(Array.isArray(el))return el.map(walk);
+      if(!R.isValidElement(el))return el;
+      const {className,children}=el.props;
+      if(className==='ql-dong'&&el.key!=null&&byId.has(String(el.key))){
+        const p=byId.get(String(el.key)),jobs=markers(view,p,props.o,props.b);
+        if(!jobs||!Array.isArray(children))return el;
+        const parts=children.map(part=>{
+          if(part?.props?.className!=='chinh')return part;
+          let line=part.props.children;
+          // Office subtitles already mention the post in small text.
+          if(p.holds&&line?.props?.p?.id===p.id)line=R.cloneElement(line,{extra:undefined});
+          return R.cloneElement(part,{},line,jobs);
+        });
+        return R.cloneElement(el,{children:parts});
+      }
+      if(!children||typeof children!=='object')return el;
+      return R.cloneElement(el,{children:walk(children)});
+    }
+    return walk(tree);
+  }
+  patch('AdminPeople','Office',(tree,p)=>list(tree,p,p.o?.options));
+  patch('AdminHoldings','BranchLine',(tree,p)=>list(tree,p,p.b?.candidates));
+  patch('AdminDuty','ErrandBlock',(tree,p)=>p.open?list(tree,p,p.duty?.errand?.people):tree);
+  patch('AdminDuty','GuardBlock',(tree,p)=>p.open?list(tree,p,p.duty?.guard?.options):tree);
+  patch('AdminDuty','AttendantBlock',(tree,p)=>{
+    const view=views.get(p.duty),parts=tree.props.children;
+    if(!view||!Array.isArray(parts)||!parts[0]?.props?.title||!p.person)return tree;
+    const jobs=markers(view,p.person);
+    if(!jobs)return tree;
+    const title=h(R.Fragment,null,parts[0].props.title,jobs);
+    return R.cloneElement(tree,{},R.cloneElement(parts[0],{title}),...parts.slice(1));
+  });
+}
+
 function qiSetupTribute(handle){
   const path='hud/screens/admin/AdminDiplomacy';
   if(!tt.src['hud/ui/Tip']?.useTip||!handle.patchable('hud/').some(f=>f.path===path&&f.names?.includes('VassalLine')))return;
@@ -4730,12 +5353,12 @@ function qiSetupTribute(handle){
 function qiBrewSupply(run,dp,id,slot=run.viTri){
   return Math.max(0,supply(run,dp,id)-qiReserveCount(run,dp,id,slot));
 }
-function qiIngredientStock(run,dp){
+function qiIngredientStock(run,dp,slot=run.viTri){
   const raw=dp.kho||{};
-  if(!qiKeepOne(run,dp))return raw;
+  if(!qiKeepOne(run,dp,slot))return raw;
   const free={};
   for(const [id,n] of Object.entries(raw)){
-    const count=n-qiReserveCount(run,dp,id);
+    const count=n-qiReserveCount(run,dp,id,slot);
     if(Number.isSafeInteger(count)&&count>0)free[id]=count;
   }
   return free;
@@ -4775,12 +5398,15 @@ function qiSetupManors(handle){
         if(el)el.replaceChildren(starBadge(el.ownerDocument,view));
       }}));
   }
-  for(const name of ['FoundDialog','MoveManorDialog']){
-    const path='hud/screens/admin/'+name,move=name==='MoveManorDialog';
+  // The new relocation dialog is shared by manors and sects.
+  const shared=handle.patchable('hud/screens/admin/MoveSeatDialog').some(f=>f.names.includes('MoveSeatDialog'));
+  for(const name of ['FoundDialog',shared?'MoveSeatDialog':'MoveManorDialog']){
+    const path='hud/screens/admin/'+name,move=name!=='FoundDialog';
     if(!handle.patchable(path).some(f=>f.path===path&&f.names.includes(name)))continue;
     handle.patch(path,name,base=>function(props,...rest){
       const modal=base.call(this,props,...rest);
       if(!live||!modal||(!move&&props?.route!=='manor'))return modal;
+      if(move&&shared&&tt.state().run?.active?.waiting?.kind!=='move_manor')return modal;
       return safe('manor preview',()=>{
         const body=modal.props.children,run=tt.state().run;
         if(!R.isValidElement(body)||body.props.className!=='fd-body'||!run)return modal;
@@ -5154,7 +5780,1882 @@ function qiStartPlaceFilters(){
   });
 }
 
+// Use the live seclusion form, including collapsed sections. Never assume a
+// pill is selected just because it is in the pouch. Keep the native form
+// responsible for all selections, limits, warnings and starting meditation.
+function qiRetreatInputs(rows,items) {
+  const choices=new Map();
+  let clock,at;
+  function visit(el,key,index){
+    if(Array.isArray(el)){for(const x of el)visit(x,key,index);return}
+    const p=el?.props;
+    if(!p)return;
+    if(Array.isArray(p.milestones)&&typeof p.stepAt==='function'){
+      clock=p;at=index;return;
+    }
+    if(typeof el.key==='string'&&items.has(el.key))key=el.key;
+    if(key&&typeof p.onChange==='function'){
+      const opt=choices.get(key)||{};
+      if(typeof p.checked==='boolean')opt.check=p;
+      if(Number.isFinite(p.value)&&Number.isFinite(p.max))opt.count=p;
+      choices.set(key,opt);
+    }
+    visit(p.children,key,index);
+  }
+  rows.forEach((el,i)=>visit(el,null,i));
+  return {clock,at,choices};
+}
+function qiRetreatYears(ctx,L,inputs) {
+  const years=inputs.clock.value;
+  const candidates=L.sitItemsDung||tt.core['progress/be_quan']?.sitItemsDung;
+  if(!L.sitItemPlan||!candidates)return years;
+  // Refinement occupies the beginning of the session. Pills start only
+  // after the last item that actually fits. Use the native packing order.
+  const sitItems={};
+  for(const [id,opt] of inputs.choices){
+    if(opt.check?.checked&&!opt.check.disabled&&L.sitRefineOf?.(ctx.content.items.get(id)))
+      sitItems[id]=opt.count?.value??1;
+  }
+  if(!Object.keys(sitItems).length)return years;
+  const available=candidates(ctx,0).filter(it=>sitItems[it.id]);
+  const portion=L.sitItemPlan(ctx,{sitItems:available},{sitItems,nextMinorRealm:!!inputs.clock.dim},years);
+  return Math.max(0,years-portion.years);
+}
+// Missing stock must still be visible. Index the base catalogue, then
+// augment it with the exact eligible grades shown by the game's controls.
+function qiRetreatShelf(ctx,L) {
+  const nv=ctx.run.nhanVat,r=nv.canhGioi,base=id=>L.baseItemId(id);
+  const pills=new Map(),aids=new Map();
+  const include=(it,held)=>{
+    const id=it?.id;
+    if(!id||(!held&&base(id)!==id))return;
+    const use=it.tu_luyen;
+    const relief=it.dung?.find(e=>e.pha_binh_canh?.canh_gioi===r)?.pha_binh_canh;
+    const speed=use?.toc_do>0&&use.nam>0&&(use.canh_gioi==null||use.canh_gioi===r);
+    if(!speed&&!relief)return;
+    const map=speed?pills:aids,key=base(id);
+    const family=map.get(key)||{key,grades:[]};
+    const item={id,name:it.ten,stock:held?nv.tuiDo[id]:0,rate:speed?use.toc_do:relief.phan,span:use?.nam};
+    if(held)family.grades.push(item);
+    else family.standard=item;
+    map.set(key,family);
+  };
+  for(const it of ctx.content.items.values())include(it,false);
+  for(const id of L.danTuLuyenDung(ctx))include(ctx.content.items.get(id),true);
+  for(const id of L.breakItemsDung(ctx))include(ctx.content.items.get(id),true);
+  const canBreak=typeof L.binhCanhThreshold==='function'&&L.binhCanhThreshold(nv)!==undefined&&!L.peakBottleneckCleared?.(nv);
+  const factor=L.danSpeedFactor(L.rawCultivationSpeed(nv,ctx.content));
+  return {realm:L.canhGioi(r).ten,pills:[...pills.values()],aids:canBreak?[...aids.values()]:[],factor,limit:L.SO_DAN_BE_QUAN||2};
+}
+// The active saved slot can lag behind the live board until the next
+// switch. Compare the live board to each native preview, including the
+// surviving pieces of incomplete presets. Never apply a switch to preview.
+function qiCompareSets(ctx,L,score){
+  const nv=ctx.run.nhanVat,content=ctx.content,active=L.activeLoadout?.(nv)??0;
+  const row=(n,i,skipped=0)=>{
+    const board=L.tinhKinhMach(n,content),value=score(n,board);
+    return {set:i+1,value,skipped,discord:board.diemNghich||0};
+  };
+  const current=row(nv,active),others=[];
+  if(typeof L.previewLoadout==='function'){
+    (L.loadoutsOf?.(nv)||[]).forEach((set,i)=>{
+      if(i===active||!set?.pieces?.length)return;
+      const option=safe('set '+(i+1)+' preview',()=>{
+        const v=L.previewLoadout(nv,content,i);
+        if(!v?.ok||!v.pieces?.length)return {set:i+1,reason:v?.reason||'No usable pieces'};
+        const other={...nv,kinhMach:{...nv.kinhMach,manh:v.pieces,activeLoadout:i}};
+        const entry=row(other,i,v.skipped?.length||0);
+        if(Number.isFinite(entry.value))return entry;
+      });
+      others.push(option||{set:i+1,reason:'Preview unavailable'});
+    });
+  }
+  let best=current;
+  for(const s of others){
+    if(s.value>best.value+1e-8||(best!==current&&Math.abs(s.value-best.value)<1e-8&&s.skipped<best.skipped))best=s;
+  }
+  return {current,others,best:best===current?null:best};
+}
+// Names belong to the slot, not the equipped pieces. The engine may replace
+// entire slot records during a switch, so keep our data under this mod's ID.
+function qiCleanSetName(value){
+  return typeof value==='string'?value.slice(0,24).replace(/[\uD800-\uDFFF]/gu,'')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'')
+    .trim().replace(/\s+/g,' '):'';
+}
+function qiSetName(index,run=tt.state()?.run){
+  const names=run?.modData?.[ID]?.setNames;
+  return Array.isArray(names)?qiCleanSetName(names[index]):'';
+}
+function qiSetLabel(number,run){
+  const name=qiSetName(number-1,run);
+  return 'Set '+number+(name?' · '+name:'');
+}
+function qiEditSetNames(refresh){
+  const run=tt.state()?.run,L=tt.core.index;
+  if(!live||!run||run.ketThuc)return;
+  const slots=L.loadoutsOf(run.nhanVat),active=L.activeLoadout(run.nhanVat);
+  const original=slots.map((_,i)=>qiSetName(i,run));
+  qiModal('Rename sets',(root,dialog)=>{
+    dialog.classList.add('qi-set-dialog');
+    root.className='qi-set-form';
+    const fields=original.map((name,i)=>{
+      const row=qiNode(root,'label','qi-set-field');
+      const title=qiNode(row,'span','', 'Set '+(i+1));
+      if(i===active)qiNode(title,'small','','Active');
+      const input=qiNode(row,'input');
+      input.type='text';input.maxLength=24;input.autocomplete='off';input.spellcheck=false;
+      input.value=name;input.placeholder='Set '+(i+1);input.dir='auto';
+      input.setAttribute('aria-label','Set '+(i+1)+' name');
+      input.enterKeyHint=i+1===slots.length?'done':'next';
+      input.onkeydown=e=>{
+        if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;
+        e.preventDefault();
+        if(i+1<slots.length)fields[i+1].focus();else save.click();
+      };
+      return input;
+    });
+    const help=qiNode(root,'div','qi-set-help','Leave a name blank to show only its number. Names are saved with this character.');
+    help.setAttribute('role','status');
+    const buttons=qiNode(root,'div','qi-set-actions');
+    qiButton(buttons,'Cancel',()=>dialog.close(),'qi-set-cancel');
+    const save=qiButton(buttons,'Save names',()=>{
+      if(!dialog.open||save.disabled)return;
+      const next=fields.map(f=>qiCleanSetName(f.value));
+      if(next.every((name,i)=>name===original[i])){dialog.close();return}
+      if(!live||tt.state().run!==run){
+        help.textContent='Your game changed. Close this window and reopen Rename to try again.';
+        return;
+      }
+      save.disabled=true;
+      const ok=safe('rename sets',()=>{
+        tt.game.modAction(ID,'set_names',{names:next});
+        const now=tt.state().run;
+        return !!now&&next.every((name,i)=>qiSetName(i,now)===name);
+      },false);
+      if(ok){dialog.close();refresh(k=>k+1);return}
+      save.disabled=false;
+      help.textContent='Names could not be saved. Close this window and try again.';
+    },'qi-set-save');
+  });
+}
+function qiSetupSetNames(handle){
+  const path='hud/screens/character/LoadoutSwitch',R=tt.React,L=tt.core.index,h=R.createElement;
+  if(!handle.patchable(path).some(el=>el.path===path&&el.names?.includes('LoadoutSwitch'))||
+     !L.loadoutsOf||!L.activeLoadout||typeof handle.addAction!=='function')return;
+  handle.addAction('set_names',(ctx,change,data)=>{
+    if(!live||ctx.readOnly||!ctx.run||ctx.run.ketThuc||!Array.isArray(change?.names))return 'khong_tick';
+    const slots=L.loadoutsOf(ctx.run.nhanVat);
+    if(change.names.length!==slots.length||!slots.every((_,i)=>typeof change.names[i]==='string'))return 'khong_tick';
+    const next={...data.data()},names=change.names.map(qiCleanSetName);
+    if(names.some(Boolean))next.setNames=names;
+    else delete next.setNames;
+    data.setData(Object.keys(next).length?next:undefined);
+    return 'khong_tick';
+  });
+  handle.patch(path,'LoadoutSwitch',original=>{
+    // React.memo components expose their original render function in type.
+    const render=typeof original==='function'?original:original?.type;
+    if(typeof render!=='function')return props=>h(original,props);
+    return function(props){
+      const [,refresh]=R.useState(0);
+      const ready=R.useSyncExternalStore(watchEstate,()=>live);
+      const group=render.apply(this,arguments);
+      if(!ready||!group||typeof tt.game.modAction!=='function')return group;
+      return safe('set names',()=>{
+        const run=tt.state()?.run,parts=group.props?.children,slots=parts?.[0];
+        if(!run||run.ketThuc||run.nhanVat!==props.nv||group.props.className!=='km-bo'||
+          !Array.isArray(slots)||slots.length!==L.loadoutsOf(props.nv).length||
+          !slots.every(el=>el?.props?.children?.type==='button'))return group;
+        const named=slots.some((_,i)=>qiSetName(i,run));
+        const buttons=slots.map((item,i)=>{
+          const name=qiSetName(i,run),button=item.props.children;
+          if(!name)return item;
+          const label=button.props['aria-label']+' · '+name;
+          const b=R.cloneElement(button,{'aria-label':label},
+            h('span',{className:'qi-set-index'},button.props.children),
+            h('bdi',{className:'qi-set-caption'},name));
+          return R.cloneElement(item,{tip:typeof item.props.tip==='string'?name+' · '+item.props.tip:item.props.tip},b);
+        });
+        const next=R.cloneElement(group,{className:'km-bo qi-set-switch'+(named?' qi-has-names':'')},
+          buttons,...parts.slice(1));
+        const rename=h('button',{type:'button',className:'km-dan-nut qi-set-rename',
+          'aria-label':'Rename sets','aria-haspopup':'dialog',onKeyDown:e=>e.stopPropagation(),
+          onClick:e=>{e.stopPropagation();safe('edit set names',()=>qiEditSetNames(refresh))}},'Rename');
+        return h(R.Fragment,null,next,rename);
+      },group);
+    };
+  });
+}
+
+function qiSetCaution(s){
+  return (s.skipped?' · '+s.skipped+' skipped':'')+(s.discord?' · '+s.discord+' Discord':'');
+}
+function qiSetDetails(sets,format){
+  const h=tt.React.createElement;
+  return [sets.current,...sets.others].map(s=>h('div',{key:s.set},
+    qiSetLabel(s.set)+(s===sets.current?' (active)':'')+' · '+(s.reason||format(s.value)+qiSetCaution(s))));
+}
+function qiRetreatTech(ctx,L) {
+  const nv=ctx.run.nhanVat,content=ctx.content,layout=L.tinhKinhMach(nv,content);
+  const all=layout.manh.filter(p=>p?.item?.loai==='cong_phap');
+  const on=all.filter(p=>p.thong),off=all.filter(p=>!p.thong);
+  const active=L.activeLoadout?.(nv)??0;
+  const factor=layout.coCongPhapThong?1+L.techniqueSpeedBonus(layout.biDong.toc_do):
+    tt.core['balance/cultivation']?.NO_TECHNIQUE_SPEED??.5;
+  const sets=safe('seclusion sets',()=>qiCompareSets(ctx,L,n=>L.tocDoTuLuyen(n,content)));
+  const best=sets?.best,speed=sets?.current.value;
+  const gain=best&&speed>0?(best.value/speed-1)*100:0;
+  const faster=best&&qiSetLabel(best.set)+(speed>0?' cultivates '+(gain<.1?'<0.1':rounded(gain,1))+'% faster':' has higher cultivation speed')+' before pills'+qiSetCaution(best);
+  const full=safe('cultivation limit',()=>L.retreatTargetGain?.(ctx,{untilExhausted:true,autoBreak:[]})===0,false);
+  const names=rows=>rows.map(p=>p.item.ten).join(', ');
+  const learn=all.filter(p=>L.masteryOf?.(nv,p.item.id)<1);
+  return {set:active+1,total:all.length,n:on.length,on:names(on),off:names(off),factor,sets,faster,full,learning:names(learn)};
+}
+
+// Breakthrough uses the game's Techniques source. It includes mastery,
+// realm scaling, the item bonus cap and difficulty. This line is separate
+// from the total chance, which depends on the rest of the player's choices.
+function qiBreakthroughSets(ctx,L){
+  if(typeof L.nguonTiLe!=='function'||typeof L.previewLoadout!=='function')return;
+  const sets=qiCompareSets(ctx,L,nv=>{
+    const view={...ctx,run:{...ctx.run,nhanVat:nv},readOnly:true,readCache:new Map()};
+    const lines=L.nguonTiLe(view,{dan:[],thieuDot:0});
+    return lines?.find(x=>x.ma==='cong_phap')?.gt??0;
+  });
+  const {current,best,others}=sets;
+  if(!others.length)return;
+  const h=tt.React.createElement,pct=v=>'+'+rounded(v*100,2)+'%';
+  return h('section',{className:'qi-prep','aria-label':'Breakthrough techniques',key:'qi-break-sets'},
+    h('details',{className:'qi-prep-tech','data-ready':!best},
+      h('summary',null,h('b',{className:'qi-prep-mark','aria-hidden':true},best?'!':'•'),
+        h('span',null,h('strong',null,'Techniques · '+qiSetLabel(current.set)+' · '+pct(current.value)),
+          best&&h('b',{className:'qi-prep-better'},qiSetLabel(best.set)+' gives '+pct(best.value)+qiSetCaution(best)))),
+      h('div',{className:'qi-prep-notes'},...qiSetDetails(sets,pct),
+        h('div',null,'Only the Techniques bonus is compared. Check the total chance after changing sets in Meridians.'))));
+}
+function qiSetupBreakthroughSets(handle){
+  const path='hud/screens/ManDotPha',R=tt.React;
+  if(!handle.patchable(path).some(f=>f.path===path&&f.names?.includes('KhungDotPha')))return;
+  handle.patch(path,'KhungDotPha',base=>function(){
+    const cache=R.useRef(null),panel=base.apply(this,arguments);
+    if(!live||!panel)return panel;
+    return safe('breakthrough sets',()=>{
+      const box=panel.props.children,parts=box?.props.children;
+      if(!Array.isArray(parts))return panel;
+      const body=parts.find(x=>x?.props?.className==='hud-popup-than'),rows=body?.props.children;
+      if(!Array.isArray(rows))return panel;
+      const at=rows.findIndex(x=>x?.props?.id==='chance'||(Array.isArray(x?.props?.rows)&&Number.isFinite(x.props.total)&&x.props.totalLabel));
+      if(at<0)return panel;
+      const card=read((ctx,L)=>{
+        if(cache.current?.run!==ctx.run||cache.current?.content!==ctx.content)
+          cache.current={run:ctx.run,content:ctx.content,node:qiBreakthroughSets(ctx,L)};
+        return cache.current.node;
+      });
+      if(!card)return panel;
+      const next=rows.slice();
+      next.splice(at+1,0,card);
+      const modified=R.cloneElement(body,{},...next);
+      return R.cloneElement(panel,{},R.cloneElement(box,{},...parts.map(x=>x===body?modified:x)));
+    },panel);
+  });
+}
+function qiRetreatCard(ctx,L,input,shelf,tech) {
+  const h=tt.React.createElement,choice=id=>input.choices.get(id),checked=it=>!!choice(it.id)?.check?.checked;
+  const years=qiRetreatYears(ctx,L,input),total=input.clock.value;
+  const pct=x=>rounded(x*100,1)+'%';
+  const span=y=>Number.isInteger(y)?y+' yr':duration(y);
+  const selected=shelf.pills.flatMap(f=>f.grades.filter(checked));
+  const score=d=>d.rate*Math.min(years,d.span*d.stock);
+  const rank=(a,b)=>score(b)-score(a)||b.rate-a.rate||b.span-a.span;
+  const best=f=>f.grades.slice().sort(rank)[0]||f.standard;
+  // Keep the rows in place as a player taps them. Prefer an existing
+  // selection to a new suggestion if another mod adds more pill types.
+  const list=shelf.pills.filter(best).sort((a,b)=>
+    (b.standard||best(b)).rate-(a.standard||best(a)).rate);
+  if(list.length>shelf.limit){
+    list.sort((a,b)=>Number(b.grades.some(checked))-Number(a.grades.some(checked)));
+    list.length=shelf.limit;
+  }
+  // Missing pill controls must not hide the independent set comparison.
+  const known=shelf.pills.every(f=>f.grades.every(it=>choice(it.id)?.check));
+  const mark=(ok,partial)=>h('b',{'aria-hidden':true,className:'qi-prep-mark'},ok?'✓':partial?'!':'○');
+  const pillRow=f=>{
+    const picked=f.grades.filter(checked),rec=best(f);
+    const it=picked[0]||rec,ctrl=choice(it.id),holding=it.stock;
+    const need=L.pillsTaken(it.span,Number.MAX_SAFE_INTEGER,years);
+    const cap=picked.length?Math.min(holding,ctrl.count?.value??1):0;
+    const used=Math.min(need,cap),full=used>=need,possible=Math.min(need,holding);
+    const cover=span(Math.min(years,used*it.span));
+    let text,act;
+    if(!holding)text='Missing · Need '+need;
+    else if(!used)text='Not selected · '+holding+' in pouch · Need '+need;
+    else if(full)text=used+' of '+need+' ready · Full coverage';
+    else text=used+' of '+need+' selected · Covers '+cover;
+    if(holding&&holding<need)text+=' · Short '+(need-holding);
+    if(!picked.length&&holding&&selected.length<shelf.limit&&!ctrl.check.disabled)
+      act=h('button',{type:'button','aria-label':'Select '+it.name,onClick:()=>ctrl.check.onChange(true)},'Select');
+    else if(used&&used<possible&&ctrl.count&&!ctrl.count.disabled)
+      act=h('button',{type:'button','aria-label':'Set '+it.name+' quantity to '+possible,onClick:()=>ctrl.count.onChange(possible)},'Set '+possible);
+    const note=picked.length>1?'Multiple grades selected · Review Cultivation pills':
+      picked.length&&it.id!==rec.id&&score(rec)>score(it)?'Better coverage or speed available · '+rec.name:'';
+    return h('div',{key:f.key,className:'qi-prep-row','data-ready':full&&!note,'data-pill':it.id},
+      mark(full&&!note,!!used||!holding),
+      h('div',null,h('div',{className:'qi-prep-name'},h('strong',null,it.name),
+        h('span',null,'+'+pct(it.rate*shelf.factor)+' · '+span(it.span))),
+        h('div',{className:'qi-prep-state','aria-live':'polite'},text),note&&h('div',null,note)),act);
+  };
+  const ok=tech&&tech.n&&tech.n===tech.total&&!tech.faster;
+  const technique=tech?h('details',{className:'qi-prep-tech','data-ready':!!ok},
+    h('summary',null,mark(ok,true),h('span',null,
+      h('strong',null,'Techniques · '+qiSetLabel(tech.set)),
+      h('span',{className:'qi-prep-state'},tech.n?tech.n+' of '+tech.total+' connected · '+times(tech.factor)+' speed':
+        (tech.total?'None connected':'None equipped')+' · '+times(tech.factor)+' · Check Meridians'),
+      tech.faster&&h('b',{className:'qi-prep-better'},tech.faster))),
+    h('div',{className:'qi-prep-notes'},
+      tech.sets?.others.length>0&&h('div',null,h('b',null,'Cultivation speed before pills'),...qiSetDetails(tech.sets,times)),
+      tech.on&&h('div',null,h('b',null,'Connected · '),tech.on),
+      tech.off&&h('div',null,h('b',null,'Disconnected · '),tech.off),
+      tech.learning?h('div',null,h('b',null,'Still learning · '),tech.learning):
+      tech.total>0&&typeof L.masteryOf==='function'&&h('div',null,'All equipped techniques mastered.'),
+      !tech.n?h('div',null,'Connect a technique in Meridians to remove the cultivation penalty.'):
+      tech.factor<=1&&h('div',null,'Your connected techniques give no extra cultivation speed.'),
+      tech.faster&&h('div',null,'Change sets in Meridians before entering.'),
+      tech.sets?.best?.skipped>0&&h('div',null,'The preview excludes pieces the game will skip when switching.'))):
+    h('div',{className:'qi-prep-notes'},'Check your techniques in Meridians.');
+  const aids=shelf.aids.flatMap(f=>f.grades.length?f.grades:[f.standard]).filter(Boolean).sort((a,b)=>b.rate-a.rate);
+  const enabled=aids.filter(checked);
+  const aid=aids.length>0&&h('details',{className:'qi-prep-aid'},
+    h('summary',null,h('span',null,'Bottleneck · ',enabled.length?enabled.map(a=>a.name).join(', ')+' selected':
+      (aids.find(a=>a.stock)||aids[0]).name+(aids.some(a=>a.stock)?' in pouch':' missing'))),
+    h('div',{className:'qi-prep-notes'},...aids.map(a=>h('div',{key:a.id},a.name+' · '+pct(a.rate)+' · '+
+      (a.stock?a.stock+' in pouch'+(checked(a)?' · Selected':' · Not selected'):'Missing'))),
+      h('div',null,aids.some(a=>a.stock)?'Optional. Select these separately under Break Bottleneck for automatic use when needed.':'Optional. Carry one of these to unlock Break Bottleneck during setup.')));
+  return h('section',{className:'qi-prep','aria-label':'Before seclusion',key:'qi-prep'},
+    h('div',{className:'qi-prep-heading'},h('strong',null,'Before seclusion'),h('span',null,shelf.realm+' · '+span(total))),
+    years<total-1e-9&&h('div',{className:'qi-prep-time'},years>1e-9?span(years)+' for pills after refinement':'Refinement fills this session. No pills needed.'),
+    ...(years>1e-9&&known?list.map(pillRow):[]),
+    years>1e-9&&!known&&h('div',{className:'qi-prep-notes'},'Check the native cultivation pill controls below.'),
+    technique,tech?.full&&tech.faster&&h('div',{className:'qi-prep-notes'},'Cultivation is full. Speed alone won’t improve your breakthrough chance.'),
+    years>1e-9&&aid);
+}
+// A bottleneck item is distinct from a pill used in the realm breakthrough
+// roll. Read the actual effect on this grade, including raw ingredients.
+function qiBarrier(it){
+  return it?.dung?.find(x=>x.pha_binh_canh)?.pha_binh_canh;
+}
+function qiBarrierInfo(nv,content,effect){
+  const L=tt.core.index,id=L.activeObstacle(nv),name=id&&L.gateObstacle(nv,content)?.ten;
+  const obstacle=name||'your Dao Obstacle';
+  if(!effect)return id?'Automatic use can clear '+obstacle+' without its Insight.':
+    'Automatic use can clear a Dao Obstacle before you earn its Insight.';
+  const target=L.binhCanhThreshold(nv);
+  const done=target>0&&effect.canh_gioi===nv.canhGioi&&(nv.binhCanh??0)+target*effect.phan+1e-9>=target;
+  if(id&&done)return 'Insight at risk\nThis dose clears the bottleneck. You’ll miss the Insight from '+obstacle+'. Choose Never mind and resolve the Dao Obstacle first to keep it.';
+  if(id)return 'Partial progress\nThis dose leaves '+obstacle+' active. Resolve the Dao Obstacle before clearing the bottleneck to earn its Insight.';
+  return 'No active Dao Obstacle\nIf one appears, resolve it before clearing the bottleneck to earn its Insight.';
+}
+function qiSetupPillWarning(handle){
+  const path='hud/dialogs/confirmUseItem';
+  if(!handle.patchable(path).some(x=>x.path===path&&x.names?.includes('confirmUseItem')))return;
+  handle.patch(path,'confirmUseItem',base=>function(nv,content,it,...rest){
+    const effect=live&&qiBarrier(it);
+    if(!effect)return base.apply(this,arguments);
+    const start=tt.state().run;
+    const advice=safe('Dao Obstacle',()=>qiBarrierInfo(nv,content,effect),
+      'Check your Dao Obstacle first. Clearing the bottleneck can cost you its Insight.');
+    const hint=qiSaveHistory?.pillHint()||'Save first if you want a way back.';
+    // Only the dialog receives a copy. Preserve the game's effects,
+    // checks, quantity and original Use / Never mind controls.
+    const shown={...it,mo_ta:[advice,hint,it.mo_ta].filter(Boolean).join('\n\n')};
+    const pending=base.call(this,nv,content,shown,...rest);
+    requestAnimationFrame(()=>{
+      const note=document.querySelector('.hud-man-hoi .hud-popup-than > p:first-child, .hud-man-hoi .hud-xac-nhan > p:first-of-type');
+      if(note?.textContent?.startsWith(advice.split('\n')[0]))note.classList.add('qi-pill-confirm');
+    });
+    return pending.then(async count=>{
+      if(!count||!qiSaveHistory)return count;
+      return await qiSaveHistory.beforePill(start)?count:null;
+    });
+  });
+}
+function qiGuardRetreat(rows,card,guard){
+  const {warn,better}=card;
+  if(!warn&&!better){guard.current=null;return}
+  const R=tt.React,idx=rows.findIndex(row=>Array.isArray(row?.props?.children)&&row.props.children[0]?.props?.variant==='primary');
+  if(idx<0)return;
+  const buttons=rows[idx].props.children.slice(),accept=buttons[0],submit=accept.props.onClick;
+  const start=tt.state().run,key=card.risk;
+  if(typeof submit!=='function'||accept.props.disabled)return;
+  if(guard.current?.run!==start||guard.current.key!==key)guard.current={run:start,key,asking:false,ok:false};
+  const state=guard.current;
+  const onClick=async()=>{
+    if(state.asking||guard.current!==state||tt.state().run!==start)return;
+    if(!state.ok){
+      state.asking=true;
+      try{
+        const title=warn?(better?'Review seclusion choices':'Use bottleneck items automatically?'):'A faster set is available';
+        const text=[better,warn&&warn+' To keep the choice, cancel and uncheck the items under Break Bottleneck.'].filter(Boolean).join('\n\n');
+        if(!await mod.ui.confirm({title,text,ok:'Continue'}))return;
+      }catch{return}finally{state.asking=false}
+      if(guard.current!==state||tt.state().run!==start)return;
+      state.ok=true;
+    }
+    // The native button still handles the lifespan warning and any
+    // second tap. The original plan and payer are passed through unchanged.
+    return submit();
+  };
+  buttons[0]=R.cloneElement(accept,{onClick});
+  rows[idx]=R.cloneElement(rows[idx],{},...buttons);
+  if(warn)rows.splice(idx,0,R.createElement('p',{key:'qi-obstacle',role:'note',className:'chu-do qi-obstacle'},warn));
+  if(better)rows.splice(idx,0,R.createElement('p',{key:'qi-faster',role:'note',className:'chu-do qi-faster'},card.alert));
+}
+
+function qiSetupRetreat(handle){
+  const path='hud/screens/ManBeQuan',R=tt.React;
+  if(!handle.patchable(path).some(f=>f.path===path&&f.names?.includes('KhungBeQuan')))return;
+  const bridge=safe('automatic funding',()=>qiSetupAutoFund(handle));
+  handle.patch(path,'KhungBeQuan',base=>function(){
+    const cache=R.useRef(null),ready=R.useSyncExternalStore(watchEstate,()=>live);
+    const [pay,choose]=R.useState(null),guard=R.useRef(null);
+    const q=ready&&bridge&&safe('sitting rates',()=>read((ctx,L)=>qiFundInfo(ctx,L,'sit')));
+    const source=q&&(pay?.site===q.site&&(pay.source==='off'||q.choose)?pay.source:q.source);
+    const frame=q?.extra?{q,source}:null;
+    let panel;
+    if(bridge)bridge.current=frame;
+    try{panel=base.apply(this,arguments)}
+    finally{if(bridge)bridge.current=null}
+    if(!ready||!panel)return panel;
+    return safe('seclusion form',()=>{
+      const box=panel.props.children,parts=box?.props.children;
+      if(!Array.isArray(parts))return panel;
+      const body=parts.find(x=>x?.props?.className==='hud-popup-than'),rows=body?.props.children;
+      if(!Array.isArray(rows))return panel;
+      const card=read((ctx,L)=>{
+        const input=qiRetreatInputs(rows,ctx.content.items);
+        if(!(input.clock?.value>0))return;
+        const nv=ctx.run.nhanVat;
+        if(cache.current?.nv!==nv||cache.current?.content!==ctx.content){
+          cache.current={nv,content:ctx.content,shelf:safe('pill inventory',()=>qiRetreatShelf(ctx,L),
+            {realm:'Seclusion',pills:[],aids:[],limit:0}),tech:safe('technique check',()=>qiRetreatTech(ctx,L))};
+        }
+        const {shelf,tech}=cache.current;
+        const selected=[...input.choices].filter(([id,opt])=>opt.check?.checked&&qiBarrier(ctx.content.items.get(id))).map(([id])=>id);
+        const sitting=qiRetreatYears(ctx,L,input)>1e-9;
+        const warn=selected.length>0&&sitting&&safe('automatic bottleneck reminder',
+          ()=>qiBarrierInfo(nv,ctx.content),'Clearing a Dao Obstacle automatically can cost you its Insight.');
+        const alert=sitting&&tech?.faster&&tech.faster+'.';
+        const better=alert&&[alert,tech.full?'Cultivation is full. Speed alone won’t improve your breakthrough chance.':'',
+          'Choose Never mind and leave Seclusion to change sets in Meridians. Continue keeps '+qiSetLabel(tech.set)+'.'].filter(Boolean).join(' ');
+        return {at:input.at,node:safe('seclusion details',()=>qiRetreatCard(ctx,L,input,shelf,tech)),warn,alert,better,
+          risk:JSON.stringify([selected,input.clock.value,better,warn])};
+      });
+      if(!card)return panel;
+      const next=rows.slice(),plan=frame?.plan;
+      const notice=safe('sect reminder',()=>read(ctx=>qiCouncilNote(ctx)));
+      if(notice)next.splice(card.at+1,0,notice);
+      if(card.node)next.splice(card.at+1,0,card.node);
+      if(plan){
+        const at=next.findIndex(row=>Array.isArray(row?.props?.children)&&row.props.children[0]?.props?.variant==='primary');
+        if(plan.short&&at>=0){
+          const buttons=next[at].props.children.slice();
+          buttons[0]=R.cloneElement(buttons[0],{disabled:true});
+          next[at]=R.cloneElement(next[at],{children:buttons});
+        }
+        next.splice(card.at+1,0,R.createElement(QiSittingCost,{key:'qi-auto',plan,choose}));
+        frame.shown=plan;
+      }
+      safe('seclusion reminder',()=>qiGuardRetreat(next,card,guard));
+      const modified=R.cloneElement(body,{},...next);
+      return R.cloneElement(panel,{},R.cloneElement(box,{},...parts.map(x=>x===body?modified:x)));
+    },panel);
+  });
+}
+
+// Always resolve actual storehouses from this run. A treasury, public gate or
+// Quiet Room alone never qualifies. The native cave list follows changes of
+// leadership and HQ moves and includes personal, clan and sect holdings.
+function qiAllCaves(ctx){
+  if(!ctx?.run||ctx.run.ketThuc)return [];
+  if(!ctx.world)ctx={...tt.game.env,...ctx};
+  const L=tt.core.index,run=ctx.run,rows=[],seen=new Set();
+  for(const slot of new Set(L.dongPhuCua(ctx))){
+    const dp=L.dongPhuTai(ctx,slot);
+    if(!dp?.kho||!Array.isArray(dp.linhDien)||seen.has(dp)||seen.has(dp.kho))continue;
+    if(ctx.world?.hasSlot&&!ctx.world.hasSlot(slot))continue;
+    seen.add(dp);seen.add(dp.kho);
+    const name=safe('cave name',()=>L.tenNoi(ctx,run,slot))||run.noiChon?.[slot]?.tenMoi||ctx.world?.info?.(slot)?.ten||slot;
+    rows.push({slot,dp,name});
+  }
+  return rows;
+}
+// Storage depends on the installed private network, not whether the hero
+// could travel right now. Native transmission arrays have no annual upkeep.
+// Both endpoints must be in range. A third owned site can relay a link.
+function qiCaveGroup(ctx,slot){
+  if(!ctx?.run)return [];
+  if(!ctx.world)ctx={...tt.game.env,...ctx};
+  const all=qiAllCaves(ctx),home=all.find(c=>c.slot===slot);
+  if(!home)return [];
+  if(all.length<2||!ctx.world)return [home];
+  const L=tt.core.index,W=ctx.world,T=tt.core['world/teleport'];
+  const ranks=T?.TELEPORT_RANKS||['hoang','huyen','dia'];
+  const rank=c=>safe('transmission access',()=>{
+    // An installed cave array is mandatory at both endpoints and every
+    // relay. A headquarters gate can never replace or upgrade a cave disk.
+    const s=c.slot,level=ranks.indexOf(c.dp.truyenTong?.pham);
+    if(level<0||level>2)return -1;
+    if(W.slot(s).an||L.conDong?.(ctx,ctx.run,s)>0||L.siegeAt?.(ctx,s)||
+       T?.seatGateHooks?.blocked?.(ctx,s)||T?.__modPrivate?.hostileArray?.(ctx,s))return -1;
+    return level;
+  },-1);
+  const first=rank(home);
+  if(first<0)return [home];
+  const group=[home],power=new Map([[home,first]]);
+  for(const c of all)if(c!==home){
+    const level=rank(c);
+    if(level>=0)power.set(c,level);
+  }
+  function connected(a,b){
+    const level=Math.min(power.get(a),power.get(b));
+    if(level===2)return true;
+    if(level===1)return W.tho(a.slot)===W.tho(b.slot);
+    return level===0&&W.distance(a.slot,b.slot)<=400;
+  }
+  const pending=new Set(power.keys());pending.delete(home);
+  for(const src of group){
+    for(const dst of pending)if(safe('transmission range',()=>connected(src,dst),false)){
+      group.push(dst);pending.delete(dst);
+    }
+    if(!pending.size)break;
+  }
+  return group;
+}
+
+// The combined store is a view only. Every move targets real cave stacks
+// through the game's transfer functions. No references are shared in saves.
+function qiStorageGroup(ctx){
+  const {run}=ctx,slot=run.viTri;
+  const group=qiCaveGroup(ctx,slot);
+  if(!group||group.length<2||group[0].slot!==slot)return;
+  const stores=new Set(),slots=new Set();
+  for(const x of group){
+    if(!x.dp?.kho||stores.has(x.dp.kho)||slots.has(x.slot)||
+       tt.core.index.dongPhuTai(ctx,x.slot)!==x.dp)return;
+    stores.add(x.dp.kho);slots.add(x.slot);
+  }
+  return group;
+}
+function qiStorageKey(run,group){
+  return JSON.stringify(group.map(x=>[x.slot,qiReserveKey(run,x.dp,x.slot)]));
+}
+function qiStoreTarget(group,id){
+  const L=tt.core.index;
+  return group.find(x=>x.dp.kho[id]>0)||group.find(x=>L.khoConCho(x.dp,id));
+}
+function qiStorageFree(run,x,id){
+  const n=x.dp.kho[id]||0;
+  return n>0?Math.max(0,n-qiReserveCount(run,x.dp,id,x.slot)):0;
+}
+function qiPouchLoose(ctx,id){
+  const nv=ctx.run.nhanVat;
+  return (nv.tuiDo[id]||0)-Object.values(nv.trangBi||{}).filter(k=>k===id).length-
+    nv.kinhMach.manh.filter(x=>x.item===id).length;
+}
+function qiStorageMove(ctx,q){
+  const {run,content}=ctx,L=tt.core.index,nv=run.nhanVat,wait=run.active?.waiting;
+  const stale='Storage changed. Check the linked caves again.';
+  if(wait?.kind!=='kho_do'||wait.data?.store==='sect'||run.dev?.infinite)return stale;
+  const group=qiStorageGroup(ctx);
+  if(!group||qiStorageKey(run,group)!==q.key)return stale;
+  const storing=q.dir==='in',bulk=q.qty===undefined;
+  if((!storing&&q.dir!=='out')||!Array.isArray(q.ids)||(!bulk&&
+    (q.ids.length!==1||!Number.isSafeInteger(q.qty)||q.qty<1)))return stale;
+  const skip=storing&&bulk?new Set(L.loadoutItemIds(nv)):null;
+  let moved=0,blocked=0,why;
+  function move(id){
+    if(typeof id!=='string'||!content.items.has(id)||L.isItemLocked(nv,id)||skip?.has(id))return 'Item protected.';
+    if(storing){
+      const source=qiPouchLoose(ctx,id),n=bulk?source:q.qty;
+      if(!Number.isSafeInteger(n)||n<1||n>source)return stale;
+      const target=qiStoreTarget(group,id);
+      if(!target)return 'Linked storage is full.';
+      if(L.vatSeMat(nv,content,id,n)?.ids?.length)return 'Empty the container first.';
+      if(!Number.isSafeInteger((target.dp.kho[id]||0)+n))return stale;
+      return L.depositToStorage(ctx,target.dp.kho,L.khoSucChua(target.dp),id,n);
+    }
+    const available=group.map(x=>qiStorageFree(run,x,id));
+    const count=available.reduce((a,b)=>a+b,0);
+    let n=bulk?count:q.qty;
+    if(!Number.isSafeInteger(n)||n<1||n>count||!Number.isSafeInteger((nv.tuiDo[id]||0)+n))return stale;
+    if(!L.conCho(nv,content,id))return 'Pouch full.';
+    for(let i=0;n>0&&i<group.length;i++){
+      const part=Math.min(n,available[i]);
+      if(!part)continue;
+      const error=L.withdrawFromStorage(ctx,group[i].dp.kho,id,part);
+      if(error)return error;
+      n-=part;
+    }
+  }
+  for(const id of new Set(q.ids)){
+    const problem=move(id);
+    if(problem){blocked++;why??=problem}else moved++;
+  }
+  return blocked?(moved?moved+' moved · '+blocked+' skipped':why):'';
+}
+function qiSetupSharedStorage(handle){
+  const path='hud/screens/ManDongPhu',R=tt.React,h=R.createElement,L=tt.core.index;
+  if(!handle.patchable(path).some(f=>f.path===path&&f.names?.includes('StorageModal'))||
+     !['depositToStorage','withdrawFromStorage','loadoutItemIds','isItemLocked','vatSeMat',
+       'khoSucChua','khoConCho','conCho'].every(k=>typeof L[k]==='function'))return;
+  let result;
+  handle.addAction('linked_storage',(ctx,q)=>{
+    if(live&&q&&!ctx.readOnly&&ctx.run&&!ctx.run.ketThuc)result=qiStorageMove(ctx,q);
+    return 'khong_tick';
+  });
+  handle.patch(path,'StorageModal',base=>function(props,...args){
+    const ready=R.useSyncExternalStore(watchEstate,()=>live);
+    const [here,setHere]=R.useState(false),[message,report]=R.useState('');
+    const run=props?.run;
+    const view=ready&&run&&props.store&&safe('linked storage',()=>{
+      const ctx={...tt.game.env,run,content:tt.content};
+      if(run.dev?.infinite||L.dongPhuTai(ctx,run.viTri)?.kho!==props.store)return;
+      const group=qiStorageGroup(ctx);
+      if(!group)return;
+      const key=qiStorageKey(run,group);
+      if(here)return {group,key};
+      const store={},free={};
+      let capacity=0,used=0;
+      for(const x of group){
+        capacity+=L.khoSucChua(x.dp);
+        used+=Object.keys(x.dp.kho).length;
+        for(const [id,n] of Object.entries(x.dp.kho)){
+          store[id]=(store[id]||0)+n;
+          free[id]=(free[id]||0)+qiStorageFree(run,x,id);
+        }
+      }
+      function send(dir,ids,qty){
+        result=undefined;
+        safe('linked transfer',()=>tt.game.modAction(ID,'linked_storage',{key,dir,ids,qty}));
+        report(result??'Check your pouch and storage before trying again.');
+      }
+      const combined={...props,store,capacity,extra:null,intro:null,
+        hasRoom:id=>!!qiStoreTarget(group,id),
+        onStore:(id,n)=>send('in',[id],n),onTake:(id,n)=>send('out',[id],n),
+        onMoveAll:(dir,ids)=>send(dir,ids)};
+      return {group,key,combined,free,used,capacity};
+    });
+    const panel=base.call(this,view?.combined||props,...args);
+    if(!view||!panel)return panel;
+    return safe('linked storage controls',()=>{
+      const {group,free,capacity,used}=view;
+      const pick=(local,label)=>h('button',{type:'button','aria-pressed':here===local,
+        onClick:()=>{setHere(local);report('')}},label);
+      const notice=h('div',{className:'qi-shared'},
+        h('div',{role:'group','aria-label':'Storehouse view'},pick(false,'Linked · '+group.length),pick(true,'Here')),
+        h('details',null,h('summary',null,here?'Local storage':used+' / '+capacity+' slots'),
+          h('div',{className:'qi-shared-sites'},
+            ...group.map((x,i)=>h('div',{key:x.slot},(i?'':'Here · ')+x.name+' · '+
+              Object.keys(x.dp.kho).length+' / '+L.khoSucChua(x.dp)+(qiKeepOne(run,x.dp,x.slot)?' · Keep 1':''))),
+            h('div',null,'Take here first. Store on existing stacks, then in the first free slot. Choose Here for upgrades and reserves.'))),
+        message&&h('small',{role:'status'},message));
+      if(here)return R.cloneElement(panel,{notice,intro:null});
+      const tabs=panel.props.tabs.map(tab=>{
+        const take=tab.key==='kho',blocked=new Set();
+        const entries=tab.entries.map(e=>{
+          const id=e.key,limit=take?free[id]:e.maxQty;
+          const reason=e.locked?'Item locked':e.lockedReason||(!limit?'Kept in storage':undefined);
+          if(reason)blocked.add(id);
+          const dest=take?null:qiStoreTarget(group,id);
+          const lines=take?group.filter(x=>x.dp.kho[id]>0).map(x=>x.name+' ×'+x.dp.kho[id]+
+            (qiReserveCount(run,x.dp,id,x.slot)?' · 1 kept':'')):dest?['Store at '+dest.name]:[];
+          return {...e,maxQty:limit,lockedReason:reason,qiLocations:lines};
+        });
+        function filterButtons(el){
+          if(!R.isValidElement(el))return el;
+          if(Array.isArray(el.props.ids))return R.cloneElement(el,{ids:el.props.ids.filter(id=>!blocked.has(id))});
+          if(el.type===R.Fragment)return R.cloneElement(el,{},R.Children.map(el.props.children,filterButtons));
+          return el;
+        }
+        return {...tab,entries,maxLabel:'Max',footerStart:tab.footerStart&&((filter)=>filterButtons(tab.footerStart(filter)))};
+      });
+      const renderInfo=e=>h(R.Fragment,null,e.qiLocations?.length>0&&
+        h('div',{className:'qi-shared-detail'},e.qiLocations.join(' • ')),panel.props.renderInfo(e));
+      return R.cloneElement(panel,{tabs,notice,headerActions:null,renderInfo});
+    },panel);
+  });
+}
+
+// One order per character. Local targets remain available as a separate plan.
+// Storage access, unlike target accounting, always depends on a live route.
+function qiWholeKey(r){
+  return JSON.stringify(['fields',r.banDo,r.seed,r.kiep,r.xuatPhat,r.namBatDau]);
+}
+function qiWhole(r){
+  const plan=orders.get(qiWholeKey(r));
+  return plan?.unified?plan:null;
+}
+function qiTends(r,{slot,dp}){
+  return dp.seatTier!==undefined?!!dp.tended:!!orders.get(orderKey(r,slot,dp))?.personal;
+}
+function qiFieldSwitch(run,rows,checked){
+  const key=qiWholeKey(run),changes={unified:checked,started:true};
+  if(checked&&!orders.get(key)?.started){
+    // Combining an identical target twice would double the requested total.
+    const counts=new Map(),rank=new Set();
+    for(const {slot,dp} of rows){
+      const k=orderKey(run,slot,dp),plan=orders.get(k);
+      for(const id of qiPriority(k))rank.add(id);
+      if(plan?.cropMode!=='stock')continue;
+      for(const {id,count} of plan.targets)counts.set(id,Math.max(count,counts.get(id)||0));
+    }
+    changes.targets=Array.from(counts,([id,count])=>({id,count}));
+    changes.priority=[...rank];
+  }
+  editOrder(key,changes);
+}
+function qiFieldView(run,rows){
+  const kho={},linhDien=[];
+  for(const {dp} of rows){
+    for(const [id,n] of Object.entries(dp.kho))if(n>0)kho[id]=(kho[id]||0)+n;
+    linhDien.push(...dp.linhDien);
+  }
+  return {kho,linhDien,tended:rows.some(row=>qiTends(run,row)),locations:rows};
+}
+function qiBedOrders(ctx,frames,manualSlot){
+  const L=tt.core.index,r=ctx.run,now=r.nam,unit=qiCropYield();
+  if(!live||ctx.readOnly||r.ketThuc||r.realmTrip||unit<2||!Number.isFinite(now))return 0;
+  const shared=qiWhole(r),manual=!!manualSlot;
+  const rows=qiAllCaves(ctx);
+  if(!rows.length||manual&&!rows.some(c=>c.slot===manualSlot))return 0;
+  const entries=rows.map(c=>{
+    const {slot,dp}=c,local=orders.get(orderKey(r,slot,dp));
+    const plan=shared||local,limit=L.fieldBeds(dp),tend=qiTends(r,c);
+    const active=tend&&(!!shared||!manual||slot===manualSlot);
+    const goals=plan?.cropMode==='stock'?plan.targets.filter(t=>L.canSow(ctx.content.items.get(t.id))):[];
+    return {...c,limit,active,goals,kho:{...dp.kho},beds:dp.linhDien.slice(),renewed:[],changes:0,harvest:0,spent:0};
+  });
+  if(!entries.some(c=>c.active))return 0;
+  const bySlot=new Map(entries.map(c=>[c.slot,c]));
+  const peers=c=>c.peers??(c.peers=qiCaveGroup(ctx,c.slot).map(x=>bySlot.get(x.slot)).filter(Boolean));
+  const canStore=(c,id)=>L.khoConCho({...c.dp,kho:c.kho},id);
+  function add(c,id,n){
+    const next=(c.kho[id]||0)+n;
+    if(next<0||!Number.isSafeInteger(next))throw Error('Invalid seed balance');
+    if(next)c.kho[id]=next;else delete c.kho[id];
+    c.spent++;
+  }
+  function crop(c,id){
+    const years=L.sowYears(ctx,id)/(1+bedBonus(ctx,c.slot)/100);
+    if(!(Number.isFinite(years)&&years>0))throw Error('Invalid planting time');
+    return {item:id,sownAt:now,chinNam:now+years,arrayGrowth:true};
+  }
+  // The game already collected and renewed seat crops. Identify only those
+  // renewals, never a newly hand-planted or immature bed. For private caves
+  // the optional local switch supplies the harvest step on the same clock.
+  if(!manual)for(const c of entries)if(c.active){
+    const frame=frames.get(c.dp),ids=new Set(c.goals.map(x=>x.id));
+    for(let i=0;i<c.beds.length;i++){
+      let b=c.beds[i],renewed=frame?.now===now&&frame.ripe.has(b)&&b.sownAt===now&&b.chinNam>now;
+      const id=b.item;
+      if(!renewed&&b.chinNam<=now&&ctx.content.items.has(id)&&
+         (c.dp.seatTier===undefined||(frame?.now===now&&frame.ripe.has(b)&&!canStore(c,id)))){
+        // A full local store can overflow only into a linked store with room.
+        const dest=peers(c).find(d=>canStore(d,id));
+        if(!dest)continue;
+        b=c.beds[i]=crop(c,id);add(dest,id,unit-1);
+        c.harvest+=unit;renewed=true;
+      }
+      if(!renewed||!ids.size||r.nhanVat.lockedItems?.includes(id))continue;
+      const home=peers(c).find(d=>canStore(d,id));
+      if(!home)continue;
+      if(ids.has(id)){add(home,id,1);c.beds[i]=null;c.changes++}
+      else c.renewed.push(i);
+    }
+  }
+  let plantedNow=0;
+  function fill(group,targets,extra){
+    if(!targets.length)return;
+    const stock=new Map(targets.map(({id})=>[id,r.nhanVat.tuiDo[id]||0]));
+    for(const c of group){
+      for(const [id,n] of Object.entries(c.kho))if(stock.has(id))stock.set(id,stock.get(id)+n);
+      for(const b of c.beds)if(b&&stock.has(b.item))stock.set(b.item,stock.get(b.item)+unit);
+    }
+    const gap=t=>t.count-stock.get(t.id);
+    const available=group.filter(c=>c.active&&Number.isSafeInteger(c.limit)&&c.limit>0&&c.beds.length<=c.limit);
+    function sow(t,surplus){
+      const id=t.id;if(r.nhanVat.lockedItems?.includes(id))return;
+      // Fill vacant beds before replacing any successfully renewed surplus.
+      // Prefer local seed, then use an authorized link. Never touch the pouch.
+      for(const reassign of [false,true])for(const local of [true,false])for(const c of available){
+        for(;;){
+          if(!surplus&&gap(t)<=0)return;
+          let i=c.beds.indexOf(null);
+          if(i<0&&c.beds.length<c.limit)i=c.beds.length;
+          if(i<0&&!reassign)break;
+          if(i<0&&!c.renewed.length)break;
+          const donor=local?c:peers(c).find(d=>d!==c&&d.kho[id]>0);
+          if(!donor||!Number.isSafeInteger(donor.kho[id])||donor.kho[id]<1)break;
+          if(i<0){
+            i=c.renewed[0];
+            const old=c.beds[i].item,dest=peers(c).find(d=>canStore(d,old));
+            if(!dest)break;
+            add(dest,old,1);c.renewed.shift();
+          }
+          add(donor,id,-1);
+          c.beds[i]=crop(c,id);c.changes++;plantedNow++;
+          stock.set(id,stock.get(id)+unit-(shared||donor===c?1:0));
+        }
+      }
+    }
+    for(const t of targets)if(gap(t)>0)sow(t,false);
+    if(extra&&targets.every(t=>gap(t)<=0))for(const t of targets)sow(t,true);
+  }
+  if(shared)fill(entries,entries[0].goals,shared.extraBeds===true);
+  else for(const c of entries)if(c.active)fill([c],c.goals,true);
+  // All checks and calculations complete before any physical store changes.
+  for(const c of entries){
+    if(c.spent)c.dp.kho=c.kho;
+    if(c.changes||c.harvest)c.dp.linhDien=c.beds.filter(Boolean);
+    if(c.harvest)L.noteEstateYield(c.dp,now,'herbs',c.harvest);
+  }
+  const harvested=entries.reduce((n,c)=>n+c.harvest,0);
+  if(!manual&&(harvested||plantedNow)){
+    const msg=[harvested?'harvested '+harvested+' herbs':'',plantedNow?'planted '+plantedNow+' beds':''].filter(Boolean).join(', ');
+    L.log(ctx,'Spirit fields · '+msg+'.','system',undefined,{group:'nha',slot:entries.find(c=>c.active).slot});
+  }
+  return plantedNow;
+}
+
+function QiFieldPlan({run,dp,place}){
+  const R=tt.React,h=R.createElement,L=tt.core.index;
+  const [,refresh]=R.useReducer(i=>i+1,0),[error,fail]=R.useState(''),[note,write]=R.useState('');
+  R.useEffect(()=>{write('')},[run.nam]);
+  const ctx={...tt.game.env,run,content:tt.content},slot=run.viTri;
+  const rows=qiAllCaves(ctx),local=rows.find(c=>c.slot===slot&&c.dp===dp);
+  if(!local)return null;
+  const shared=qiWhole(run),key=shared?qiWholeKey(run):place;
+  const plan=shared||orders.get(place)||blankPlan(),fields=shared?rows:[local];
+  const route=qiCaveGroup(ctx,slot),group=new Set(route.map(c=>c.slot));
+  const view=shared?qiFieldView(run,fields):{...dp,tended:qiTends(run,local),donors:route.slice(1)};
+  const current=rows.filter(c=>c.slot===slot).concat(rows.filter(c=>c.slot!==slot));
+  const empty=c=>Math.max(0,L.fieldBeds(c.dp)-c.dp.linhDien.length);
+  const free=fields.reduce((n,c)=>n+(qiTends(run,c)?empty(c):0),0);
+  const beds=rows.reduce((n,c)=>n+L.fieldBeds(c.dp),0),busy=rows.reduce((n,c)=>n+c.dp.linhDien.length,0);
+  function save(fn){
+    try{fn();fail('');write('');refresh();return true}
+    catch{fail('Could not save. Your previous settings still apply.');return false}
+  }
+  const change=updates=>save(()=>editOrder(key,updates));
+  function toggle(label,on,fn,cls){
+    return h('label',{className:'qi-cave-check ui-toggle '+cls+(on?' bat':'')},
+      h('input',{type:'checkbox',checked:!!on,onChange:e=>save(()=>fn(e.target.checked))}),
+      h('b',{className:'ui-toggle-gat','aria-hidden':true}),h('span',null,label));
+  }
+  function plant(){
+    let count=0,reason='';
+    tt.game.actKinhMach(next=>{
+      const r=next.run;
+      if(!live||r.viTri!==slot||r.active?.waiting?.kind!=='linh_dien'||
+         orderKey(r,slot,L.dongPhuTai(next,slot)||{})!==place||qiWhole(r)!==shared||
+         (orders.get(key)||null)!==plan||r.ketThuc||next.readOnly)return reason='Field changed. Reopen the field.';
+      count=qiBedOrders(next,null,slot);
+    });
+    const met=shared&&!plan.extraBeds&&plan.targets.every(t=>qiStock(run,view,t.id).projected>=t.count);
+    write(reason||(count?'Planted '+count+(count===1?' bed.':' beds.'):met?'Growing herbs and current stock cover all targets.':'No beds planted. Check locks, stored seeds and transmission links.'));
+  }
+  return h('div',{className:'qi-field-plan'},
+    h('div',{className:'qi-cave-plan'},
+      dp.seatTier===undefined&&toggle('Tend this field',qiTends(run,local),personal=>editOrder(place,{personal}),'qi-personal'),
+      toggle('One plan for all caves',!!shared,v=>qiFieldSwitch(run,current,v),'qi-unified'),
+      h('details',{className:'qi-cave-sites'},h('summary',null,rows.length+(rows.length===1?' cave':' caves')+' · '+busy+'/'+beds+' beds planted'),
+        current.map(c=>h('div',{key:c.slot},
+          h('b',null,c.name+(c.slot===slot?' · Here':'')),
+          h('span',null,c.dp.linhDien.length+'/'+L.fieldBeds(c.dp)+' beds · '+(qiTends(run,c)?'Tended':'Manual') +(!c.dp.truyenTong?.pham?' · No array':c.slot===slot?' · Array installed':group.has(c.slot)?' · Linked':' · Separate storage')))),
+        h('small',null,'Enable tending at each field. Personal fields harvest and replant while tending is on. Both caves need a Teleport Array in the Array Eye. A sect gate alone cannot share stock.')),
+      shared?h('small',null,'All stores and growing beds count. Only tended fields plant. Sharing seeds requires an array at each end.'):
+        orders.get(qiWholeKey(run))?.started?h('small',null,'Using local targets. Switch on to restore your shared plan.'):
+        h('small',null,'Your local plans stay saved. The first shared plan takes the higher target for each herb.'),
+      shared&&toggle('Fill spare beds once targets are met',!!plan.extraBeds,extraBeds=>editOrder(key,{extraBeds}),'qi-spare'),
+      !!(plan.targets.length&&plan.cropMode==='stock'&&tt.game.actKinhMach)&&h('div',{className:'qi-cave-fill'},
+        h('button',{type:'button',disabled:!free,onClick:plant},'Plant empty beds'),h('small',null,free+' available')),
+      note&&h('small',{role:'status'},note),error&&h('small',{role:'alert',className:'chu-do'},error)),
+    h(QiStockTable,{key,zone:'field',place:key,run,dp:view,plan,change}));
+}
+
+// Use the same cave, upkeep and meditation preview as the game. A fully
+// depleted fund disables the disks, so ask what they would do on a copy.
+function qiFundView(ctx,L,dp,balance){
+  const r=ctx.run,slot=r.viTri;
+  let view=ctx;
+  if(balance!==dp.formationFund){
+    const funded={...dp,formationFund:balance},copy={...r},home=r.noiChon[slot];
+    if(home?.dongPhu===dp){
+      copy.noiChon={...r.noiChon,[slot]:{...home,dongPhu:funded}};
+    }else{
+      const pair=Object.entries(r.admin||{}).find(([,st])=>st.seatCave===dp);
+      if(!pair)return;
+      const [id,st]=pair;
+      copy.admin={...r.admin,[id]:{...st,seatCave:funded}};
+    }
+    view={...ctx,run:copy};
+    if(L.dongPhuTai(view,slot)!==funded)return;
+  }
+  return view;
+}
+function qiFundPreview(ctx,L,dp){
+  const wait=ctx.run.active?.waiting,view=qiFundView(ctx,L,dp,dp.formationFund||1);
+  if(!view)return;
+  return L.chuanBiBeQuan(view,wait?.kind==='be_quan'?wait.data??{}:{});
+}
+function qiFundInfo(ctx,L,surface){
+  const r=ctx.run,slot=r.viTri,enc=r.active,wait=enc?.waiting;
+  if(!live||!slot||r.ketThuc||r.tran||!enc||enc.done)return;
+  if(surface==='vein'?(enc.id!=='ev.linh_mach_tong_mon'||wait||enc.slot!==slot):
+     wait?.kind!==(surface==='sit'?'be_quan':'tran_nhan'))return;
+  const dp=L.dongPhuTai(ctx,slot);
+  if(!dp?.formations?.some(id=>ctx.content.items.get(id)?.tran_phap?.kieu==='tu_linh'))return;
+  const preview=qiFundPreview(ctx,L,dp);
+  if(!preview)return;
+  const gathering=preview.tuLinh;
+  if(gathering&&gathering.source!=='fund')return;
+  const fund=dp.formationFund??0,keep=L.caveUpkeep(ctx,dp),extra=gathering?.perYear??0,rate=keep+extra;
+  if(![fund,keep,extra,rate].every(n=>Number.isFinite(n)&&n>=0))return;
+  const admin=tt.core['admin/seat_cave'],pay=(L.cavePayView||admin.cavePayView)(r);
+  const source=pay?.source||'pocket',pocket=Math.floor(r.nhanVat.linhThach||0);
+  const funds={pocket},names={pocket:'Pouch'};
+  if(pay){
+    funds.treasury=Math.floor(pay.treasury);
+    names.treasury=pay.clan?'Clan Treasury':'Sect Treasury';
+  }
+  if(!Number.isFinite(funds[source]))return;
+  const site=qiReserveKey(r,dp,slot);
+  const key=JSON.stringify([site,slot,enc.id,surface,r.nam,r.nhanVat.canhGioi,dp.formations,
+    fund,keep,extra,source,pay?.clan,funds.pocket,funds.treasury]);
+  return {site,key,slot,keep,extra,rate,fund,funds,names,source,max:preview.namToiDa,
+    choose:!!pay&&surface==='sit'&&typeof (L.setCavePaySource||admin?.setCavePaySource)==='function'};
+}
+function qiFundNeed(q,span){
+  const amount=Math.max(0,Math.ceil(q.keep*span.total+q.extra*span.sitting-q.fund));
+  return Number.isSafeInteger(amount)?amount:null;
+}
+// Recheck the site and the selected payer on the live transaction. Use the
+// native treasury ledger. A one-off payer choice leaves the cave default alone.
+function qiFundSpend(surface,quote,span,source,amount){
+  const L=tt.core.index,stale='Array details changed. Check the new amount.';
+  let done=false;
+  tt.game.actKinhMach(ctx=>{
+    const q=qiFundInfo(ctx,L,surface);
+    if(ctx.readOnly||!q||q.key!==quote.key||!(q.extra>0)||!Number.isSafeInteger(amount)||
+       amount<=0||amount!==qiFundNeed(q,span)||!(q.funds[source]>=amount))return stale;
+    const err=qiFundDeposit(ctx,L,q,source,amount);
+    done=!err;
+    return err||undefined;
+  });
+  return done;
+}
+function qiFundDeposit(ctx,L,q,source,amount){
+    const stale='Payment source changed. Check your array fund.';
+    const swap=source!==q.source,set=L.setCavePaySource||tt.core['admin/seat_cave']?.setCavePaySource;
+    if(swap&&(!q.choose||set(ctx,source)))return stale;
+    try{
+      const treasury=(L.seatPayTreasury||tt.core['progress/seat_cave'].seatPayTreasury)(ctx,q.slot);
+      if(!!treasury!==(source==='treasury')||(treasury&&!(treasury.balance>=amount)))return stale;
+      const err=(L.fundFormations||tt.core['progress/formation'].fundFormations)(ctx,amount);
+      if(err)return err;
+      return null;
+    }finally{
+      if(swap)set(ctx,q.source);
+    }
+}
+function QiFundCard({surface}){
+  const R=tt.React,h=R.createElement;
+  const [review,setReview]=R.useState(null),[message,setMessage]=R.useState(null);
+  const pending=R.useRef(null);
+  const q=safe('array rates',()=>read((ctx,L)=>qiFundInfo(ctx,L,surface)));
+  const key=q?.key;
+  // Changing a payer or balance voids the review even if the
+  // original value is subsequently selected again.
+  R.useEffect(()=>{
+    if(pending.current&&pending.current.key!==key){
+      pending.current=null;
+      setReview(null);
+    }
+  },[key]);
+  if(!q)return null;
+  return safe('array coverage',()=>{
+    const num=n=>n.toLocaleString('en-US',{maximumFractionDigits:4});
+    const wrap=(...rows)=>h('section',{className:'qi-fund','data-surface':surface,'aria-label':'Array fund'},...rows);
+    if(!q.extra)return wrap(h('strong',null,'Spirit Gathering'),h('div',null,'No qi boost here. Only normal array upkeep applies.'));
+    const plans=[100,200].map(y=>({id:String(y),label:y+' yr',total:y,sitting:y}));
+    const active=review?.key===key?review:null;
+    const span=active&&plans.find(x=>x.id===active.id);
+    const cover=Math.floor(q.fund/q.rate*10+1e-9)/10;
+    const title=h('div',{className:'qi-fund-title'},h('strong',null,surface==='eye'?'Spirit Gathering':'Array fund'),
+      h('b',null,cover===0&&q.fund>0?'<0.1 yr of sitting':num(cover)+' yr of sitting'));
+    if(surface==='vein')return wrap(title,h('div',{className:'qi-fund-rates'},'Choose your duration in Seclusion. The fund tops up on entry.'));
+    const rates=h('div',{className:'qi-fund-rates'},num(q.fund)+' held · ',h('span',null,num(q.keep)+' upkeep + '),h('span',null,num(q.extra)+' sitting / yr'));
+    const button=(props,...kids)=>h('button',{type:'button',...props},...kids);
+    const clear=()=>{pending.current=null;setReview(null);setMessage(null)};
+    const pick=(id,source)=>{const next={key,id,source};pending.current=next;setReview(next);setMessage(null)};
+    if(!span){
+      const choices=plans.map(plan=>{
+        const amount=qiFundNeed(q,plan);
+        return button({key:plan.id,'data-qi-years':plan.id,disabled:!amount,
+          onClick:()=>pick(plan.id,q.source)},h('strong',null,plan.label),
+          h('span',null,amount===null?'Unavailable':amount?'+'+num(amount):'Covered'));
+      });
+      return wrap(title,rates,h('div',{className:'qi-fund-row'},...choices),
+        message?.site===q.site&&message.fund===q.fund&&h('div',{role:'status',className:'qi-fund-status'},message.text));
+    }
+    const amount=qiFundNeed(q,span),source=active.source,available=q.funds[source];
+    const confirm=()=>{
+      if(pending.current!==active||!amount||!(available>=amount))return;
+      clear();
+      const ok=safe('array deposit',()=>qiFundSpend(surface,q,span,source,amount),false);
+      setMessage({site:q.site,fund:q.fund+(ok?amount:0),text:ok?'Added '+num(amount)+' from '+q.names[source]+'.':'Fund changed. Review the amount again.'});
+    };
+    const label=span.label+' sitting';
+    return wrap(title,
+      h('div',{className:'qi-fund-cost'},'Add ',h('strong',null,num(amount)),' spirit stones for '+label+'?'),
+      h('div',{className:'qi-fund-balance'},q.names[source]+' · '+num(available)+' available',
+        available<amount&&h('strong',null,' · '+num(amount-available)+' short')),
+      h('div',{className:'qi-fund-row'},
+        button({className:'qi-fund-confirm',disabled:!amount||!(available>=amount),onClick:confirm},'Confirm'),
+        button({className:'qi-fund-cancel',onClick:clear},'Cancel')));
+  },null);
+}
+function qiSetupFund(handle){
+  const path='hud/screens/ManDongPhu',R=tt.React;
+  if(!handle.patchable(path).some(p=>p.path===path&&p.names?.includes('TranNhan')))return;
+  handle.patch(path,'TranNhan',base=>function(){
+    const panel=base.apply(this,arguments);
+    const ready=R.useSyncExternalStore(watchEstate,()=>live);
+    if(!ready||!panel)return panel;
+    return safe('array eye',()=>{
+      const rows=panel.props.children;
+      if(!Array.isArray(rows))return panel;
+      const i=rows.findIndex(c=>c?.type==='fieldset');
+      if(i<0)return panel;
+      const next=rows.slice();
+      const field=rows[i];
+      next[i]=R.cloneElement(field,{className:(field.props.className||'')+' qi-eye-native'});
+      next.splice(i+1,0,R.createElement(QiFundCard,{key:'qi-fund',surface:'eye'}));
+      return R.cloneElement(panel,{children:next});
+    },panel);
+  });
+}
+
+// Preview an active array on a copy. Use the game's full form calculation,
+// including pill counts, item packing, dynamic end conditions and warnings.
+// No game state is changed by rendering, editing, or dismissing this form.
+function qiSittingPlan(ctx,L,game,q,choice,source){
+  if(!q?.extra||!choice||!Array.isArray(choice.dan)||!(q.max>0))return;
+  if(source!=='off'&&!Number.isFinite(q.funds[source]))return;
+  const cave=L.dongPhuTai(ctx,q.slot);
+  const view=qiFundView(ctx,L,cave,Math.max(q.fund,Math.ceil(q.max*q.rate)));
+  if(!view)return;
+  const result=(game.prepareSeclusion||game.chuanBiBeQuan).call({read:fn=>fn({...view,readOnly:true,readCache:new Map()})},choice);
+  const cb=result?.cb,total=result?.years,refine=result?.sitItems?.years??0;
+  if(cb?.tuLinh?.source!=='fund'||cb.tuLinh.perYear!==q.extra||
+     !Number.isFinite(total)||total<0||!Number.isFinite(refine)||refine<0||refine>total+1e-9)return;
+  const sitting=Math.max(0,total-refine),amount=qiFundNeed(q,{total,sitting});
+  if(amount===null)return;
+  const B=tt.core['progress/be_quan'],rent=B.retreatRent(cb,total),merit=B.retreatMerit(cb,total);
+  const short=source==='off'?0:Math.max(0,amount+(source==='pocket'?rent:0)-q.funds[source]);
+  const blocked=!!cb.chan||total<=0||rent>q.funds.pocket||merit>(ctx.run.nhanVat.congHien??0);
+  // Only the meditation portion is left when the game finishes refining.
+  const years=Math.max(0,(q.fund+amount-q.keep*refine)/q.rate);
+  const preview={...result,cb:{...cb,tuLinh:{...cb.tuLinh,years}}};
+  return {q,source,amount,total,refine,sitting,short,blocked,preview};
+}
+function QiSittingCost({plan,choose}){
+  const h=tt.React.createElement,{q,source,sitting,refine,amount,short}=plan;
+  const num=n=>n.toLocaleString('en-US',{maximumFractionDigits:3});
+  const off=source==='off',sources=q.choose?['pocket','treasury']:['pocket'];
+  const label=off?'Off':!amount?'Covered':num(amount)+' stones';
+  const summary=off?'Using only the current array fund.':!amount?'The array fund covers this session.':
+    short?q.names[source]+' is '+num(short)+' short. Choose a shorter period or switch payment.':
+    'From '+q.names[source]+' on entry · '+num(q.fund)+' in array fund';
+  return h('section',{className:'qi-fund','data-surface':'sit','aria-label':'Array fund'},
+    h('div',{className:'qi-fund-title'},h('strong',null,'Auto top-up'),
+      h('b',{'aria-live':'polite','data-qi-debit':off?0:amount},label)),
+    h('div',{className:short?'chu-do':'qi-fund-rates'},summary),
+    !off&&refine>0&&h('div',null,num(refine)+' yr refining · '+num(sitting)+' yr sitting'),
+    (off||amount>0)&&h('div',{className:'qi-fund-row','aria-label':'Pay for this session'},
+      ...[...sources,'off'].map(s=>h('button',{type:'button',key:s,'data-qi-pay':s,
+        'aria-pressed':s===source,onClick:()=>choose({site:q.site,source:s})},q.names[s]||'Off'))));
+}
+// Only issue a quote for the native Seclusion screen. The original game
+// instance continues to handle all real actions, including the lifespan prompt.
+function qiSetupAutoFund(handle){
+  const has=(path,name)=>handle.patchable(path).some(x=>x.path===path&&x.names?.includes(name));
+  const api='hud/context',encounter='core/encounter/encounter';
+  if(!has(api,'useGameInstance')||!has(encounter,'resumeEncounterSteps'))return;
+  const tickets=new WeakMap(),bridge={current:null};
+  handle.patch(api,'useGameInstance',base=>function(){
+    const game=base.apply(this,arguments),frame=bridge.current;
+    if(!frame)return game;
+    if(frame.facade)return frame.facade;
+    const quote=choice=>{
+      const plan=safe('session quote',()=>read((ctx,L)=>qiSittingPlan(ctx,L,game,frame.q,choice,frame.source)));
+      frame.choice=choice;
+      frame.plan=plan;
+      return plan&&plan.source!=='off'?plan.preview:(game.prepareSeclusion||game.chuanBiBeQuan).call(game,choice);
+    };
+    // Bind the price to the submitted choice only, never to a tentative
+    // render. An abandoned render cannot change who pays on the open form.
+    const start=(choice,...args)=>{
+      const plan=frame.shown;
+      if(plan&&choice===frame.choice&&plan.source!=='off'){
+        tickets.set(choice,{key:plan.q.key,amount:plan.amount,source:plan.source,game});
+      }
+      return (game.enterSeclusionAsync||game.nhapDinhAsync).call(game,choice,...args);
+    };
+    frame.facade=new Proxy(game,{get(target,key){
+      if(key==='prepareSeclusion'||key==='chuanBiBeQuan')return quote;
+      if(key==='enterSeclusionAsync'||key==='nhapDinhAsync')return start;
+      const value=target[key];
+      return typeof value==='function'?value.bind(target):value;
+    }});
+    return frame.facade;
+  });
+  // The final choice object is forwarded unchanged by nhapDinhAsync.
+  // A null choice is cancellation. No other encounter or resumed session
+  // carries a ticket. Spending and entering use one native transaction.
+  handle.patch(encounter,'resumeEncounterSteps',base=>function*(ctx,choice,...rest){
+    const ticket=choice&&tickets.get(choice);
+    if(ticket&&live&&ctx.run.active?.waiting?.kind==='be_quan'){
+      tickets.delete(choice);
+      const {key,amount,source,game}=ticket,L=tt.core.index;
+      const plan=safe('session check',()=>{
+        const q=qiFundInfo(ctx,L,'sit');
+        if(ctx.readOnly||!q||q.key!==key)return;
+        return qiSittingPlan(ctx,L,game,q,choice,source);
+      });
+      if(!plan||plan.amount!==amount||plan.blocked||plan.short||
+         (amount>0&&qiFundDeposit(ctx,L,plan.q,source,amount))){
+        ctx.run.thongBao='Array funding changed. Review the session before entering.';
+        return;
+      }
+    }
+    return yield*base.call(this,ctx,choice,...rest);
+  });
+  return bridge;
+}
+
+// Sect Spirit Vein is an encounter. Its private peak choice also opens
+// Seclusion for a sect head. Keep the native list and choice numbers intact.
+function qiSetupVein(handle){
+  const path='hud/RunPanels',R=tt.React;
+  if(!handle.patchable(path).some(p=>p.path===path&&p.names?.includes('EncounterPanel')))return;
+  handle.patch(path,'EncounterPanel',original=>function(){
+    const panel=original.apply(this,arguments);
+    const ready=R.useSyncExternalStore(watchEstate,()=>live);
+    if(!ready||!panel)return panel;
+    return safe('sect spirit vein',()=>{
+      const run=tt.state().run,enc=run?.active;
+      if(enc?.id!=='ev.linh_mach_tong_mon'||enc.waiting||enc.done||enc.slot!==run.viTri||
+         run.ketThuc||run.tran||!tt.core.index.dongPhuTai({run,content:tt.content},run.viTri))return panel;
+      const rows=panel.props.children;
+      if(!Array.isArray(rows))return panel;
+      const at=rows.findIndex(row=>row?.type===R.Fragment&&Array.isArray(row.props.children)&&
+        row.props.children.some(child=>child?.type==='p'));
+      if(at<0)return panel;
+      const body=rows[at],parts=body.props.children.slice(),next=rows.slice();
+      const card=R.createElement('div',{key:'qi-vein-'+enc.slot,className:'qi-vein-slot',
+        style:{minWidth:0,maxHeight:'36dvh',overflowY:'auto',flex:'0 1 auto'}},
+        R.createElement(QiFundCard,{run,surface:'vein'}));
+      parts.splice(parts.findIndex(el=>el?.type==='p')+1,0,card);
+      next[at]=R.cloneElement(body,{children:parts});
+      return R.cloneElement(panel,{children:next});
+    },panel);
+  });
+}
+
+// Promotion and titles occupy the same part of the Affairs screen, but use
+// different clocks. Read the active faction's own rule, never its seat rank.
+function qiRankName(s){return String(s||'').replace(/(^|\s)\S/g,c=>c.toUpperCase())}
+function qiRankNumber(n){return Math.floor(n).toLocaleString('en-US')}
+function qiRankScore(n,need){
+  // A rounded 69.999 must never look like a passing 70.
+  return n<need && Number(n.toFixed(2))>=need?'under '+need:rounded(n,2);
+}
+function qiRankData(v){
+  return read((ctx,L)=>{
+    const k=v.key,st=ctx.run.admin?.[k],clan=v.kind==='clan';
+    if(!st||st.kind!==v.kind||st.role!==v.role)return;
+    const A=tt.core['balance/admin'],up=tt.core['admin/ascend'],info=L.infoOf(ctx,k);
+    if(!info||!A?.ASCEND_RULES||!up?.ascendRule||!L.tierLadder||!L.TIER_HEAD_FLOOR)return;
+    const ladder=L.tierLadder(info),pos=ladder.indexOf(info.tier);
+    if(pos<0||ladder.length<2||!Array.isArray(v.stats))return;
+    const label=stat=>v.stats.find(s=>s.stat===stat)?.label||stat;
+    const name=id=>qiRankName(L.tierName(id));
+    const levels=ladder.map((id,i)=>{
+      const rule=i?A.ASCEND_RULES[ladder[i-1]]:null;
+      if(i&&rule?.to!==id)throw Error('Unrecognized promotion path');
+      const floor=L.TIER_HEAD_FLOOR[id];
+      // The first two clan tiers share an estate upgrade table.
+      const seatTier=({hao_toc:0,tieu_gia_toc:0,gia_toc:1,the_gia:2,mon_phai:0,tong_mon:1,dai_tong_mon:2})[id];
+      const beds=seatTier==null?null:L.fieldBeds?.({seatTier,fieldLevel:999});
+      return {id,name:name(id),rule,realm:rule?L.canhGioi(floor).ten:'',floor,
+        cost:rule?up.ascendCost(ctx,k,rule):0,
+        limits:[(clan?A.BRANCH_CAP:tt.core['balance/trade']?.SECT_BRANCH_CAP)?.[id],
+          A.HOLDING_CAP?.[id],A.HOLDING_TIER_MULT?.[id],A.GOODS_CAP?.[id],
+          beds,clan?A.CLAN_GOODS_PHAM?.[id]:tt.core['balance/sect']?.PHAM_TANG?.[id],
+          clan?null:A.ERRAND_MAX?.[id],clan?null:A.BASE_INCOME?.[i],clan?null:A.UPKEEP?.[i]]};
+    });
+    const now=levels[pos],next=levels[pos+1],rule=up.ascendRule(ctx,k);
+    if(rule?.to!==next?.id)return;
+    const stats=Object.entries(rule?.min||{}).map(([id,need])=>{
+      const value=st[id],goal=v.stats.find(s=>s.stat===id)?.goal;
+      return {id,need,value,goal,label:label(id),pass:value>=need};
+    });
+    const head=st.role==='head',player=ctx.run.nhanVat.canhGioi;
+    const realmOK=!rule||player>=next.floor||(next.id==='dai_tong_mon'&&
+      (up.realmOk?.(ctx,k,next.id)??up.ascendLines(ctx,k,{...st,role:'head'}).at(-2)?.ok));
+    const where=L.placeBlock(ctx,k,st),block=rule?up.ascendTierBlock(ctx,k,st):null;
+    const ready=!!(v.tierUp&&!v.lock&&!block&&rule&&head),hold=rule?.hold||0;
+    const passed=Math.min(hold,st.ascendStreak||0),term=L.termYears(ctx);
+    const data={clan,head,now,next,levels,pos,stats,passed,hold,term,ready,realmOK,where,block,
+      balance:st.treasury,location:clan?'the manor':'sect headquarters',lock:v.lock,
+      here:!where,player:L.canhGioi(player).ten,stat:label('prestige'),label,
+      timing:v.council?.next,bonus:A.ASCEND_PRESTIGE,year:v.year,
+      done:v.titles?.done||[],steps:v.titles?.steps||[],v};
+    // Retain native earned-title lore, award year and reward in the guide.
+    data.titleInfo=row=>qiRankTitle(row,data,ctx,L,st);
+    data.tips=id=>qiRankTips(data,st,id);
+    return data;
+  });
+}
+function qiRankTips(d,st,id){
+  const tips=[],works=d.v.works||[],F=tt.core['admin/focus'];
+  const sign=n=>n>0?'+'+n:String(n);
+  for(const w of works){
+    const bonus=w.stats?.find(s=>s.stat===id)?.amount||0;
+    const f=w.focus?.current,choices=F?.focusTable?.(st,w.id)||{};
+    const current=choices[f]?.stat?.[id]||0;
+    const pick=w.focus?.options?.find(o=>choices[o.id]?.stat?.[id]>current&&!o.block);
+    const gain=pick?(choices[pick.id].stat[id]-current)*(w.level-1):0;
+    const canGrow=w.level<w.max&&!st.works?.[w.id]?.building;
+    const extra=canGrow?bonus+(pick?choices[pick.id].stat[id]:current):0;
+    if(!gain&&extra<=0)continue;
+    let instruction='Storehouse → '+w.name;
+    if(gain)instruction+=' → '+pick.name;
+    if(extra)instruction+=(gain?', then raise to':' →')+' Lv '+(w.level+1);
+    tips.push(instruction+' ('+sign(gain+extra)+' '+d.label(id)+(f&&pick?', replaces '+Lname(w,f):'')+').');
+  }
+  function Lname(w,f){return w.focus.options.find(o=>o.id===f)?.name||f}
+  // Compare policy chips with the current choice. Include real trade-offs.
+  const options=[];
+  for(const p of d.v.policies||[]){
+    const value=(o,s)=>o?.chips?.find(c=>c.kind==='stat'&&c.stat===s)?.value||0;
+    const base=p.levels[p.level];
+    for(const o of p.levels){
+      const diff=s=>value(o,s)-value(base,s),gain=diff(id);
+      if(gain<=0)continue;
+      const effect=[id,...['power','defense','prestige'].filter(s=>id!==s&&diff(s))].map(s=>sign(diff(s))+' '+d.label(s));
+      const rate=o.chips.find(c=>c.kind==='upkeep')?.value??1,old=base.chips.find(c=>c.kind==='upkeep')?.value??1;
+      if(rate!==old)effect.push('upkeep ×'+rounded(rate));
+      options.push({gain,loss:effect.length,line:'Policies → '+p.name+' → '+o.name+' ('+effect.join(', ')+').'});
+    }
+  }
+  options.sort((a,b)=>a.loss-b.loss||b.gain-a.gain);
+  if(options.length)tips.splice(1,0,options[0].line);
+  if(!tips.length||id==='prestige')tips.push(id==='prestige'?'Earn optional titles to raise the '+d.stat+' target.':
+    d.clan&&id==='power'?'Train clan kin and help them reach Core Formation.':'Open '+d.label(id)+' on the Affairs screen to review its sources and penalties.');
+  return tips.slice(0,3);
+}
+function qiRankTitle(row,d,ctx,L,st){
+  const def=ctx.content.factionTitles.get(row.id),[feat,w,focus]=(def?.moc?.dem||'').split(':');
+  const n=def?.moc?.n??row.n,bonus=def?.uy_danh??row.uyDanh;
+  let task,unit='',hint='';
+  if(feat==='nam_huong'){
+    const b=w==='shop'?'Shop':L.workName(ctx,d.v.key,w);
+    const pick=L.focusName(w,focus),state=st.works?.[w],current=state?.focus;
+    task='Keep '+b+' → '+pick+' for '+n+' years in a row.';
+    unit=' yr';
+    if(focus==='auction_house'&&d.now.id!=='the_gia')hint='Unlocks at Noble Clan.';
+    else if(!(state?.level>=2))hint='Raise '+b+' to level 2 to choose a focus.';
+    else if(state.refocus)hint='Changing focus.';
+    else if(current===focus)hint='Active · '+Math.max(0,n-row.value)+' years left at this focus.';
+    else hint=current?'Current focus · '+L.focusName(w,current):'Choose this focus in Storehouse.';
+  }else if(feat==='len_canh'){
+    const realm={ket_dan:3,nguyen_anh:4,hoa_than:5}[w];
+    if(realm)task='Have '+n+' '+(d.clan?(n===1?'clan relative':'clan relatives'):(n===1?'sect member':'sect members'))+' break through to '+L.canhGioi(realm).ten+'.';
+    hint='Your own breakthrough and people already at that realm do not count.';
+  }else if(feat==='san_pham'){
+    task=w==='field'?'Produce '+n+' pills with Spirit Field Lv 2+ → '+L.focusName('field','herb')+'.':
+      w==='alchemy'?'Staff the Alchemy Hall and produce '+n+' pills.':'Staff the Forging Hall and produce '+n+' magic tools.';
+    hint='Counts faction production, even if sold. Personal crafting does not count.';
+  }else{
+    task={
+      dai_hoi_nhat:'Win the Myriad Sects Tournament for your sect in '+n+' different years.',
+      giu_nui:'Defend your gates successfully in '+n+' sieges.',
+      thang_chien:'Win '+n+' wars as attacker or defender.',
+      chu_hau:'Have '+n+' surviving vassals at the same time.',
+      doi:'Have '+n+' generations of living kin in the clan at once. You are excluded.',
+      nam_tai_vi:'Serve a total of '+n+' years as head.',
+      tham_hiem_tang:'Clear '+n+' floors in total across completed sect expeditions.'
+    }[feat];
+    if(feat==='nam_tai_vi')unit=' yr';
+    if(feat==='chu_hau'||feat==='doi')hint='The counter keeps your highest recorded total.';
+    if(feat==='dai_hoi_nhat')hint='The first recorded tournament year sets the baseline. Later wins need not be consecutive.';
+  }
+  return {task:task||def?.mo_ta||row.desc,bonus,hint,unit};
+}
+function qiRankStatus(d){
+  if(!d.next)return 'Highest tier reached';
+  if(!d.head)return 'Only the head can raise the tier';
+  if(d.ready)return 'Ready · Choose Raise Tier';
+  const s=d.stats.find(s=>!s.pass);
+  if(s)return s.label+' '+qiRankScore(s.value,s.need)+' / '+s.need+' · '+d.passed+'/'+d.hold+' terms';
+  if(d.passed<d.hold)return 'Stats met · '+d.passed+'/'+d.hold+' terms'+(d.timing?' · Next check '+d.timing:'');
+  if(!d.realmOK)return 'Requires '+d.next.realm+(d.next.id==='dai_tong_mon'?' head or ancestor':'');
+  if(d.balance<d.next.cost)return 'Treasury needs '+qiRankNumber(Math.ceil(d.next.cost-d.balance))+' more stones';
+  return d.lock?.text||d.block||'Check ceremony requirements';
+}
+function qiRankPath(d){
+  return d.now.name+(d.next?' → '+d.next.name:'');
+}
+function qiRankOpen(d,first){
+  qiModal(d.v.name,(host,dialog)=>{
+    dialog.classList.add('qi-ranks');
+    const node=qiNode,btn=qiButton,fmt=qiRankNumber;
+    const nav=node(host,'div','qi-r-tabs'),body=node(host,'div','qi-r-body');
+    const buttons=[],items=d.done.length+d.steps.length;
+    let earned=!d.steps.length;
+    function title(t){node(body,'div','qi-r-heading',t)}
+    function note(t){node(body,'div','qi-r-note',t)}
+    function pair(box,label,value,cls=''){
+      const row=node(box,'div','qi-r-pair '+cls);
+      node(row,'span','',label);node(row,'b','',value);return row;
+    }
+    function check(label,ok,value){
+      pair(body,(ok?'✓ ':'○ ')+label,value,ok?'met':'missing');
+    }
+    function benefitLine(i,changes){
+      const l=d.levels[i],prev=d.levels[i-1],rows=[];
+      const labels=['Branch limit','Base holdings','Holding income','Goods capacity','Herb bed limit','Max pill grade','Item search errands','Base estate income / yr','Base payroll / yr'];
+      l.limits.forEach((n,j)=>{
+        if(!Number.isFinite(n))return;
+        const before=prev?.limits[j],show=v=>j===2?'×'+v:v;
+        if(changes&&n===before)return;
+        rows.push([labels[j],changes&&Number.isFinite(before)?show(before)+' → '+show(n):show(n)]);
+      });
+      const panel=node(body,'div','qi-r-benefits');
+      for(const [a,b] of rows)pair(panel,a,b);
+      if(['gia_toc','tong_mon'].includes(l.id))note('Unlocks festivals with '+(d.clan?'Ancestral Shrine':'Main Hall')+' Lv 1 or higher.');
+      if((changes||!d.next&&i===d.pos)&&l.limits[4]>prev?.limits[4])note('Extra herb beds require purchases at your '+(d.clan?'manor.':'sect cave.'));
+      if(l.id==='the_gia')note('The Shop can take the Auction House focus at level 2.');
+      if(l.id==='dai_tong_mon'||l.id==='the_gia')note('Auction festivals now use the grand auction.');
+    }
+    function overview(){
+      const head=node(body,'div','qi-r-lead');
+      node(head,'div','qi-r-count','Tier '+(d.pos+1)+' of '+d.levels.length);
+      node(head,'b','',qiRankPath(d));
+      if(!d.next){
+        note('You are at the highest tier. Remaining titles can still raise your '+d.stat+' target.');
+        title('Current benefits');benefitLine(d.pos,false);
+        note('Each active branch adds one holding slot.'+(d.clan?'':' Estate income and payroll are in spirit stones before modifiers.'));return;
+      }
+      if(!d.head)note('Only the head can build a streak and hold the ceremony. You are an ancestor.');
+      if(d.ready)note('Ready. Close this guide and choose Raise Tier, then Hold Ceremony.');
+      else if(d.head&&d.lock?.text)note(d.lock.text);
+      title('Required at each council close');
+      for(const s of d.stats){
+        const box=node(body,'div','qi-r-stat '+(s.pass?'met':'missing'));
+        pair(box,(s.pass?'✓ ':'○ ')+s.label,qiRankScore(s.value,s.need)+' / '+s.need);
+        const track=node(box,'div','qi-r-track');
+        node(track,'i').style.width=Math.max(0,Math.min(100,100*s.value/s.need))+'%';
+        if(Number.isFinite(s.goal)){
+          const msg=s.goal<=s.need&&!s.pass?' · Aim above '+s.need:s.goal<s.need?' · At risk':'';
+          node(box,'small','','Target '+rounded(s.goal)+msg);
+        }
+      }
+      if(d.clan)note('Members measures clan strength, including trained kin. It is a score out of 100.');
+      else note(d.label('power')+' measures sect strength. Buildings, policies and office holders affect it.');
+      check('Consecutive terms',d.passed>=d.hold,d.passed+' / '+d.hold);
+      if(d.timing&&d.head&&d.passed<d.hold){
+        const dates=Array.from({length:d.hold-d.passed},(_,i)=>d.timing+i*d.term);
+        note('Next check in '+d.timing+'. '+(dates.length>1?'You could qualify in '+dates.at(-1)+' if every check passes and terms stay '+d.term+' years.':'One successful check left.'));
+      }
+      note('If any score falls short at a check, the streak resets. You also need these scores to start the ceremony.');
+      const weak=d.stats.filter(s=>!s.pass||s.goal<s.need);
+      if(weak.length){
+        title('Ways to improve your scores');
+        note('Each year scores move toward their targets. The game checks the unrounded scores. Choose any combination of these options.');
+        for(const s of weak){
+          const line=node(body,'div','qi-r-help');
+          node(line,'b','',s.label+' · '+(s.goal<=s.need?'Raise the target above '+s.need:'Keep the target above '+s.need));
+          for(const t of d.tips(s.id))node(line,'div','',t);
+        }
+      }
+      title('Ceremony requirements');
+      check('Head of the '+(d.clan?'clan':'sect'),d.head,d.head?'You':'Required');
+      check('Realm',d.realmOK,d.next.realm+' or higher');
+      note('You · '+d.player+(d.next.id==='dai_tong_mon'?'. A seated ancestor can meet this realm requirement.':''));
+      check('Treasury',d.balance>=d.next.cost,fmt(d.balance)+' / '+fmt(d.next.cost));
+      check('Location',d.here,d.here?'In range':'Return');
+      note('Start at '+d.location+' or an active branch.'+(d.clan?' The price changes with the size of your household.':''));
+      
+      if(!d.ready&&d.block&&d.head&&d.here&&d.passed>=d.hold&&d.realmOK&&d.balance>=d.next.cost&&!weak.length)note(d.block);
+      note('Once eligible, choose Raise Tier → Hold Ceremony. It takes one year and spends '+fmt(d.next.cost)+' spirit stones from the treasury.');
+      title('Changes at tier '+(d.pos+2)+' · '+d.next.name);
+      benefitLine(d.pos+1,true);
+      if(!d.clan)note('Estate income and payroll are in spirit stones before modifiers.');
+      if(d.bonus)note('On promotion, gain '+d.bonus+' '+d.stat+' immediately, up to 100.');
+    }
+    function all(){
+      note('Meet all listed scores together at consecutive council closes. Only the head can raise a tier. Titles are optional.');
+      d.levels.forEach((l,i)=>{
+        const box=node(body,'div','qi-r-level'+(d.pos===i?' current':''));
+        node(box,'b','',(i+1)+' · '+l.name);
+        node(box,'span','',d.pos===i?'Current':i===d.pos+1?'Next':i<d.pos?'Previous':'Later');
+        if(l.rule){
+          const a=Object.entries(l.rule.min).map(([id,n])=>d.label(id)+' '+n).join(' · ');
+          node(body,'div','qi-r-req',a+' for '+l.rule.hold+' consecutive terms');
+          note(l.realm+(l.id==='dai_tong_mon'?' (head or seated ancestor)':' or higher')+' · '+fmt(l.cost)+' treasury stones · 1 year');
+        }
+        benefitLine(i,false);
+      });
+      note('Each active branch adds a holding slot. Buy extra herb beds at the manor or sect cave.'+(d.clan?' Ceremony prices use your current household size.':' Estate income and payroll are in spirit stones before modifiers.'));
+      if(d.bonus)note('Each promotion adds '+d.bonus+' '+d.stat+', capped at 100.');
+    }
+    function titles(){
+      note('Titles are optional. Each adds to the '+d.stat+' target. The actual score moves toward that target each year.');
+      const controls=node(body,'div','qi-r-tabs');
+      for(const [label,flag,n] of [['In progress',false,d.steps.length],['Earned',true,d.done.length]]){
+        const b=btn(controls,label+' ('+n+')',()=>{earned=flag;paint(2)},'qi-r-tab');
+        b.setAttribute('aria-pressed',String(earned===flag));
+      }
+      if(!earned&&d.steps.length)note('Only one focus per building can count at a time. Switching resets its unfinished timer. You keep earned titles. The game checks once a year.');
+      const list=earned?d.done:[...d.steps].sort((a,b)=>b.value/b.n-a.value/a.n);
+      if(!list.length)note(earned?'No titles earned yet.':'All titles earned.');
+      for(const r of list){
+        const detail=safe('title condition',()=>d.titleInfo(r),{});
+        const row=node(body,'div','qi-r-title');
+        pair(row,r.name,earned?'✓':r.value+' / '+r.n+(detail.unit||''));
+        if(detail.task)node(row,'div','',detail.task);
+        if(!earned&&detail.hint)node(row,'small','',detail.hint);
+        const bonus=detail.bonus??r.uyDanh;
+        if(bonus)node(row,'small','qi-r-reward','+'+bonus+' '+d.stat+' target'+(earned?(r.year>0?' · Earned in '+r.year:' · From a past life'):''));
+        if(earned&&r.desc){
+          const more=node(row,'details');node(more,'summary','','Story');node(more,'div','',r.desc);
+        }
+      }
+    }
+    function paint(i){
+      buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+      body.replaceChildren();[overview,all,titles][i]();dialog.scrollTop=0;body.scrollTop=0;
+    }
+    for(const [i,t] of [(d.next?'Next tier':'Top tier'),'All tiers','Titles'].entries()){
+      if(i===2&&!items)break;
+      buttons.push(btn(nav,t,()=>safe('tier page',()=>paint(i)),'qi-r-tab'));
+    }
+    paint(first);
+  });
+}
+function qiSetupProgression(handle){
+  const path='hud/screens/admin/AdminScreen',R=tt.React,h=R.createElement;
+  if(!handle.patchable('hud/').some(p=>p.path===path&&p.names.includes('AdminHead')))return;
+  handle.patch(path,'AdminHead',base=>function(props){
+    const tree=base.apply(this,arguments),v=props.view;
+    if(!live||!['sect','clan'].includes(v?.kind))return tree;
+    return safe('tier guide',()=>{
+      const a=tree.props.children;
+      if(!Array.isArray(a))return tree;
+      const ix=a.findIndex(x=>v.titles&&x?.props?.titles===v.titles);
+      if(ix<0&&v.titles)return tree;
+      const d=qiRankData(v);if(!d)return tree;
+      function open(page){
+        safe('open tier guide',()=>qiRankOpen(d,page));
+      }
+      const count=d.steps.length+d.done.length;
+      const block=h('div',{className:'qi-r-entry',key:'qi-r-'+v.key},
+        h('button',{type:'button',className:'qi-r-open',onClick:()=>open(0)},
+          h('span',null,h('b',null,'Tier '+(d.pos+1)+'/'+d.levels.length+' · '+qiRankPath(d)),
+            h('small',null,qiRankStatus(d))),h('span',{'aria-hidden':true},'›')),
+        count>0&&h('button',{type:'button',className:'qi-r-optional',onClick:()=>open(2)},
+          h('span',null,'Optional titles'),h('span',null,d.done.length+' / '+count+' earned  ›')));
+      const rows=a.slice();
+      if(ix>=0)rows[ix]=block;
+      else {const p=a.findIndex(x=>x?.props?.className==='ql-cs-luoi');if(p<0)return tree;rows.splice(p,0,block)}
+      return R.cloneElement(tree,{children:rows});
+    },tree);
+  });
+}
+
+// Keep each summary attached to its own Affairs view. Reading an effect must
+// never tick a faction, roll for gifts or simulate a player action.
+function qiEffSign(x,d=1){
+  const a=rounded(Math.abs(x),d);
+  return a==='0'?'0':(x>0?'+':'−')+a;
+}
+function qiEffDiplomacy(A){
+  // Demand Submission uses a fixed divisor. Only combine identical rates.
+  return A.ENVOY_ALLY_ODDS?.prestigeDiv===200&&A.ENVOY_PEACE_ODDS?.prestigeDiv===200&&A.MATCH_FAME_DIV===200;
+}
+function qiEffSummary(s,v){
+  const x=s.value,A=tt.core['balance/admin'];
+  if(!A||!Number.isFinite(x))return;
+  if(s.stat==='prestige')return qiEffDiplomacy(A)?'Diplomacy '+qiEffSign((x-50)/2)+' pts':'Diplomacy & gifts';
+  if(s.stat==='power')return 'Strength '+rounded(x*.4,1)+' / 40';
+  if(s.stat==='wealth'&&Number.isFinite(v.treasury?.net))return 'Net '+qiEffSign(v.treasury.net)+' stones/yr';
+  if(s.stat==='defense'){
+    const st=tt.state().run?.admin?.[v.key];
+    const extra=st&&tt.core['admin/goods']?.goodsDefense?.(st);
+    if(Number.isFinite(extra)&&Number.isFinite(A.SIEGE_DEFENSE_MULT))
+      return 'Siege defense '+qiEffSign((x+extra)*A.SIEGE_DEFENSE_MULT);
+  }
+}
+function qiEffTowns(ctx,k,st){
+  const S=tt.core['admin/standing'];
+  if(!S?.domainTowns||!S.giftPool)return;
+  const towns=S.domainTowns(ctx,k,st);
+  return towns.filter(id=>S.giftPool(ctx,id).length>0).map(id=>ctx.world.info(id).ten||'');
+}
+function qiEffData(v,s){
+  return read((ctx,L)=>{
+    const A=tt.core['balance/admin'],k=v.key,st=ctx.run.admin?.[k],id=s.stat,x=s.value;
+    if(!A||!st||v.kind!==st.kind||v.role!==st.role||!Number.isFinite(x))return;
+    const clan=v.kind==='clan',head=v.role==='head',goal=s.goal,info=L.infoOf(ctx,k);
+    const rows=[],notes=[],weight=id==='power'?40:20;
+    const pct=n=>rounded(100*n,1)+'%',num=n=>rounded(n,2),signed=n=>qiEffSign(n,1);
+    const need=A.ASCEND_RULES?.[info?.tier]?.min?.[id];
+    const loyalty=A.LOYALTY_POWER_GOAL;
+    function score(n){
+      // Read the raw score for every gate. Keep fractions just below a
+      // threshold visible even if the native card rounds them up.
+      const display=num(n),r=Number(display);
+      if(n<r&&(r===need||(id==='prestige'&&r===A.SUBMIT_PRESTIGE)||
+        (id==='power'&&r===loyalty?.high)||(id==='wealth'&&r===100)))return '<'+display;
+      if(n>r&&id==='power'&&r===loyalty?.low)return '>'+display;
+      return display;
+    }
+    const compare=Number.isFinite(goal)&&score(x)!==score(goal)&&id!=='wealth';
+    function line(label,f){rows.push([label,f(x),compare?f(goal):null])}
+    function field(label,a){rows.push([label,a,null])}
+    const base=()=>line('Base strength',n=>num(n*weight/100)+' / '+weight);
+    const note=t=>notes.push(t);
+    if(id==='prestige'){
+      const odds=qiEffDiplomacy(A),min=A.SUBMIT_PRESTIGE;
+      if(odds)line('Diplomacy',n=>signed((n-50)/2)+' pts');
+      if(Number.isFinite(min))line('Submission ≥ '+min,n=>n>=min?'Met':'Short');
+      const rate=A.TRIBUTE_GIFT_CHANCE,cap=A.TRIBUTE_GIFT_MAX;
+      const towns=head&&Number.isFinite(rate)?safe('town gift sources',()=>qiEffTowns(ctx,k,st)):null;
+      const gifts=n=>pct(rate*(.5+n/100));
+      if(head&&Number.isFinite(rate))line('Gift / town / yr',towns?.length===0?()=>'Inactive':gifts);
+      base();
+      const growth=!clan&&v.self&&Number.isFinite(st.growth)&&Number.isFinite(v.self.rate);
+      if(growth)line('Growth rate',n=>'×'+rounded(.5+n/100,3));
+      const match=clan&&tt.core['balance/family']?.CONCUBINE_ACCEPT;
+      if(match&&Number.isFinite(match.prestige))line('Matchmaker',n=>signed(n*match.prestige)+' pts');
+      if(odds)note('For every 2 points above or below 50, the chance of an alliance, peace, '+(info?.place?.phai==='phat'?'':'marriage pact, ')+'or submission rises or falls by 1 percentage point before caps.');
+      if(!head)note('Only the head can send envoys and receive annual town gifts.');
+      else if(towns){
+        if(!towns.length)note((clan?'No eligible towns at the manor or branches.':'No eligible towns in sect territory.')+' The annual chance per eligible town would be '+gifts(x)+(compare?' ('+gifts(goal)+' at target)':'')+'.');
+        else {
+          const names=towns.length<=3&&towns.every(Boolean)?' · '+towns.join(', '):'';
+          note(towns.length+' eligible town'+(towns.length===1?'':'s')+names+'. Each can send a gift independently.'+(towns.length>cap?' Up to '+cap+' towns can give gifts per year.':''));
+        }
+      }
+      if(Number.isFinite(min))note('Demand Submission also depends on distance, relative strength and the other faction’s status.');
+      if(growth)note('Your founded sect has '+pct(st.growth)+' growth.'+(st.growth>=1?' Growth is capped at 100%.':' Recruitment adds '+rounded(100*v.self.rate,2)+' points per year, up to 100%.'));
+      if(match&&Number.isFinite(match.prestige))note('The matchmaker bonus adds percentage points to acceptance before traits and limits.');
+      if(v.titles?.done?.length)note('Earned titles raise the target. Benefits follow the current score.');
+    }else if(id==='power'){
+      const b=loyalty;
+      base();
+      if(b)line('Vassal loyalty target',n=>signed(n>=b.high?b.highBonus:n<=b.low?b.lowBonus:0));
+      const strength=v.stats.reduce((total,z)=>total+z.value*(z.stat==='power' ? .4 : .2),0);
+      note((clan?'Members measures the strength of your kin. ':'')+s.label+' accounts for 40% of base strength. The other scores count for 20% each. The total before tier and leader bonuses is '+num(strength)+' / 100.');
+      if(b)note('At '+b.high+' or more, each vassal’s loyalty target gains '+b.highBonus+'. At '+b.low+' or less it falls by '+Math.abs(b.lowBonus)+'.');
+    }else if(id==='defense'){
+      const goods=tt.core['admin/goods']?.goodsDefense?.(st),chance=tt.core['admin/war_plot']?.catchChance;
+      if(Number.isFinite(goods)){
+        if(Number.isFinite(A.WAR_DEFENSE_MULT))line('Defending in war',n=>signed((n+goods)*A.WAR_DEFENSE_MULT));
+        if(Number.isFinite(A.SIEGE_DEFENSE_MULT))line('Holding the gates',n=>signed((n+goods)*A.SIEGE_DEFENSE_MULT));
+        note('War and siege bonuses apply when defending.'+(goods?' Stored goods add '+num(goods)+' to '+s.label+' for these bonuses.':' Storing goods can increase both bonuses.'));
+      }
+      if(chance)line('Catch a spy',n=>pct(chance({defense:n})));
+      base();
+      if(chance)note('The spy chance applies when you pay for a search. Stored goods do not improve it.');
+    }else if(id==='wealth'){
+      const full=L.pointsToStones?.(ctx,k,100),net=v.treasury?.net,stones=n=>qiRankNumber(n)+(Math.floor(n)===1?' stone':' stones');
+      if(Number.isFinite(net))field('Est. net / year',signed(net)+' stones');
+      if(full>0&&Number.isFinite(st.treasury)){
+        field('Full score at',stones(full));
+        const spare=st.treasury-full;
+        field(spare<0?'Needed for 100':'Above full reserve',stones(spare<0?Math.ceil(-spare):spare));
+        note('The score tracks your treasury up to 100. Extra stones remain available to spend. The trend on the card is for a full council term.');
+      }
+      base();
+      if(A.DEBT_POWER)note('If the treasury and goods sales cannot cover upkeep, you lose '+A.DEBT_POWER+' '+v.stats.find(r=>r.stat==='power').label+' per year of shortfall.');
+    }else return;
+    if(Number.isFinite(need))line('Next tier ≥ '+need,n=>n>=need?'Met':'Short');
+    return {rows,notes,compare,now:score(x),goal:compare?score(goal):null};
+  });
+}
+function qiEffPanel(v,s,d){
+  const h=tt.React.createElement,cell=(type,t,key,props)=>h(type,{key,...props},t);
+  const head=h('tr',null,cell('th',s.label+' effects','title',{scope:'col'}),
+    cell('th','Now '+d.now,'now',{scope:'col'}),d.compare&&cell('th','Target '+d.goal,'goal',{scope:'col'}));
+  const value=(t,i)=>cell('td',t,i,{className:t==='Short'||t.startsWith('−')?'qi-eff-low':t==='Inactive'?'qi-eff-off':''});
+  const rows=d.rows.map(([name,now,goal],i)=>h('tr',{key:i},cell('th',name,0,{scope:'row'}),
+    value(now,1),d.compare&&value(goal,2)));
+  return h('section',{key:'effects-'+v.key+s.stat,className:'qi-eff','data-qi-stat':s.stat},
+    h('table',{'aria-label':s.label+' effects'+(d.compare?' now and at target':'')},
+      h('thead',null,head),h('tbody',null,rows)),
+    ...d.notes.map((t,i)=>h('p',{key:i},t)));
+}
+function qiSetupEffects(handle){
+  const path='hud/screens/admin/AdminScreen',R=tt.React;
+  const hooks=handle.patchable('hud/').find(p=>p.path===path)?.names||[];
+  const known=v=>['sect','clan'].includes(v?.kind);
+  if(hooks.includes('StatSources'))handle.patch(path,'StatSources',base=>function(props){
+    const tree=base.apply(this,arguments),{s,view:v}=props;
+    if(!live||!known(v)||!s||!tree)return tree;
+    return safe('score effects',()=>{
+      const d=qiEffData(v,s);
+      if(!d||!Array.isArray(tree.props.children))return tree;
+      return R.cloneElement(tree,{key:'qi-'+v.key+s.stat,children:[qiEffPanel(v,s,d),...tree.props.children]});
+    },tree);
+  });
+  if(!hooks.includes('StatCell')||!hooks.includes('AdminHead'))return;
+  handle.patch(path,'AdminHead',base=>function(props){
+    const tree=base.apply(this,arguments),v=props.view;
+    if(!live||!known(v)||!Array.isArray(tree?.props.children))return tree;
+    return safe('score summaries',()=>R.cloneElement(tree,{children:tree.props.children.map(grid=>{
+      if(grid?.props?.className!=='ql-cs-luoi'||!Array.isArray(grid.props.children))return grid;
+      return R.cloneElement(grid,{children:grid.props.children.map(el=>{
+        const s=el?.props?.s;
+        if(!s||!v.stats.includes(s))return el;
+        const hint=qiEffSummary(s,v);
+        return hint?R.cloneElement(el,{qiEffHint:hint}):el;
+      })});
+    })}),tree);
+  });
+  handle.patch(path,'StatCell',base=>function(props){
+    const tree=base.apply(this,arguments);
+    if(!live||!props.qiEffHint||!Array.isArray(tree?.props.children))return tree;
+    return safe('score caption',()=>{
+      const children=tree.props.children.slice();
+      const i=children.findIndex(c=>c?.props?.className==='ql-vach');
+      children.splice(i<0?children.length:i,0,R.createElement('span',{key:'hint',className:'qi-eff-hint'+(props.qiEffHint.includes('−')?' qi-eff-low':'')},props.qiEffHint));
+      return R.cloneElement(tree,{children});
+    },tree);
+  });
+}
+
 const sheet = `
+.kd-xuong .qi-auto-grade{display:flex;align-items:center;justify-content:space-between;gap:3px 9px;flex-wrap:wrap;margin:2px 0 4px}
+.qi-auto-grade .ui-toggle{min-height:34px;font-weight:600;flex-shrink:0;margin:0}
+.qi-auto-grade .hud-phu{flex:1 1 auto;min-width:0;text-align:right;line-height:1.25;overflow-wrap:anywhere}
+
+.qi-unused-options{display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:.94em;margin:3px 0}
+.qi-unused-options>span{color:var(--muc-nhat,#63533c)}
+.ql-cs .qi-eff-hint{display:block;flex-basis:100%;font-size:13px;font-weight:600;color:var(--ad-xanh);line-height:1.3;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;margin:1px 0 3px}
+.ql-land .ql-cs .qi-eff-hint{margin:1px 0;font-size:12px}
+.ql-dau .qi-eff{margin:0 0 10px;padding:0 0 6px;border-bottom:1px solid var(--vien-trong);line-height:1.35;overflow-wrap:anywhere}
+.qi-eff table{width:100%;border-collapse:collapse;text-align:left;font-size:14px;font-variant-numeric:tabular-nums;color:var(--muc)}
+.qi-eff th,.qi-eff td{padding:4px 5px;text-align:right}
+.qi-eff th:first-child{text-align:left}
+.qi-eff thead{color:var(--ad-xanh);border-bottom:1px solid var(--vien-trong)}
+.qi-eff tbody th{font-weight:400}
+.qi-eff tbody td:nth-child(2){font-weight:700;color:var(--ad-xanh)}
+.qi-eff tbody tr:nth-child(odd){background:rgba(103,85,40,.07)}
+.ql-nguon .qi-eff p{margin:5px 3px 3px;font-size:13px}
+@media(max-width:370px){.qi-eff table,.ql-cs .qi-eff-hint{font-size:12px}.qi-eff th,.qi-eff td{padding:4px 2px}}
+.ql-land:has(.qi-eff-hint) .ui-modal-body{overflow-y:auto;display:block}
+.ql-land:has(.qi-eff-hint) .ql-body{display:block}
+.ql-land:has(.qi-eff-hint) .ql-pane,.ql-land .ql-nguon:has(.qi-eff){overflow:visible;max-height:none}
+.ql-land:has(.qi-eff-hint) .ql-ray{align-items:start}
+.ql-phone .ql-nguon:has(.qi-eff){scroll-margin-top:184px}
+.ql-wide .ql-nguon:has(.qi-eff){scroll-margin-top:94px}
+.ql-land .ql-nguon:has(.qi-eff){scroll-margin-top:60px}
+.ql-cs:has(.qi-eff-hint) .qi-eff-hint{text-wrap:balance}
+.ql-phone .ql-cs:has(.qi-eff-hint){display:flex;flex-direction:column;align-items:stretch}
+.ql-phone .ql-cs:has(.qi-eff-hint) .ql-vach{margin-top:auto}
+@media(max-width:370px){.ql-phone .ql-nguon:has(.qi-eff){scroll-margin-top:210px}}
+.ql-cs .qi-eff-hint.qi-eff-low,.qi-eff tbody tr td.qi-eff-low{color:var(--chu-do)}
+.qi-eff tbody tr td.qi-eff-off{color:var(--muc-nhat);font-weight:400}
+
+.ql-dau .qi-r-entry{margin:6px 0 7px;font-size:14px;line-height:1.25;min-width:0;font-variant-numeric:tabular-nums}
+.qi-r-entry .qi-r-open,.qi-r-entry .qi-r-optional{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:1px solid #ad9c7b;border-radius:0;text-align:left;padding:7px 10px;box-shadow:none;cursor:pointer;white-space:normal;color:#263f35;background:#f5f4e6;font:inherit;min-height:38px;overflow-wrap:anywhere}
+.qi-r-entry .qi-r-open{border-left:3px solid #285d4e;background:#e2e9dc}
+.qi-r-entry .qi-r-open small{display:block;font-size:13px;color:#423929;margin-top:3px}
+.qi-r-open>span+span{font-size:21px}
+.qi-r-entry .qi-r-optional{border-top:0;background:#fff3;color:#5b4832;font-size:13px}
+.qi-r-optional>span:first-child{font-weight:bold}
+.qi-r-entry button:active{background:#d5d4bc}
+dialog.qi-popup.qi-ranks{box-sizing:border-box;width:min(446px,calc(100vw - 14px));max-height:min(90dvh,805px);background:#f6f0de;padding:12px 14px 14px;text-align:left;overscroll-behavior:contain;font-size:14px;line-height:1.38;color:#302a22;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+dialog.qi-popup.qi-ranks[open]{display:flex;flex-direction:column;overflow:hidden}
+.qi-ranks *{box-sizing:border-box}
+.qi-ranks>.qi-popup-head{flex:none;gap:8px;min-width:0}
+.qi-ranks>.qi-popup-head b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qi-ranks>.qi-popup-head+div{min-height:0;display:flex;flex-direction:column}
+.qi-r-tabs{display:flex;gap:5px;margin:4px 0 8px;flex:none}
+.qi-r-tab{flex:1;padding:6px 3px;font:inherit;font-weight:bold;min-height:39px;min-width:0;background:#fff5;color:#584729;box-shadow:none;border:1px solid #b6a87f;border-radius:3px;cursor:pointer;white-space:normal}
+.qi-r-tab[aria-pressed=true]{color:#fffae8;background:#275c4b;border-color:#275c4b}
+.qi-r-body{overflow:auto;scrollbar-width:thin;min-height:0;overscroll-behavior:contain;touch-action:pan-y;padding-right:2px;padding-bottom:4px}
+.qi-r-body .qi-r-lead{padding:6px 0 0;font-size:18px;line-height:1.3;color:#513421}
+.qi-r-count{font-size:13px;color:#245445;font-weight:bold}
+.qi-r-heading,.qi-r-level{font-size:15px;color:#7f3424;border-bottom:1px solid #b29e74;padding:5px 0;margin:9px 0 5px;font-weight:bold}
+.qi-r-note,.qi-r-body small{font-size:13px;color:#584e40;line-height:1.37;display:block;margin:4px 0 7px}
+.qi-r-pair,.qi-r-level{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px}
+.qi-r-pair{padding:3px 0}
+.qi-r-pair>b{text-align:right;min-width:0}
+.qi-r-body .met{color:#1a5c49}.qi-r-body .missing{color:#933525}
+.qi-r-body .met>span,.qi-r-body .missing>span,.qi-r-stat span{font-weight:bold}
+.qi-r-stat{padding:3px 0}
+.qi-r-track{height:5px;background:#ddd2b9;border-radius:1px;overflow:hidden}
+.qi-r-track i{display:block;height:100%;background:currentColor}
+.qi-r-stat small{margin:2px 0}
+.qi-r-help,.qi-r-benefits{padding:6px 9px;background:#ece7d5;border-left:3px solid #8a7654;margin:6px 0}
+.qi-r-help div{margin:4px 0;font-size:13px}
+.qi-r-benefits{font-size:13px;border-left-color:#7a9180}
+.qi-r-benefits .qi-r-pair{padding:1px 0}
+.qi-r-level span{font-weight:normal;font-size:13px}
+.qi-r-level.current{background:#dee7d7;color:#194c3c;padding:6px}
+.qi-r-title{padding:6px 0;border-top:1px solid #beac89}
+.qi-r-title>.qi-r-pair{font-weight:bold;color:#723621}
+.qi-r-title>.qi-r-pair b{white-space:nowrap;flex:none;color:#362b1d}
+.qi-r-title small{margin:3px 0}
+.qi-r-title .qi-r-reward{color:#205848;font-weight:bold}
+.qi-r-title details{font-size:13px}
+.qi-r-title summary{cursor:pointer;padding:4px 0;text-decoration:underline}
+@media(max-height:520px){dialog.qi-popup.qi-ranks{max-height:96dvh;padding:6px 12px 9px}.qi-ranks>.qi-popup-head{padding-bottom:0}.qi-r-tab{min-height:34px}.qi-r-tabs{margin:3px 0}}
+
+.ql-dong-dau .qi-trust-open{display:inline-flex;align-items:center;justify-content:center;gap:5px;color:var(--muc,#302e26);font:inherit;min-height:34px;padding:3px 7px;background:#fff5;box-shadow:none;border:1px solid #9c815d99;border-radius:4px;cursor:pointer;white-space:nowrap}
+.qi-trust-open>span:last-child{font-size:19px;line-height:1;color:#805727}
+dialog.qi-vote-pop{background:#f5efdc;color:#322d24;width:min(465px,calc(100vw - 16px));padding:0 15px 15px;overflow-y:auto;overscroll-behavior:contain;font-size:14px;line-height:1.38;touch-action:pan-y;max-height:min(90dvh,800px);scrollbar-width:thin;text-align:left}
+.qi-vote-pop .qi-popup-head{position:sticky;top:0;z-index:2;background:#f5efdc;padding:10px 0 6px;gap:7px;border-bottom:1px solid #ac906972}
+.qi-vote-pop .qi-popup-head b{min-width:0;overflow-wrap:anywhere}
+.qi-vote-pop *{box-sizing:border-box}
+.qi-vote-pop .qi-v-count,.qi-v-score,.qi-v-brief,.qi-v-pair{display:flex;gap:4px 10px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.qi-v-score{gap:0 9px;justify-content:start}
+.qi-v-score>b{font-size:23px;font-variant-numeric:tabular-nums}
+.qi-v-score>span{font-weight:600;font-size:14px}
+.qi-v-count{margin:9px 0 5px}
+.qi-v-year,.qi-v-brief,.qi-v-who span{color:#60523d;font-size:13px}
+.qi-v-bar{background:#d7c9ac;height:7px;position:relative;border-radius:3px;margin:5px 0 7px}
+.qi-v-bar:before,.qi-v-bar:after{content:'';position:absolute;left:0;top:0;height:100%;width:var(--qy);border-radius:3px;background:#316052}
+.qi-v-bar:after{width:2px;background:#83291d;top:-2px;height:11px;left:calc(var(--qm) - 2px);border-radius:0}
+.qi-v-good{color:#195845}.qi-v-danger{color:#8d2820}.qi-v-amber{color:#8d5109}
+.qi-v-tabs,.qi-v-choices,.qi-v-ctls{display:flex;gap:5px;margin:12px 0 4px}
+.qi-v-tab,.qi-v-choice,.qi-v-pay,.qi-v-cancel{font:inherit;font-weight:600;line-height:1.2;cursor:pointer;min-width:0;flex:1;min-height:40px;color:#56452d;background:#fff7;border:1px solid #baa989;border-radius:4px;padding:4px 2px;white-space:normal;box-shadow:none}
+.qi-v-tab[aria-pressed=true],.qi-v-choice[aria-pressed=true],.qi-v-pay{color:#fff9e7;background:#24584b;border-color:#24584b}
+.qi-v-pay{flex:2;min-height:44px}.qi-v-pay:disabled{opacity:.5;cursor:default}
+.qi-v-choice{font-size:17px;min-height:53px}
+.qi-v-choice>span{display:block;font-size:13px;margin-top:3px;font-weight:400}
+.qi-v-heading{margin-top:13px;font-size:13px;font-weight:bold;color:#7a3322;border-bottom:1px solid #ae976e;padding-bottom:5px}
+dialog.qi-popup.qi-vote-pop{padding-top:0;background:#f5efdc}
+.qi-v-body{--qi-score:48px;--qi-vote:73px;--qi-info:40px;--qi-space:6px}
+.qi-v-key,.qi-v-primary{display:grid;grid-template-columns:minmax(0,1fr) var(--qi-score) var(--qi-vote);align-items:center;gap:var(--qi-space)}
+.qi-v-key{grid-template-columns:minmax(0,1fr) var(--qi-score) var(--qi-vote) var(--qi-info);color:#675137;font-size:12px;font-weight:600;margin-top:11px;padding:0 0 6px;border-bottom:1px solid #ae976e}
+.qi-v-key span:nth-child(2){white-space:nowrap}
+.qi-v-key span:not(:first-child),.qi-v-num,.qi-v-state{text-align:center}
+.qi-v-person{border-bottom:1px solid #a68f645c;display:grid;grid-template-columns:minmax(0,1fr) var(--qi-info);align-items:center;gap:0 var(--qi-space)}
+.qi-v-person .qi-v-primary,.qi-v-person .qi-v-info{min-height:49px;min-width:0;width:100%;font:inherit;color:inherit;white-space:normal;text-align:left;padding:5px 0;cursor:pointer;background:none;border:0;border-radius:4px;box-shadow:none}
+.qi-v-person .qi-v-info{display:grid;place-items:center;align-self:stretch}
+.qi-v-info>span{display:block;position:relative;width:21px;height:21px;border:1px solid #a58c67;border-radius:50%;color:#715331}
+.qi-v-info>span:before,.qi-v-info>span:after{content:'';position:absolute;left:8px;top:4px;width:3px;height:3px;border-radius:50%;background:currentColor}
+.qi-v-info>span:after{top:8px;height:7px;border-radius:1px}
+.qi-v-info[aria-expanded=true]>span{color:#fff9e7;background:#765637;border-color:#765637}
+.qi-v-who span,.qi-v-who b{display:block;overflow-wrap:anywhere;line-height:1.32}
+.qi-v-near .qi-v-who b{color:#1f594a;text-decoration:underline;text-decoration-color:#21665170;text-underline-offset:2px}
+.qi-v-primary.qi-v-return,.qi-v-person button:active{background:#27664d13}
+.qi-v-state{font-size:13px;font-weight:600}
+.qi-v-num{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.qi-v-extra{grid-column:1/-1}
+.qi-v-extra[hidden]{display:none}
+.ppl-card-info .qi-v-live{display:block;margin-top:5px;font-weight:600;font-size:13px;line-height:1.35;color:#195845;white-space:normal;background:#24584b0c;border-left:2px solid #356858;padding:4px 6px}
+.qi-v-extra,.qi-v-quote,.qi-v-alert,.qi-v-receipt{padding:8px 10px;background:#fff8;border-left:3px solid #a78142;line-height:1.5;margin:5px 0 8px;overflow-wrap:anywhere}
+.qi-v-extra{margin-top:0;font-size:13px}
+.qi-v-quote{margin-top:12px}
+.qi-v-quote b{font-size:16px}
+.qi-v-quote div,.qi-v-extra>div+div{margin-top:3px}
+.qi-v-alert{color:#85291f;background:#983c2710;border-color:#973d2b}
+.qi-v-receipt{color:#174d3d;background:#25584410;border-color:#36584c}
+.qi-v-pair{border-bottom:1px solid #a68f643e;padding:6px 0}
+.qi-v-detail{font-size:14px;line-height:1.43;margin:9px 0 0;overflow-wrap:anywhere}
+.qi-v-body>.qi-v-brief{margin-top:8px}
+@media(max-width:360px){.qi-v-tab{font-size:13px}.qi-v-body{--qi-space:3px;--qi-score:42px;--qi-vote:66px;--qi-info:36px}.qi-v-key{font-size:11px}.qi-vote-pop .qi-v-brief{font-size:12px}.qi-vote-pop .qi-v-count{gap:0 5px}}
+
+.qi-fund{margin:7px 0;padding:7px 9px;font-size:calc(13px * var(--co-chu,1));line-height:1.3;color:var(--muc);border:1px solid var(--vien-hud);border-top:2px solid var(--ngoc-luc);background:rgba(var(--ui-paper-rgb),.72);text-align:left;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.qi-fund-title{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 6px;font-size:1.1em}
+.qi-fund-title b,.qi-fund-status{color:var(--ngoc-luc)}
+.qi-fund-rates,.qi-fund-balance,.qi-fund-cost,.qi-fund-status{margin-top:3px}
+.qi-fund-cost strong,.qi-fund-balance strong{color:var(--chu-do)}
+.qi-fund .qi-fund-row{display:flex;align-items:stretch;gap:5px;margin-top:5px}
+.qi-fund .qi-fund-row button{display:flex;flex:1 1 0;min-width:0;max-width:none;min-height:36px;height:auto;flex-direction:column;align-items:center;justify-content:center;text-align:center;white-space:normal;overflow-wrap:anywhere;border:1px solid var(--vien-hud);background:rgba(var(--ui-paper-rgb),.92);font:inherit;line-height:1.18;padding:4px 2px;color:var(--muc);cursor:pointer;touch-action:manipulation}
+.qi-fund .qi-fund-row button:disabled{opacity:.65;cursor:default}
+.qi-fund .qi-fund-row button[aria-pressed=true]{color:var(--ngoc-luc);border-color:currentColor;background:rgba(var(--ui-jade-rgb),.09);font-weight:bold}
+.qi-fund .qi-fund-row button.qi-fund-confirm{color:#fff5dc;background:var(--chu-do);border-color:var(--chu-do);font-weight:bold}
+.qi-fund .qi-fund-row button:enabled:active{box-shadow:inset 0 0 0 1px currentColor}
+fieldset.qi-eye-native{min-inline-size:0}
+.qi-eye-native .dp-quy{flex-wrap:wrap;gap:5px}
+.qi-eye-native .dp-quy-tin{flex:1 1 160px}
+.qi-eye-native .dp-quy-nut{flex:0 1 auto;min-width:0;flex-wrap:wrap;gap:5px}
+@media(max-width:520px){
+  .qi-eye-native .dp-quy-tin,.qi-eye-native .dp-quy-nut,.qi-eye-native .dp-quy-nut>span{flex-basis:100%}
+  .qi-eye-native .dp-quy-nut .ui-segmented{width:100%;box-sizing:border-box}
+  .qi-eye-native .dp-quy-nut button{white-space:normal;height:auto;min-height:32px}
+  .qi-eye-native .dp-quy-nut>button{flex:1 1 auto}
+}
+.qi-fund-rates span{display:inline-block}
+
+.qi-cave-plan{margin:0 0 6px;line-height:1.25;color:var(--muc,#302e26);font-size:.97em}
+.qi-cave-plan .qi-cave-check{display:flex;gap:7px;align-items:center;min-height:35px;white-space:normal;cursor:pointer;touch-action:manipulation}
+.qi-cave-plan .qi-cave-check span{min-width:0;overflow-wrap:anywhere}
+.qi-cave-plan .qi-cave-check:focus-within{outline:1px solid currentColor}
+.qi-cave-plan small{display:block;line-height:1.25;font-size:.91em;color:var(--muc-nhat,#685741);margin:3px 0}
+.qi-cave-plan .qi-cave-sites{background:#245f4810;border-left:3px solid #35634e;padding:0 8px;color:#1e513f}
+.qi-cave-sites summary{cursor:pointer;font-weight:600;line-height:1.28;padding:8px 0}
+.qi-cave-sites>div{display:flex;flex-flow:column;line-height:1.32;overflow-wrap:anywhere;border-top:1px solid #41655544;padding:5px 0;font-size:.94em}
+.qi-cave-sites span{color:var(--muc,#302e26);font-variant-numeric:tabular-nums}
+.qi-cave-sites small{padding:0 0 7px}
+.qi-cave-fill{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.qi-cave-fill button{font:inherit;border:1px solid currentColor;background:#2868420a;color:#1e5846;min-height:36px;padding:3px 8px;cursor:pointer;touch-action:manipulation}
+.qi-cave-fill button:disabled{opacity:.55}
+.qi-cave-plan [role=status]{color:#1d5139}
+.qi-cave-plan .chu-do{color:#862e21}
+
+.qi-shared{display:flex;align-items:center;justify-content:space-between;gap:5px 8px;flex-wrap:wrap;margin:2px 0 6px;font-size:calc(13px * var(--co-chu,1));color:var(--muc);line-height:1.3}
+.qi-shared [role=group]{display:flex;gap:4px}
+.qi-shared button{font:inherit;min-height:35px;padding:4px 10px;border:1px solid var(--vien-hud);color:inherit;background:transparent;cursor:pointer}
+.qi-shared button[aria-pressed=true]{color:var(--ngoc-luc);border-color:currentColor;background:rgba(var(--ui-jade-rgb),.08);font-weight:700}
+.qi-shared summary{cursor:pointer;padding:7px 2px;color:var(--muc-nhat)}
+.qi-shared details[open],.qi-shared small{flex-basis:100%}
+.qi-shared-sites{max-height:17vh;overflow:auto;padding:3px 5px;background:rgba(var(--ui-jade-rgb),.06);overflow-wrap:anywhere}
+.qi-shared-sites div{padding:2px}
+.qi-shared small{color:var(--chu-do);font-size:inherit}
+.qi-shared-detail{font-size:calc(13px * var(--co-chu,1));line-height:1.3;color:var(--ngoc-luc);padding:3px 0 6px;overflow-wrap:anywhere}
+
+.qi-prep{margin:7px 0;border:1px solid var(--vien-hud);border-top:2px solid var(--ngoc-luc);background:rgba(var(--ui-paper-rgb),.7);font-size:calc(13px * var(--co-chu,1));line-height:1.26;color:var(--muc);overflow-wrap:anywhere}
+.qi-prep-heading,.qi-prep-name{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;column-gap:.35em}
+.qi-prep-heading{color:var(--muc);padding:6px 8px;background:rgba(var(--ui-jade-rgb),.085)}
+.qi-prep-heading strong{font-size:1.06em}
+.qi-prep-heading span,.qi-prep-name span,.qi-prep-state,.qi-prep-notes,.qi-prep-time{font-size:.94em}
+.qi-prep-name span{color:var(--muc-nhat);white-space:normal}
+.qi-prep-row,.qi-prep details{border-top:1px solid var(--vien-hud)}
+.qi-prep-row,.qi-prep summary{display:grid;grid-template-columns:1em minmax(0,1fr) auto;gap:5px;align-items:center;padding:6px 8px}
+.qi-prep-row .qi-prep-mark,.qi-prep-tech .qi-prep-mark{align-self:start;text-align:center}
+.qi-prep-mark,.qi-prep-better,.qi-prep-state{color:var(--chu-do)}
+.qi-prep-state,.qi-prep-better{display:block;margin-top:2px}
+.qi-prep [data-ready=true] .qi-prep-mark,.qi-prep [data-ready=true] .qi-prep-state{color:color-mix(in srgb,var(--ngoc-luc) 78%,var(--muc))}
+.qi-prep button{color:var(--ngoc-luc);background:rgba(var(--ui-jade-rgb),.065);border:1px solid currentColor;font:inherit;font-weight:700;min-height:36px;min-width:54px;padding:3px 6px;cursor:pointer}
+.qi-prep button:active{background:var(--ngoc-luc);color:var(--giay)}
+.qi-prep summary{cursor:pointer;list-style:none;min-height:34px}
+.qi-prep summary::-webkit-details-marker{display:none}
+.qi-prep summary:after{content:'›';font-size:1.2em;color:var(--muc-nhat)}
+.qi-prep details[open] summary:after{transform:rotate(90deg)}
+.qi-prep .qi-prep-aid summary{grid-template-columns:minmax(0,1fr) auto;font-size:.94em}
+.qi-prep-notes,.qi-prep-time{padding:0 8px 7px}
+.qi-prep-notes div+div{margin-top:4px}
+.qi-prep-time{padding-top:5px}
+
 .qi-place-filters{margin:0 0 6px;max-width:100%;min-width:0}
 .qi-place-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end}
 .qi-place-filters .hud-phu{display:block;margin:0 0 2px;line-height:1.25}
@@ -5220,6 +7721,10 @@ const sheet = `
 .qi-manor-score small{display:block;color:var(--chu-phu,#685c48);line-height:1.3}
 
 
+.qi-jobs{display:flex;flex-wrap:wrap;gap:3px;margin:3px 0 1px}
+.ql-dong .qi-job{display:inline-block;max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;color:var(--chu-do,#8c321e);background:color-mix(in srgb,currentColor 7%,transparent);border-inline-start:2px solid currentColor;padding:1px 6px;font-size:.79rem;font-weight:600;line-height:1.35}
+.ql-dong .qi-job[data-role=current]{color:var(--ad-xanh,#26734c)}
+.ql-dong .qi-job[data-role=duty]{color:var(--muc,#604e2d)}
 .qi-tribute-controls{display:flex;align-items:center;gap:6px;container-type:inline-size;container-name:tribute}
 .qi-tribute-controls .dg-cong{margin:0;flex:1;min-width:0}
 .dg-chu-hau .qi-tribute-controls span.qi-tribute-help{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;box-sizing:border-box;font:inherit;font-weight:600;font-size:.82rem;line-height:1.2;min-width:32px;min-height:34px;width:auto;height:auto;padding:2px 3px 2px 0;border:0;border-radius:0;background:none;color:var(--chu-do,#802a20);cursor:help;touch-action:manipulation}
@@ -5236,12 +7741,89 @@ const sheet = `
 .qi-tribute-tip tr[aria-current]{background:#ffffff1e;font-weight:700;color:#f7d391}
 
 
+.ui-trade-quantity .bo-dem>.qi-store-count{box-sizing:border-box;min-width:0;height:max(34px,var(--h-sm,30px));padding:1px 3px;border:1px solid var(--vien-muc,#947853);border-radius:3px;appearance:none;background:var(--nen-hud,#fffbef);color:var(--muc,#302e26);font:inherit;font-size:max(16px,1em);font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums;text-align:center;user-select:text;-webkit-user-select:text;touch-action:manipulation}
+.ui-trade-quantity .bo-dem>.qi-store-count:focus{outline:2px solid var(--ngoc-luc,#28644b);outline-offset:-2px}
+.ui-trade-quantity .bo-dem>.qi-store-count[aria-invalid=true]{outline:2px solid var(--chu-do,#913724);outline-offset:-2px}
+.ui-trade-detail-actions .qi-count-error{color:var(--chu-do,#913724);font-size:.88em;line-height:1.2;overflow-wrap:anywhere}
+.ui-trade-detail-controls>.ui-trade-detail-actions:has(.qi-count-error){flex-basis:100%}
+.ui-trade-detail:has(.qi-store-count) .ui-trade-detail-info{isolation:isolate}
+.ui-trade-quantity .bo-dem:has(.qi-store-count){min-width:0;max-width:100%;box-sizing:border-box;margin-left:0}
+@media(orientation:landscape) and (max-height:520px) and (min-width:600px){
+  .ui-trade-detail-controls:has(.qi-store-count){display:block;position:sticky;bottom:0;background:var(--giay);padding-top:3px}
+  .ui-trade-detail-controls:has(.qi-store-count) .ui-trade-detail-actions{position:static;border-top:0;padding:0}
+  .ui-trade-quantity:has(.qi-store-count){margin-top:0}
+  .ui-trade-quantity:has(.qi-store-count) .ui-trade-quantity-label{display:none}
+  .ui-trade-quantity .bo-dem:has(.qi-store-count){gap:2px}
+  .ui-trade-quantity .bo-dem:has(.qi-store-count)>button.nut-nho{padding:0 4px}
+}
+/* The soft keyboard can leave less than the game's minimum grid height. */
+@media(max-width:599px) and (max-height:610px){
+  .ui-trade-content.has-selection:has(.qi-store-count){grid-template-rows:minmax(0,1fr) minmax(0,min(42dvh,100%));row-gap:0}
+  .ui-trade-detail:has(.qi-store-count){min-height:0;max-height:none;padding-top:0}
+  .ui-trade-detail:has(.qi-store-count) .ui-trade-detail-info{overflow-y:auto;flex:1 1 auto;min-height:0;padding-bottom:0}
+  .ui-trade-detail-controls:has(.qi-store-count){padding-top:2px}
+  .ui-trade:has(.qi-store-count)>.ui-modal-footer{display:none}
+  .ui-trade:has(.qi-store-count) .ui-trade-quantity,.ui-trade:has(.qi-store-count) .ui-trade-detail-actions{margin-top:2px}
+}
+@media(max-width:599px) and (max-height:455px){
+  .ui-trade-body:has(.qi-store-count) .ui-trade-filters{display:none}
+}
+
+.km-tieu-de-trai:has(>.qi-set-switch){flex-wrap:wrap;min-width:0;flex:1 1 auto;max-width:100%}
+.hud-khung .km-tieu-de-trai .qi-set-rename{display:inline-flex;align-items:center;justify-content:center;padding:3px 9px;min-height:30px;font-size:calc(12px * var(--co-chu,1));letter-spacing:0;margin:0;cursor:pointer}
+.km-tieu-de-trai:has(>.qi-has-names) .qi-set-rename{margin-left:auto}
+.km-tieu-de-trai:has(>.qi-has-names) .km-ky-hieu-nut{margin-left:0}
+.km-tieu-de-trai .qi-set-switch.qi-has-names{order:3;flex:1 1 100%;width:100%;min-width:0;gap:3px}
+.qi-set-switch.qi-has-names>span{display:flex;flex:1 1 0;min-width:0}
+.qi-set-switch.qi-has-names>span:has(.km-bo-khoa){flex:0 0 33px}
+.hud-khung .qi-set-switch.qi-has-names .km-bo-nut{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:34px;width:100%;margin:0;padding:3px 5px;border-radius:3px;font-size:calc(12px * var(--co-chu,1));line-height:1.25}
+.qi-set-index{flex:none;font-variant-numeric:tabular-nums;opacity:.8}
+.qi-set-caption{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qi-set-switch .dang-chon .qi-set-caption{font-weight:700}
+dialog.qi-popup.qi-set-dialog{width:min(372px,calc(100vw - 18px));max-height:88dvh;padding:15px}
+.qi-set-form{display:grid;gap:12px;padding-top:6px;font-size:15px;line-height:1.35;text-align:left}
+.qi-set-form *{box-sizing:border-box}
+.qi-set-field{display:grid;grid-template-columns:54px minmax(0,1fr);gap:8px;align-items:center;min-width:0}
+.qi-set-field small{display:block;color:#20624b;font-size:12px;font-weight:700}
+.qi-set-field input{display:block;min-width:0;width:100%;padding:8px;min-height:42px;font:inherit;font-size:16px;color:#382e20;border:1px solid #988761;background:#fffcf1}
+.qi-set-help{font-size:13px;color:#655437}
+.qi-set-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:9px;border-top:1px solid #ae9c7c80}
+.qi-set-actions button{padding:7px 13px;min-height:42px;border:1px solid #958664;cursor:pointer;font:inherit;color:#493520;background:#fff6}
+.qi-set-actions .qi-set-save{background:#812e25;color:#fffaeb;border-color:#68231f;font-weight:700}
+.qi-set-form :focus-visible,.hud-khung .qi-set-rename:focus-visible{outline:2px solid #196753;outline-offset:2px}
+.qi-combat-sets b,.qi-layout-note,.qi-prep-tech{overflow-wrap:anywhere}
+@media(max-width:350px){.hud-khung .qi-set-switch.qi-has-names .km-bo-nut{padding-inline:3px;gap:4px}}
+
 .ui-trade-header .qi-keep-one{display:block;flex:1 1 100%;box-sizing:border-box;min-width:0;max-width:100%;padding:0 2px;white-space:normal;line-height:1.25}
 .qi-keep-one .ui-toggle{min-height:36px;cursor:pointer;touch-action:manipulation}
 .qi-keep-one .ui-toggle:focus-within{outline:1px solid currentColor;outline-offset:1px}
 .qi-keep-one small{display:block;font-size:.88em;color:var(--chu-phu,#655a48);margin:0 0 3px;overflow-wrap:anywhere}
 .qi-keep-one .chu-do{color:var(--chu-do,#782721)}
 
+
+.qi-hist{flex:1 1 100%;box-sizing:border-box;min-width:0;max-width:100%;border-block:1px solid #98795566;color:var(--muc,#302e26);text-align:left;font-size:inherit;line-height:1.35}
+.qi-hist summary{display:flex;align-items:center;gap:6px;min-height:36px;padding:1px 6px 1px 0;list-style:none;cursor:pointer;touch-action:manipulation}
+.qi-hist summary::-webkit-details-marker{display:none}
+.qi-hist summary::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 2px 4px 6px}
+.qi-hist[open] summary::after{transform:rotate(225deg);margin-top:6px}
+.qi-hist summary strong,.qi-hist-head b{color:var(--chu-do,#782721)}
+.qi-hist-state{margin-left:auto;color:#205b49;font-size:.94em}
+.qi-hist-body{padding:0 1px 8px;overflow-wrap:anywhere}
+.qi-hist .qi-hist-buttons,.qi-hist-head{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.qi-hist .qi-hist-buttons button{font:inherit;font-size:.96em;line-height:1.25;padding:5px 7px;min-height:34px;flex:1 0 auto;touch-action:manipulation;cursor:pointer}
+.qi-hist button:disabled{opacity:.48;cursor:default}
+.qi-hist .qi-hist-buttons button[aria-pressed=true],.qi-hist .qi-hist-buttons button.qi-hist-now{color:#fff8df;background:#81281f;border-color:#74231b}
+.hud-man-hoi .qi-pill-confirm{white-space:pre-line}.hud-man-hoi .qi-pill-confirm::first-line{font-weight:bold;color:#802523}.qi-hist .qi-hist-year .qi-hist-head b{color:#195944}
+.qi-hist .qi-hist-buttons button.qi-hist-delete{color:#802523;flex:0 0 auto}
+.qi-hist .qi-hist-buttons button.qi-hist-restore{color:#164b3d;font-weight:bold}
+.qi-hist p{margin:6px 0;font-size:.93em}
+.qi-hist-note{color:#782721}
+.qi-hist-note:empty{display:none}
+.qi-hist-card{padding:8px 0 4px;margin:6px 0 0;border-top:1px solid #98795566}
+.qi-hist-head{justify-content:space-between;font-size:.94em}
+.qi-hist time,.qi-hist-realm{color:#625342;font-size:.93em}
+.qi-hist-name{margin:2px 0}
+.qi-hist-card .qi-hist-buttons{margin-top:6px}
 
 .mod-ct .qi-overview{padding:0 0 0 1.1em;margin:3px 0 8px;line-height:1.35;list-style:disc outside;color:var(--muc,#302e26);white-space:normal}
 .mod-ct .qi-overview li{display:list-item;margin:0;padding:0;overflow-wrap:anywhere}
@@ -5333,6 +7915,11 @@ const sheet = `
 .qi-brew-source button{font:inherit;line-height:1.2;color:var(--muc,#302e26);border:1px solid #978b75;background:#fff6;min-height:38px;padding:5px 2px;cursor:pointer}
 .qi-brew-source button+button{margin-left:-1px}
 .qi-brew-source button[aria-pressed="true"]{background:#8b241b0e;position:relative;color:#812721;font-weight:bold;border-color:#812721;box-shadow:inset 3px 0 #812721}
+.qi-pen-origin{font-size:.94em;line-height:1.3;margin-top:3px;color:var(--ad-xanh,#216145);overflow-wrap:anywhere;white-space:normal}
+.qi-pen-origin.qi-blocked{color:var(--chu-do,#8c3221)}
+.qi-pen-origin small{display:block;color:var(--muc-nhat,#685c48);font-size:.96em}
+.qi-pen-help,.qi-pen-empty{line-height:1.35;color:var(--muc-nhat,#685c48);overflow-wrap:anywhere}
+.qi-pen-source{margin:2px 0}
 .qi-brew-portion{font-size:.93em;line-height:1.32;color:var(--muc,#302e26);margin-top:4px;overflow-wrap:anywhere}
 .qi-brew-portion span{font-weight:600;color:#28644e;margin-right:.4em}
 .qi-plan{margin:5px 0 8px;border:1px solid #a8987588;background:#fbf6e950;padding:0 9px;line-height:1.3;color:var(--muc,#302e26)}
@@ -5435,6 +8022,10 @@ button.qi-stock-icon[aria-expanded=true]{border-color:#205b49;box-shadow:inset 0
 
 .qi-plan .qi-clear{margin:5px 0;padding:0 8px;color:#782721}
 
+.estate-foot .qi-ready{min-width:0;line-height:1.25;overflow-wrap:anywhere}
+.estate-foot>.qi-ready+*,.estate-foot>.qi-ready+* button{flex-shrink:0;white-space:nowrap}
+@media(max-width:360px){.estate-foot:has(>.qi-ready){gap:5px}.estate-foot>.qi-ready+* button{padding-inline:6px}}
+.estate-foot .qi-ready small{display:block;font-weight:600;color:var(--muc,#403b32);margin-top:2px}
 .qi-tend-note{font-size:0.9em;line-height:1.3;color:var(--chu-phu,#685c48);margin-top:3px}
 .fd-ds .qi-stipend{display:block;padding:7px 0;margin:5px 0;border-block:1px solid #9177514d}
 .fd-ds .qi-stipend dt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -5448,6 +8039,25 @@ button.qi-stock-icon[aria-expanded=true]{border-color:#205b49;box-shadow:inset 0
 .mod-panel:has(.qi-targets) .mod-panel-dau{font-size:15px;color:var(--chu-do,#812620)}
 .mod-panel:has(.qi-targets) .mod-panel-dau .hud-phu{display:none}
 dialog.qi-popup{padding:12px;box-sizing:border-box;border:1px solid #796c4c;outline:1px solid #b9b196;outline-offset:-5px;background:#f1ecd9;color:var(--muc,#302e26);width:min(445px,calc(100vw - 20px));max-height:90dvh;overflow:auto;font-family:inherit;pointer-events:auto;box-shadow:0 8px 40px #18100952}
+.hud-tran button.qi-combat-sets{display:flex;flex:none;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:40px;margin:0;padding:5px 11px;white-space:normal;line-height:1.22;color:var(--muc,#382e20);border:1px solid var(--vien-hud,#978765);background:rgba(123,111,66,.065);font-size:calc(14px * var(--co-chu,1))}
+.hud-tran button.qi-combat-sets span{color:var(--chu-do,#862e25);font-weight:600}
+.qi-battle-list{display:grid;gap:8px;font-size:14px;text-align:left;line-height:1.35;overflow-wrap:anywhere}
+.qi-battle-hint{color:#62553d}
+.qi-battle-row{display:flex;align-items:center;justify-content:space-between;gap:6px;border:1px solid #b6ac91;background:#fffcf355;padding:9px}
+.qi-battle-active{border-color:#648573;background:#dce5d580}
+.qi-battle-active b{color:#265643}
+.qi-battle-stats{margin:2px 0}
+.qi-battle-skills{font-size:13px;color:#665437}
+.qi-battle-warn{color:#8c3221}
+.qi-battle-list button{min-height:42px;flex:none;cursor:pointer;font:inherit;font-weight:600;line-height:1.25;padding:6px 10px;border:1px solid #86795b;background:#fff7;color:inherit}
+.qi-battle-list button.qi-combat-pick{background:#7e2c24;color:#fffae9;border-color:#68231f}
+.qi-battle-list button:disabled{opacity:.6}
+.qi-battle-list button:focus-visible{outline:2px solid #196753;outline-offset:2px}
+@media(max-width:365px){.qi-battle-row{flex-direction:column;align-items:stretch}}
+.qi-battle-win{color:#28503e}
+.qi-battle-first{font-size:13px;color:#514737}
+.qi-battle-skills summary{cursor:pointer;min-height:24px;padding-top:3px}
+
 dialog.qi-popup::backdrop{background:#20181070}
 .qi-popup-head{display:flex;align-items:center;justify-content:space-between;padding:0 0 6px;color:#822520;font-size:17px}
 .qi-popup-head .qi-close{position:relative;color:#782721;padding:0;min-width:38px;min-height:36px;background:#fff5;border:1px solid #908771;cursor:pointer}
@@ -5718,12 +8328,353 @@ function decorate() {
     el.setAttribute('aria-label', ROW + ' ' + prognosis.value + '. ' + prognosis.detail);
   }
 }
+// Store complete native .vkt exports outside the game's slots and rollback
+// stores. Only a confirmed restore may call the game's importer.
+let qiSaveHistory;
+function qiAutosaves(){
+  const game=tt.game,base=ID+'.autosaves.1',pref=base+'.minutes';
+  const limits={recent:5,pill:1,be_quan:1,dot_pha:1,undo:2};
+  const names={year:'Game history',pill:'Before pill',be_quan:'Before seclusion',dot_pha:'Before breakthrough',undo:'Before restore',recent:'Autosave',manual:'Saved now'};
+  const unavailable='Autosaves unavailable. Check device storage or use Progress → Save.';
+  const invalid='The game could not verify this copy. Try a different save.';
+  const one='Autosaves are unavailable in One Life.';
+  const blocked='Finish the current action and resolve any save warnings first.';
+  const fault=text=>{throw new Error(text)};
+  const setting=()=>{const n=localStorage.getItem(pref);return ['0','1','5','10'].includes(n)?Number(n):5};
+  let minutes=safe('autosave preference',setting,0),rows=[],root,initialized=false;
+  let working=false,warning='',message='',timer,lastRun,lastAt=0,retryAfter=0,operation=Promise.resolve();
+  const epoch=r=>r&&JSON.stringify([r.banDo,r.seed,r.kiep,r.xuatPhat,r.namBatDau]);
+  const isTrial=()=>safe('save mode',()=>!!sessionStorage.getItem('tu-tien:mods.trial'),true);
+  function problem(restore=false,form=false){
+    const s=tt.state(),r=s.run;
+    if(game.oneLifeActive||r?.difficulty==='oneLife')return one;
+    if(isTrial())return 'Autosaves are paused on a test copy.';
+    if(game.locked||game.stepping||s.saveLock||s.saveFailed||s.saveWarning||s.error||
+       s.lostRun||game.heldRun||game.missingMods?.length||r?.ketThuc||s.summary||
+       s.realmSummary||s.realmOpportunityNotice||r?.tran||(!form&&game.busy)||
+       safe('startup check',()=>localStorage.getItem('tu-tien:mods.booting'),true))return blocked;
+    if(!r&&!restore)return 'Start or resume a life to make an autosave.';
+    return '';
+  }
+  // Each write, its read-back check and eviction share one transaction.
+  // Keep the list light even if late-game save files are large.
+  function open(){
+    return new Promise((resolve,reject)=>{
+      const req=indexedDB.open(base,1);
+      let stopped=false;
+      const fail=()=>{stopped=true;clearTimeout(wait);reject(Error(unavailable))};
+      const wait=setTimeout(fail,8000);
+      req.onerror=req.onblocked=fail;
+      req.onupgradeneeded=()=>{
+        req.result.createObjectStore('list',{keyPath:'id',autoIncrement:true});
+        req.result.createObjectStore('files');
+      };
+      req.onsuccess=()=>{
+        clearTimeout(wait);
+        if(stopped)req.result.close();else resolve(req.result);
+      };
+    });
+  }
+  async function db(mode,id,entry){
+    const conn=await open();
+    try{return await new Promise((resolve,reject)=>{
+      const tx=conn.transaction(['list','files'],mode==='read'?'readonly':'readwrite',
+        mode==='read'?undefined:{durability:'strict'});
+      const watch=setTimeout(()=>{try{tx.abort()}catch{}reject(Error(unavailable))},15000);
+      const list=tx.objectStore('list'),files=tx.objectStore('files');
+      let result;
+      tx.oncomplete=()=>{clearTimeout(watch);resolve(result)};
+      tx.onabort=()=>{clearTimeout(watch);reject(Error(unavailable))};
+      if(mode==='read'){
+        const req=id?files.get(id):list.getAll();
+        req.onsuccess=()=>{result=req.result};
+      }else if(mode==='delete'){
+        list.delete(id);files.delete(id);
+      }else{
+        const {text,...header}=entry;
+        const next=(request,fn)=>{
+          request.onsuccess=()=>{
+            try{fn(request.result)}catch{try{tx.abort()}catch{}reject(Error(unavailable))}
+          };
+        };
+        next(list.add(header),key=>{
+          next(files.add(text,key),()=>next(files.get(key),saved=>{
+            if(saved!==text){tx.abort();return}
+            next(list.getAll(),all=>{
+              const same=all.filter(x=>x.group===entry.group);
+              // Never evict the user's selected undo point to make room.
+              const trim=same.filter(x=>x.id!==id&&x.id!==key).slice(0,Math.max(0,same.length-limits[entry.group]));
+              for(const x of trim){list.delete(x.id);files.delete(x.id)}
+              result=all.filter(x=>!trim.includes(x));
+            });
+          }));
+        });
+      }
+    })}finally{conn.close()}
+  }
+  function verify(text,row){
+    const data=typeof text==='string'&&text&&tt.core.index.unpackSave(text);
+    const r=data?.run;
+    if(!data?.meta||data.suspect||r?.ketThuc||r?.difficulty==='oneLife'||r?.tran?.pvp||
+       (epoch(r)??null)!==row.life||(r?.nam??null)!==row.year||
+       (data.meta.saveSlot??null)!==row.slot||data.meta.kiep!==row.lives)fault(invalid);
+    return data;
+  }
+  // These are the game's own recent year marks. Read only complete,
+  // verified pairs from the current life. Never write to the rollback store.
+  const rollback=tt.src['game/rollback'],codec=tt.core['kernel/save'];
+  let years=[],searchRun,searchSlot;
+  const canFind=typeof rollback?.listYearMarks==='function'&&typeof codec?.parseStored==='function';
+  const sameGame=()=>!!searchRun&&searchRun===tt.state().run&&searchSlot===tt.state().meta.saveSlot;
+  async function findYears(){
+    const s=tt.state();
+    if(!canFind||problem()){message=problem()||'Year history unavailable.';return}
+    years=[];searchRun=s.run;searchSlot=s.meta.saveSlot;
+    const marks=await rollback.listYearMarks();
+    if(problem()||!sameGame()){message='Game changed. Please check again.';return}
+    for(const mark of marks.slice(0,3)){
+      try{
+        if(mark.kiep!==s.run.kiep||!Number.isInteger(mark.year)||!Number.isFinite(mark.at))continue;
+        let bad=false;
+        const parse=k=>typeof mark.data?.[k]==='string'?codec.parseStored(mark.data[k],k,()=>{bad=true}):null;
+        const r=parse(codec.KEY_RUN),m=parse(codec.KEY_META);
+        if(bad||!m||!r||r.ketThuc||r.tran?.pvp||r.difficulty==='oneLife'||r.difficulty!==s.run.difficulty||
+           m.saveSlot!==s.meta.saveSlot||m.kiep!==s.meta.kiep||epoch(r)!==epoch(s.run)||
+           r.nam>s.run.nam||Math.floor(r.nam)!==mark.year)continue;
+        const x=entryFor('year',r,m,tt.core.index.packSave(m,r),mark.at);
+        x.id='year-'+mark.year;
+        years.push(x);
+      }catch{} // An unusable year must not hide another valid record.
+    }
+    years.sort((a,b)=>b.year-a.year);
+    message=years.length?'Game history for this life. The newest year may match your current progress. Export any copies you want before restoring.':
+      'No matching years found in the game history for this life.';
+  }
+  function pillHint(){
+    if(game.oneLifeActive||tt.state().run?.difficulty==='oneLife')return 'One Life cannot be reloaded.';
+    if(isTrial())return 'Test copy. No backup will be made.';
+    return minutes?'Quiet Insight will try to save before use.':'Autosaves are off. Save first if you want a way back.';
+  }
+  async function beforePill(start){
+    const current=()=>start&&tt.state().run===start;
+    if(!current()||working)return false;
+    if(!minutes||game.oneLifeActive||start.difficulty==='oneLife'||isTrial())return true;
+    working=true;
+    try{
+      let saved=false;
+      await queue(async()=>{
+        if(!current()||problem(false,true))return;
+        await put('pill');saved=true;
+      });
+      if(!current())return false;
+      if(saved)return true;
+      return await mod.ui.confirm({title:'No backup was made',text:'Quiet Insight could not save this moment. Use the item anyway?',ok:'Use anyway'})&&current();
+    }catch{return false}finally{working=false;reset();render()}
+  }
+
+  function capture(kind){
+    const why=problem(kind==='undo',kind==='be_quan'||kind==='dot_pha'||kind==='pill');
+    if(why)fault(why);
+    const {run:r,meta}=tt.state();
+    return entryFor(kind,r,meta,game.exportSave(),Date.now());
+  }
+  function entryFor(kind,r,meta,text,at){
+    const entry={at,kind,group:kind==='manual'?'recent':kind,
+      name:r?(tt.core.index.personName?.(r.nhanVat)||r.nhanVat.ten):'Between lives',life:epoch(r)??null,year:r?.nam??null,
+      number:r?.kiep,lives:meta.kiep,slot:meta.saveSlot??null,
+      stones:r?.nhanVat?.linhThach,
+      realm:r?(tt.core.index.tenCanhGioi?.(r.nhanVat.canhGioi,r.nhanVat.tieuCanhGioi)||tt.core.index.canhGioi(r.nhanVat.canhGioi)?.ten):'',text};
+    verify(entry.text,entry);
+    return entry;
+  }
+  function report(e){
+    const detail=[one,blocked,invalid].includes(e?.message)?e.message:unavailable;
+    if(detail===unavailable)retryAfter=Date.now()+60000;
+    if(!warning)safe('autosave notification',()=>mod.ui.toast(detail));
+    warning=detail;
+  }
+  function queue(task){
+    operation=operation.then(task).catch(report).finally(()=>safe('autosave list',render));
+    return operation;
+  }
+  async function refresh(){
+    rows=await db('read');
+    if(!initialized){
+      const r=tt.state().run,x=rows.filter(a=>a.group==='recent').at(-1);
+      if(r&&x&&x.life===epoch(r)&&x.year===r.nam&&x.slot===(tt.state().meta.saveSlot??null)){
+        lastRun=r;lastAt=Math.min(x.at,Date.now());
+      }
+      initialized=true;warning='';
+    }
+    plan();
+  }
+  async function put(kind,protect){
+    const before=tt.state().run,entry=capture(kind);
+    rows=await db('write',protect,entry);
+    retryAfter=0;
+    if(entry.group==='recent'){lastRun=before;lastAt=entry.at}
+    warning='';
+    if(kind==='manual')message='Saved on this device.';
+  }
+  // Throttle by real time, not number of actions or in-game years. No
+  // repeat writes for idle characters. An unsafe period defers the timer.
+  function plan(){
+    if(timer||!minutes||!initialized||working)return;
+    const r=tt.state().run;
+    if(!r||r===lastRun||r.ketThuc||r.difficulty==='oneLife'||game.locked||isTrial())return;
+    const due=Math.max(retryAfter,epoch(r)===epoch(lastRun)?lastAt+minutes*60000:0);
+    timer=setTimeout(()=>{
+      timer=null;
+      if(!minutes||working||document.hidden||tt.state().run===lastRun)return;
+      if(problem()){
+        if(game.stepping||safe('autosave startup',()=>localStorage.getItem('tu-tien:mods.booting')))plan();
+        return;
+      }
+      queue(async()=>{
+        if(!minutes||working||problem()||tt.state().run===lastRun)return;
+        try{await put('recent')}catch(e){retryAfter=Date.now()+60000;report(e)}
+        plan();
+      });
+    },Math.max(650,due-Date.now()));
+  }
+  function reset(){clearTimeout(timer);timer=null;plan()}
+  function changed(s,prev){
+    if(!minutes||working)return;
+    const r=s.run,old=prev?.run,kind=r?.active?.waiting?.kind;
+    if((kind==='be_quan'||kind==='dot_pha')&&kind!==old?.active?.waiting?.kind&&Date.now()>=retryAfter&&
+       r&&old&&epoch(r)===epoch(old)&&!problem(false,true)){
+      // Save only the game's actual pending preparation screen. Do not
+      // synthesize encounters or interrupt the native choice transaction.
+      queue(async()=>{
+        if(minutes&&!working&&tt.state().run===r&&!problem(false,true))await put(kind);
+      });
+    }
+    if(r!==old&&epoch(r)!==epoch(old))reset();else plan();
+  }
+  const date=x=>new Date(x.at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const label=x=>x.name+(x.life?' · Life '+x.number+' · Year '+Math.floor(x.year):' · '+x.lives+' lives');
+  async function restore(x,text){
+    const start=tt.state(),data=verify(text,x);
+    if(problem(true)){message=problem(true);return}
+    const different=x.slot!==(start.meta.saveSlot??null);
+    if(!await mod.ui.confirm({title:'Restore this save?',text:label(x)+' · '+date(x)+'. '+
+       (different?'This copy comes from a different slot. ':'')+
+       (x.kind==='year'?'Restoring may remove newer game year records. ':'')+
+       'It will replace the current slot, including progress across lives. A copy of your current progress will be kept under Before restore.',ok:'Restore'}))return;
+    const stillCurrent=()=>!problem(true)&&root?.isConnected&&root.open&&tt.state().run===start.run&&tt.state().meta===start.meta;
+    if(!stillCurrent()){message='Progress changed. Choose the save again.';return}
+    await put('undo',x.id);
+    if(!stillCurrent()){message='Progress changed. Choose the save again.';return}
+    const error=game.importSave(text),s=tt.state();
+    if(error){message=String(error);return}
+    lastRun=s.run;lastAt=Date.now();
+    if(s.saveFailed||s.saveWarning||s.saveLock||epoch(s.run)!==epoch(data.run)||s.run?.nam!==data.run?.nam||s.meta.kiep!==data.meta.kiep||s.meta.saveSlot!==start.meta.saveSlot){
+      warning='Restore could not be confirmed. Keep the Before restore copy and check Progress.';
+      mod.ui.toast(warning);return;
+    }
+    tt.hud.getState().moCauHinh(false);
+    mod.ui.toast('Restored '+label(x)+'.');
+  }
+  async function action(key,x){
+    if(working)return;
+    working=true;message='';render();
+    await queue(async()=>{
+      if(key==='find')return findYears();
+      if(key==='retry'){
+        await refresh();
+        if(minutes&&!problem()&&tt.state().run!==lastRun)await put('recent');
+        else if(!warning)message='History updated.';
+        else message='Use Save now when you are ready to retry.';
+        return;
+      }
+      if(key==='now'){if(problem())message=problem();else await put('manual');return}
+      if(key==='delete'){
+        if(await mod.ui.confirm({title:'Delete this copy?',text:label(x)+' · '+date(x)+'. This removes only this local backup. It cannot be undone.',ok:'Delete'})){
+          await db('delete',x.id);await refresh();if(warning===invalid)warning='';message='Backup removed.';
+        }
+        return;
+      }
+      if(x.kind==='year'&&(!sameGame()||problem()||!years.includes(x))){message='Check the earlier years again.';return}
+      const text=x.kind==='year'?x.text:await db('read',x.id);
+      if(key==='restore')return restore(x,text);
+      verify(text,x);
+      if(game.oneLifeActive||isTrial())return;
+      const file='Quiet-Insight-'+new Date(x.at).toISOString().replace(/[:.]/g,'-')+'.vkt';
+      const result=await tt.src['hud/saveFile'].deliverFile(file,text);
+      message=result?.text||'Export cancelled.';
+      if(result?.text)mod.ui.toast(message);
+    });
+    working=false;reset();render();
+  }
+  function add(parent,tag,cls,text){
+    const el=document.createElement(tag);el.className=cls;
+    if(text!=null)el.textContent=text;
+    parent.appendChild(el);return el;
+  }
+  function button(parent,label,key,fn,disable=false){
+    const el=add(parent,'button','qi-hist-'+key,label);
+    el.type='button';el.disabled=working||disable;el.onclick=fn;return el;
+  }
+  function render(){
+    if(!root?.isConnected)return;
+    const badge=root.querySelector('.qi-hist-state');
+    const issue=problem(true);
+    badge.textContent=warning?'Check saves':issue===one?'One Life':minutes?'Every '+minutes+' min':'Off';
+    if(!root.open)return;
+    const panel=root.querySelector('.qi-hist-body');
+    panel.replaceChildren();
+    const choices=add(panel,'div','qi-hist-buttons');
+    for(const v of [0,1,5,10]){
+      const b=button(choices,v?v+' min':'Off','choice',()=>{
+        try{localStorage.setItem(pref,String(v));minutes=v;message=v?'':'Automatic copies paused. Your history is kept.';reset()}
+        catch{message='Could not save the interval.'}
+        render();
+      });
+      b.setAttribute('aria-pressed',String(minutes===v));
+    }
+    add(panel,'p','qi-hist-help','All slots share five recent saves, including Save now. Pill use, Seclusion and Breakthrough each keep a separate copy. Export to keep a file outside the game.');
+    const tools=add(panel,'div','qi-hist-buttons');
+    button(tools,'Save now','now',()=>action('now'),!!problem());
+    if(canFind)button(tools,'Find earlier years','find',()=>action('find'),!!problem());
+    if(warning===unavailable)button(tools,'Retry','retry',()=>action('retry'));
+    const note=warning?[warning,message].filter(Boolean).join(' '):message||issue||(!rows.length?(initialized?'No copies yet.':'Checking saves…'):'');
+    add(panel,'p','qi-hist-note',note).setAttribute('role','status');
+    for(const x of [...(sameGame()?years:[]),...[...rows].reverse()]){
+      const card=add(panel,'section','qi-hist-card');card.dataset.id=x.id;
+      if(x.kind==='year')card.classList.add('qi-hist-year');
+      const head=add(card,'div','qi-hist-head');
+      add(head,'b','',names[x.kind]);add(head,'time','',date(x));
+      add(card,'div','qi-hist-name',label(x));
+      if(x.realm)add(card,'div','qi-hist-realm',x.realm+(Number.isFinite(x.stones)?' · '+x.stones.toLocaleString('en-US',{maximumFractionDigits:0})+' stones':'')+(x.slot!==(tt.state().meta.saveSlot??null)?' · Different slot':''));
+      const buttons=add(card,'div','qi-hist-buttons');
+      for(const [key,title] of [['restore','Restore'],['export','Export'],['delete','Delete']])
+        if(key!=='delete'||x.kind!=='year')button(buttons,title,key,()=>action(key,x),key==='restore'?!!issue:key==='export'&&(issue===one||isTrial()));
+    }
+  }
+  function mount(){
+    const input=document.querySelector('.hud-cau-hinh-chon input[type=file]');
+    const row=input?.closest('.hud-cau-hinh-hang');
+    if(!row||root?.parentElement===row)return;
+    root=add(row,'details','qi-hist');
+    const summary=add(root,'summary','');
+    add(summary,'strong','','Autosaves');add(summary,'span','qi-hist-state');
+    add(root,'div','qi-hist-body');
+    root.ontoggle=()=>{if(root.open){message='';render();queue(refresh)}else{years=[];searchRun=null}};
+    render();
+  }
+  if(!isTrial())queue(refresh);
+  tt.subscribe(changed);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)reset()});
+  tt.hud.subscribe((state,prev)=>{if(prev?.cauHinhMo&&!state.cauHinhMo){years=[];searchRun=null}});
+  return {mount,pillHint,beforePill};
+}
+
 function attach() {
   const style = document.createElement('style');
   style.id = 'quiet-insight-styles';
   style.textContent = sheet;
   document.head.appendChild(style);
-  const selector=trialCard+',.bnv,.bnv-tt,.mod-ct>.mota,'+badgeTargets;
+  const selector=trialCard+',.bnv,.bnv-tt,.mod-ct>.mota,.hud-cau-hinh-chon input[type=file],'+badgeTargets;
   let pending = false;
   function plan() {
     if (pending) return;
@@ -5734,6 +8685,7 @@ function attach() {
       safe('Trials bar',updateTrials);
       safe('delivery notice',updateDeliveryNotice);
       safe('mod overview',qiModOverview);
+      safe('autosave controls',()=>qiSaveHistory?.mount());
       safe('character panel',decorate);
       safe('resource badges',decorateItems);
       safe('brewing indicators',qiStyleBrews);
@@ -5859,6 +8811,1287 @@ function addPlace(host) {
   const stop=tt.subscribe(render);
   return ()=>{stop?.();badge?.remove();};
 }
+// A battle already has its own copy of the player when the intro opens.
+// Rebuild that copy through the same native setup, without starting a turn,
+// repeating encounter events or changing the run's random streams.
+function qiCombatKey(run,s){
+  if(!run||run.ketThuc||!s||s.daGiaoChien!==false||s.hiep!==1||s.ketThuc||
+     s.devTest||s.spectate||s.pvp||s.req?.xem||!s.req?.enemyId)return;
+  const tower=s.req.tower;
+  if(tower){
+    if(!run.active&&run.tower?.week===tower.week&&run.tower?.active?.floor===tower.floor)
+      return 'vo_nhai_uyen:'+tower.week+':'+tower.floor+':tran';
+    return;
+  }
+  const enc=run.active,w=enc?.waiting;
+  if(!enc?.done&&w?.kind==='combat'&&w.data?.enemyId===s.req.enemyId)
+    return 'tran:'+enc.id+':'+s.req.enemyId;
+}
+function qiCombatRebuild(ctx,s,key){
+  const L=tt.core.index,run=ctx.run,stream=run.rngKeys?.[key];
+  if(!Number.isInteger(stream))return;
+  // Setup draws the battle seed once. The battle's own rng has since
+  // advanced for enemy gear and intent. Replay the last draw on a local
+  // copy using the game's fixed-step RNG, including after a save reload.
+  const step=new L.Rng(0);step.next();
+  const local=new L.Rng((stream-step.state)>>>0);
+  let called=false;
+  const replay={...ctx,run:Object.create(run,{tran:{value:undefined}}),
+    rng:new L.Rng(ctx.rng.state),rngFor:k=>{
+      if(called||k!==key)throw Error('Missing stored battle setup');
+      called=true;return local;
+    }};
+  const next=s.req.tower?L.towerFightPreview(replay,s.req.tower.week):
+    L.batDauTran(replay,structuredClone(s.req));
+  if(!called||local.state!==stream||replay.rng.state!==ctx.rng.state||!next||
+     qiCombatKey(run,next)!==key||JSON.stringify(next.req)!==JSON.stringify(s.req))return;
+  if(next.dich.some(d=>d.ma===s.mucTieu))next.mucTieu=s.mucTieu;
+  // The original encounter already delivered any queued mod events.
+  delete next.modQueue;
+  return next;
+}
+function qiCombatCandidate(ctx,i){
+  const n=ctx.run.nhanVat,L=tt.core.index,slot=L.loadoutsOf(n)[i];
+  if(!slot?.pieces?.length)return {reason:'Empty set'};
+  const v=L.previewLoadout(n,ctx.content,i);
+  if(!v.ok)return {reason:v.reason||'Cannot equip this set'};
+  if(v.skipped?.length){
+    const miss=v.skipped[0],name=ctx.content.items.get(miss.item)?.ten||'Piece';
+    return {reason:'Incomplete · '+name+' ('+miss.reason+')'+(v.skipped.length>1?' and '+(v.skipped.length-1)+' more':'')};
+  }
+  if(!v.pieces?.length||v.pieces.length!==slot.pieces.length)return {reason:'Incomplete set'};
+  return v;
+}
+function qiCombatCommit(run,s,key,i,plan){
+  const L=tt.core.index,fail='The battle changed. Close this window and check again.';
+  if(!live||tt.state().run!==run||run.tran!==s||qiCombatKey(run,s)!==key)return fail;
+  let done=false;
+  tt.game.actKinhMach(ctx=>{
+    const r=ctx.run,n=r.nhanVat,b=r.tran;
+    if(qiCombatKey(r,b)!==key||L.activeLoadout(n)===i)return fail;
+    const v=qiCombatCandidate(ctx,i);
+    if(v.reason)return v.reason;
+    // Scope the usual menu-busy check to this single pre-fight action.
+    // Never remove the encounter or change which other actions are allowed.
+    const err=L.switchLoadout({...ctx,run:Object.create(r,{active:{value:undefined}})},i);
+    if(err)return err;
+    if(L.activeLoadout(n)!==i||JSON.stringify(n.kinhMach.manh)!==JSON.stringify(v.pieces))return fail;
+    const next=qiCombatRebuild(ctx,b,key);
+    if(!next||JSON.stringify(next)!==plan)return fail;
+    r.tran=next;done=true;
+  });
+  if(!done||tt.state().error)return tt.state().error||fail;
+}
+// Limit forecasts to the same information the native intro makes visible.
+function qiCombatOutlook(body,battle){
+  if(!(tt.core['combat/view']?.mucThanThuc?.(battle)>0))return;
+  const result=tt.core['combat/autoCombat']?.moPhongTran?.(battle,tt.content);
+  if(!result)return;
+  const rounds=result.nHiep+(result.nHiep===1?' round':' rounds');
+  const loss=Math.round(result.khiHuyetMat);
+  const line=result.thang?'Win in '+rounds+(loss>0?' · ~'+loss+' vitality lost':''):
+    result.ketQua?.enemyFled?'Enemy flees in '+rounds:'Victory unlikely';
+  qiNode(body,'div',result.thang?'qi-battle-win':'qi-battle-warn','Forecast · '+line);
+  const fallen=(result.ketQua?.familiars||[]).filter(x=>x.fell)
+    .map(x=>battle.familiars?.find(y=>y.familiarId===x.id)?.name).filter(Boolean);
+  if(fallen.length)qiNode(body,'div','qi-battle-warn','May fall: '+fallen.join(', '));
+}
+// The native picker hides buttons only. Keep every equipped skill in
+// the forecast and identify hidden copies by the game's occurrence key.
+function qiBattleSkills(unit){
+  const skills=unit.chieu;
+  const keys=safe('battle skill visibility',()=>{
+    const key=tt.src?.['hud/screens/combat/skillBar']?.HIDDEN_SKILLS_KEY;
+    const hidden=key&&tt.state().meta?.settings?.[key];
+    const lookup=tt.core['combat/playerAutomation']?.skillKeys;
+    if(!Array.isArray(hidden)||!hidden.length||typeof lookup!=='function')return;
+    const ids=lookup(skills);
+    return new Set(skills.filter(s=>hidden.includes(ids.get(s.id))));
+  });
+  return skills.filter(s=>s.ten).map(s=>s.ten+(keys?.has(s)?' (hidden)':''));
+}
+
+function qiCombatPicker(run,s,key){
+  qiModal('Meridian sets',(host,dialog)=>{
+    host.className='qi-battle-list';
+    const L=tt.core.index,n=run.nhanVat,active=L.activeLoadout(n);
+    const unavailable='Could not verify this opening. Your set is unchanged.';
+    const info=qiNode(host,'div','qi-battle-hint','Switch sets without taking a turn. The new set stays equipped after battle.');
+    info.setAttribute('role','status');
+    // A private draft isolates even native familiar and item-set checks.
+    const rows=safe('battle set comparison',()=>read(ctx=>{
+      const draft=tt.core['kernel/draft']?.createDraft||structuredClone;
+      const r=draft(run),view={...ctx,run:r,meta:draft(tt.state().meta),enc:r.active,
+        readCache:new Map(),sharedCache:new Map(),modEvents:[],noticeLines:[]};
+      const base=qiCombatRebuild(view,s,key);
+      if(!base||JSON.stringify(base)!==JSON.stringify(s))return;
+      const sets=L.loadoutsOf(n);
+      return sets.map((slot,i)=>{
+        if(i===active)return {i,b:s};
+        const v=qiCombatCandidate(ctx,i);
+        if(v.reason)return {i,reason:v.reason};
+        return safe('battle set '+(i+1),()=>{
+          const nv=structuredClone(n);
+          nv.kinhMach.manh=v.pieces.map(p=>({...p}));nv.kinhMach.activeLoadout=i;
+          const local={...view,run:Object.create(r,{nhanVat:{value:nv},log:{value:[]}}),readCache:new Map(),sharedCache:new Map()};
+          const back=L.syncFamiliarSlots(local);
+          const b=qiCombatRebuild(local,s,key);
+          return b?{i,b,back}:{i,reason:unavailable};
+        },{i,reason:unavailable});
+      });
+    }));
+    if(!rows){info.textContent=unavailable;return}
+    const warn=message=>{info.textContent=message;info.classList.add('qi-battle-warn');dialog.scrollTop=0};
+    for(const {i,b,reason,back} of rows){
+      const now=i===active,name='Set '+(i+1);
+      const card=qiNode(host,'div','qi-battle-row'+(now?' qi-battle-active':''));
+      const body=qiNode(card,'div','qi-battle-summary');
+      qiNode(body,'b','',qiSetLabel(i+1,run)+(now?' · Active':''));
+      if(!b){qiNode(body,'div','qi-battle-warn',reason);continue}
+      const unit=b.ta;
+      qiNode(body,'span','qi-battle-first',b.diTruoc==='ta'?' · You act first':' · Enemy acts first');
+      safe('set battle forecast',()=>qiCombatOutlook(body,b));
+      qiNode(body,'div','qi-battle-stats',rounded(unit.khiHuyet,1)+' vitality · '+rounded(unit.linhLuc,1)+' spirit · '+rounded(unit.toc,1)+' speed');
+      const skills=qiBattleSkills(unit);
+      if(skills.length>3){
+        const list=qiNode(body,'details','qi-battle-skills');
+        qiNode(list,'summary','',skills.length+' skills');
+        qiNode(list,'div','',skills.join(' · '));
+      }else qiNode(body,'div','qi-battle-skills',skills.join(' · ')||'Basic attack only');
+      if(unit.diemNghich>0)qiNode(body,'div','qi-battle-warn',unit.diemNghich+' Discord');
+      if(back?.length)qiNode(body,'div','qi-battle-warn','Returns to familiar bag: '+back.join(', '));
+      if(now)continue;
+      const plan=JSON.stringify(b);
+      const pick=qiButton(card,'Use '+name,()=>{
+        if(pick.disabled||!dialog.open)return;
+        pick.disabled=true;
+        const error=safe('switch battle set',()=>qiCombatCommit(run,s,key,i,plan),unavailable);
+        if(error){warn(error);return}
+        dialog.close();
+      },'qi-combat-pick');
+      pick.dataset.set=String(i+1);
+    }
+    qiButton(host,'Keep Set '+(active+1),()=>dialog.close(),'qi-battle-keep');
+  });
+}
+function qiSetupCombatSets(handle){
+  const path='hud/screens/combat/CombatIntro',L=tt.core.index,R=tt.React;
+  if(typeof R.useSyncExternalStore!=='function'||!handle.patchable(path).some(f=>f.path===path&&f.names?.includes('CombatIntro'))||
+     !['loadoutsOf','activeLoadout','previewLoadout','switchLoadout','Rng','batDauTran','syncFamiliarSlots'].every(x=>typeof L[x]==='function')||
+     typeof structuredClone!=='function')return;
+  handle.patch(path,'CombatIntro',original=>function(props,...rest){
+    const ready=R.useSyncExternalStore(watchEstate,()=>live);
+    const tree=original.call(this,props,...rest);
+    if(!ready)return tree;
+    return safe('battle set button',()=>{
+      const s=props.s,run=tt.state().run,key=qiCombatKey(run,s),parts=tree?.props?.children;
+      if(!key||typeof tt.game.actKinhMach!=='function'||run.tran!==s||L.loadoutsOf(run.nhanVat).length<2||!Array.isArray(parts)||
+         (s.req.tower&&typeof L.towerFightPreview!=='function'))return tree;
+      const at=parts.findIndex(el=>el?.props?.className?.includes('tran-vao-hanh-dong'));
+      if(at<0)return tree;
+      const label='Meridians · '+qiSetLabel(L.activeLoadout(run.nhanVat)+1,run);
+      const button=R.createElement('button',{type:'button',key:'qi-meridians',className:'qi-combat-sets',
+        'aria-haspopup':'dialog',onKeyDown:e=>e.stopPropagation(),
+        onClick:e=>{e.stopPropagation();if(tt.state().run===run)safe('battle sets',()=>qiCombatPicker(run,s,key))}},
+        R.createElement('b',null,label),R.createElement('span',null,'Change ›'));
+      return R.cloneElement(tree,{},...parts.slice(0,at),button,...parts.slice(at));
+    },tree);
+  });
+}
+
+// Sect leadership. Leadership approval can change many times in one sit.
+// A plot is a decision point, not a change to an elder's vote or to trust.
+let qiCouncilReady=false,qiEvacReady=false;
+const qiSectLeader=st=>st?.kind==='sect'&&st.role==='head';
+function qiPlotWarning(st) {
+  const due=st.plot?.deadline??st.councilNext;
+  return 'The elders are plotting against you. Face them at sect headquarters'+
+    (Number.isFinite(due)?' before the council in '+Math.floor(due):' before the next council')+'.';
+}
+function qiCouncilNote(ctx){
+  if(!qiCouncilReady&&!qiEvacReady)return;
+  const leader=qiTreasuryHead(ctx,'sect');
+  if(!leader)return;
+  const st=leader.st,h=tt.React.createElement,L=tt.core.index;
+  const support=L.trust?.(ctx,leader.key);
+  const tally=support?.total>0?'Trust '+support.yes+'/'+support.total+(support.majority?'':' · No majority'):'';
+  const due=Number.isFinite(st.councilNext)?'Council in '+Math.floor(st.councilNext):'';
+  const text=st.plot?qiPlotWarning(st):qiCouncilReady?
+    'A plot will end seclusion early. Return to face the elders before the next council.':
+    'Automatic interruption is off. An unanswered plot can cost you the seat.';
+  const manor=qiEvacReady&&qiReturnAddress(ctx,st.seatSlot);
+  const capacity=manor?L.khoSucChua(manor.dest):0;
+  const open=manor?Math.max(0,capacity-Object.keys(manor.dest.kho).length):0;
+  const address=manor&&(L.tenNoi?.(ctx,ctx.run,manor.home)||'Manor');
+  const detail=manor?'If deposed, goods go to '+address+' ('+open+' free '+(open===1?'slot':'slots')+'), then your pouch.':
+    'If deposed, check your pouch for returned goods.';
+  return h('section',{key:'qi-council',className:'qi-prep','aria-label':'Sect leadership'},
+    h('div',{className:'qi-prep-heading'},h('strong',null,'Sect leadership'),h('span',null,[tally,due].filter(Boolean).join(' · '))),
+    h('div',{className:'qi-prep-notes',style:{paddingTop:6}},
+      h('div',{className:st.plot?'qi-prep-state':undefined},text),qiEvacReady&&h('div',null,detail),qiCouncilReminder(ctx,st,leader.key)));
+}
+function qiSectHooks(handle,list) {
+  const hooks=handle.patchable('core/');
+  return list.every(([path,...names])=>hooks.some(p=>p.path===path&&names.every(k=>p.names?.includes(k))));
+}
+function qiSetupCouncilWatch(handle){
+  if(handle.options?.council_alarm===false)return;
+  const path='core/progress/be_quan',reg='core/admin/regime';
+  if(!qiSectHooks(handle,[[path,'chuanBiBeQuan','nhapDinhSteps','ngoiDinh'],[reg,'startPlot','resolvePlot']]))return;
+  const sessions=new WeakMap();
+  const pending=ctx=>live&&ctx?.run&&!ctx.run.ketThuc&&
+    Object.values(ctx.run.admin||{}).find(s=>qiSectLeader(s)&&s.plot);
+  handle.patch(path,'chuanBiBeQuan',original=>function(ctx,...args){
+    const quote=original.apply(this,arguments),st=pending(ctx);
+    return qiCouncilReady&&quote&&st?{...quote,chan:qiPlotWarning(st).replace(/\.$/,'')}:quote;
+  });
+  // Track just the two meditation entry points, including continuation and
+  // item refining. Lectures, travel, scheduled crafting and combat stay native.
+  for(const method of ['nhapDinhSteps','ngoiDinh'])handle.patch(path,method,original=>function*(ctx,...args){
+    if(!live||!qiCouncilReady||ctx?.readOnly||!ctx?.run||sessions.has(ctx))
+      return yield*original.apply(this,arguments);
+    const st=pending(ctx);
+    if(st){ctx.run.thongBao=qiPlotWarning(st);return}
+    const frame={prior:ctx.run.beQuanDo};
+    sessions.set(ctx,frame);
+    try{return yield*original.apply(this,arguments)}
+    finally{
+      sessions.delete(ctx);
+      if(frame.letter&&ctx.retreatLetter===frame.letter)ctx.retreatLetter=undefined;
+      if(frame.sect&&!ctx.run.ketThuc&&ctx.run.admin?.[frame.sect]?.plot){
+        // No offer to go straight back to sleep while the decision is pending.
+        if(frame.letter&&ctx.run.beQuanDo!==frame.prior)ctx.run.beQuanDo=frame.prior;
+        const message=qiPlotWarning(ctx.run.admin[frame.sect]);
+        ctx.run.thongBao=message;
+        safe('plot reminder',()=>tt.core.index.log(ctx,message,'system',undefined,{group:'nha',slot:frame.sect}));
+      }
+    }
+  });
+  function wake(ctx,key,st){
+    if(!live||!qiCouncilReady||ctx?.readOnly||!qiSectLeader(st)||!st.plot||ctx.run.ketThuc)return false;
+    const frame=sessions.get(ctx);
+    if(!frame)return false;
+    frame.sect=key;
+    // Use the native urgent-letter exit so unused pills, demon cores and
+    // array time are reconciled by the game. Preserve any real letter.
+    if(!ctx.retreatLetter&&st.plot.leader)ctx.retreatLetter=frame.letter=st.plot.leader;
+    return true;
+  }
+  handle.patch(reg,'startPlot',original=>function(ctx,key,st,...args){
+    const result=original.apply(this,arguments);
+    if(result)wake(ctx,key,st);
+    return result;
+  });
+  // Covers an indivisible time span (e.g. refining a long-duration item)
+  // that processes more than one term before the engine can stop the clock.
+  handle.patch(reg,'resolvePlot',original=>function(ctx,key,how){
+    if(how==='vang'&&wake(ctx,key,ctx?.run?.admin?.[key]))return;
+    return original.apply(this,arguments);
+  });
+  qiCouncilReady=true;
+  handle.log?.('Sect leadership · Seclusion watch enabled');
+}
+
+// A paid improvement stays with its original sect. Only tangible goods
+// actually returned by releaseSeatCave may move into the player's manor.
+function qiSiteRecord(ctx,slot,dp){
+  const now=ctx.run.nam,record={slot,year:now,zones:{}};
+  for(const k of ['fieldLevel','storageLevel','extraStorageSlots'])
+    if(Number.isSafeInteger(dp[k])&&dp[k]>0)record[k]=dp[k];
+  const paid=dp.teleportPaid??dp.truyenTong?.pham;
+  if(typeof paid==='string')record.teleportPaid=paid;
+  for(const k of ['pond','coop','brew'])if(Array.isArray(dp[k])&&dp[k].length)
+    record.zones[k]=dp[k].length;
+  // Pause the timers while the player is out of office. Ripe produce is
+  // already in the evacuation and must never appear a second time.
+  record.crops=dp.linhDien.filter(b=>b.chinNam>now&&Number.isFinite(b.chinNam))
+    .map(b=>({...b}));
+  record.brews=(dp.brew||[]).map(b=>b&&b.readyAt>now&&Number.isFinite(b.readyAt)?{...b}:null);
+  return record;
+}
+function qiReturnAddress(ctx,slot){
+  const L=tt.core.index,clan=L.clanAdmin?.(ctx),home=clan?.st?.seatSlot;
+  if(!home||home===slot||!['head','ancestor'].includes(clan.st.role))return;
+  const dest=L.dongPhuTai(ctx,home);
+  if(dest?.kho&&dest===clan.st.seatCave)return {home,dest};
+}
+function qiEvacPlan(ctx,key,st){
+  const L=tt.core.index,dp=st.seatCave,slot=st.seatSlot,run=ctx.run;
+  if(!slot||!dp?.kho||!Array.isArray(dp.linhDien)||!Number.isFinite(run.nam))return;
+  const record=qiSiteRecord(ctx,slot,dp);
+  const plan={record,slot,count:0,left:0};
+  const address=qiReturnAddress(ctx,slot);
+  if(!address||address.dest===dp||address.dest.kho===dp.kho)return plan;
+  const {home,dest}=address;
+  const cap=L.khoSucChua(dest),stock={...dest.kho};
+  if(!Number.isSafeInteger(cap)||cap<1)return plan;
+  const goods=Object.entries(dp.kho);
+  for(const bed of dp.linhDien)if(bed.chinNam<=run.nam)goods.push([bed.item,1]);
+  goods.push(...L.estateLeftovers(ctx,dp));
+  for(const id of dp.formations??[])goods.push([id,1]);
+  if(dp.truyenTong?.item)goods.push([dp.truyenTong.item,1]);
+  const rest={};
+  for(const [id,n] of goods){
+    if(!ctx.content.items.has(id)||!Number.isSafeInteger(n)||n<1)return {record,slot,count:0};
+    if(L.storageHasRoom(stock,cap,id)&&Number.isSafeInteger((stock[id]??0)+n)){
+      stock[id]=(stock[id]??0)+n;plan.count+=n;
+    }else{rest[id]=(rest[id]??0)+n;plan.left+=n}
+  }
+  if(!plan.count)return plan;
+  // Native return handles overflow (including a full pouch), treasury
+  // accounting and cleanup. Previously placed items never enter this list.
+  plan.residual={...dp,kho:rest,linhDien:[],formations:[],truyenTong:undefined,pond:[],coop:[],brew:[]};
+  return {...plan,dest,stock,home};
+}
+function qiRestoreSite(ctx,slot,dp){
+  const run=ctx.run,site=tt.core.index.seatOwnerAt(ctx,slot);
+  if(!qiSectLeader(site?.st)||site.st.seatCave!==dp||site.st.seatSlot!==slot)return;
+  const dir=run.modData?.[ID]?.sectSites,record=dir?.[site.key];
+  if(!record||record.slot!==slot||record.year>run.nam)return;
+  if(run.destroyedSects?.some?.(x=>x.slot===slot&&x.year>=record.year)){delete dir[site.key];return}
+  // Called only on first creation of a fresh, empty seat cave. Never merge
+  // into a pre-existing cave or restore a stockpile or a formation fund.
+  if(dp.linhDien?.length||Object.keys(dp.kho||{}).length||dp.pond||dp.coop||dp.brew)return;
+  const elapsed=run.nam-record.year,patch={};
+  for(const k of ['storageLevel','fieldLevel','extraStorageSlots'])
+    if(Number.isSafeInteger(record[k])&&record[k]>0)patch[k]=record[k];
+  if(record.teleportPaid)patch.teleportPaid=record.teleportPaid;
+  for(const k of ['pond','coop','brew']){
+    const n=record.zones?.[k];
+    if(Number.isInteger(n)&&n>0&&n<=32)patch[k]=Array(n).fill(null);
+  }
+  patch.linhDien=record.crops.filter(b=>ctx.content.items.has(b.item))
+    .map(b=>({...b,...Number.isFinite(b.sownAt)&&{sownAt:b.sownAt+elapsed},chinNam:b.chinNam+elapsed}));
+  if(patch.brew)record.brews.forEach((b,i)=>{
+    if(b&&i<patch.brew.length&&ctx.content.brewRecipes.has(b.recipe))
+      patch.brew[i]={...b,readyAt:b.readyAt+elapsed};
+  });
+  Object.assign(dp,patch);
+  delete dir[site.key];
+  if(!Object.keys(dir).length)delete run.modData[ID].sectSites;
+  tt.core.index.log(ctx,'Sect cave reopened. Paid upgrades are back. Unfinished crops and brews resume here.','system',undefined,{group:'nha',slot});
+}
+function qiSetupEvacuation(handle){
+  if(handle.options?.sect_cave===false)return;
+  const path='core/admin/seat_cave',reg='core/admin/regime',L=tt.core.index;
+  if(!qiSectHooks(handle,[[path,'releaseSeatCave','ensureSeatCave'],[reg,'resolvePlot']])||
+     !['estateLeftovers','storageHasRoom','khoSucChua','seatOwnerAt','dongPhuTai','clanAdmin'].every(k=>typeof L[k]==='function'))return;
+  const removed=new WeakSet();
+  handle.patch(reg,'resolvePlot',original=>function(ctx,key,how){
+    const st=ctx?.run?.admin?.[key];
+    if(!live||!qiEvacReady||ctx?.readOnly||ctx?.run?.ketThuc||!qiSectLeader(st)||!st.plot||
+       (how!=='vang'&&how!=='tran_thua'))return original.apply(this,arguments);
+    removed.add(st);
+    try{return original.apply(this,arguments)}finally{removed.delete(st)}
+  });
+  handle.patch(path,'releaseSeatCave',original=>function(ctx,key,st){
+    if(!live||!qiEvacReady||!removed.has(st)||ctx.readOnly||ctx.run.ketThuc||ctx.run.admin?.[key]!==st)
+      return original.apply(this,arguments);
+    const plan=safe('sect return plan',()=>qiEvacPlan(ctx,key,st));
+    if(!plan)return original.apply(this,arguments);
+    const old=st.seatCave;
+    if(plan.residual)st.seatCave=plan.residual;
+    let result;
+    try{result=original.apply(this,arguments)}
+    finally{if(plan.residual&&st.seatCave===plan.residual)st.seatCave=old}
+    if(st.seatCave)return result;
+    if(plan.dest)Object.assign(plan.dest.kho,plan.stock);
+    const data=((ctx.run.modData??={})[ID]??={});
+    (data.sectSites??={})[key]=plan.record;
+    safe('sect return notice',()=>{
+      const where=plan.home&&(L.tenNoi?.(ctx,ctx.run,plan.home)||ctx.world.info(plan.home)?.ten);
+      const text=plan.count?plan.count+' items sent to '+(where||'your manor')+'. '+
+        (plan.left?plan.left+' overflow items returned through your pouch. ':''):'Check your pouch for returned items. ';
+      L.log(ctx,'Sect cave · '+text+'Retake this seat to reopen paid facilities.','system',undefined,{group:'nha',slot:plan.slot});
+    });
+    return result;
+  });
+  handle.patch(path,'ensureSeatCave',original=>function(ctx,slot){
+    if(!live||!qiEvacReady||ctx?.readOnly||!ctx?.run?.modData?.[ID]?.sectSites||ctx.run.ketThuc)
+      return original.apply(this,arguments);
+    const existed=tt.core.index.dongPhuTai(ctx,slot);
+    const dp=original.apply(this,arguments);
+    if(dp&&!existed)safe('reopen sect cave',()=>qiRestoreSite(ctx,slot,dp));
+    return dp;
+  });
+  qiEvacReady=true;
+  handle.log?.('Sect leadership · Manor evacuation enabled');
+}
+
+// Snapshot of the selected council. Never advance a year, meet a virtual
+// seat, call an action or write to the run while painting this panel.
+function qiTrustData(ctx,key){
+  const run=ctx?.run,st=run?.admin?.[key],L=tt.core.index;
+  if(!st||!['sect','clan'].includes(st.kind)||!L.councilMembers||!L.trust)return;
+  const A=tt.core['balance/admin']||L.adminBalance||{},S=tt.core['balance/social']||{};
+  const social=tt.core['character/place_social'],kin=tt.core['admin/kin'];
+  const {kind,role}=st,clan=kind==='clan',head=role!=='ancestor';
+  // In 0.3.4b policies still affected an ancestor. Later versions
+  // introduced shiftCouncilMood and skip ordinary affinity changes.
+  const applyPolicy=head||typeof L.shiftCouncilMood!=='function';
+  const ids=L.councilMembers(ctx,key),{yes,total}=L.trust(ctx,key),threshold=A.TRUST_AFFINITY??50;
+  const signed=v=>v>0?'+'+v:String(v),label={power:'Faction',wealth:'Resources',defense:'Defense',prestige:'Prestige'};
+  if(clan)Object.assign(label,{power:'Members',wealth:'Wealth',defense:'Protection',prestige:'Renown'});
+  const term=st.termStart??st.since,bonus=st.depositBonus?.term===term?st.depositBonus:null;
+  const cap=A.DEPOSIT_CAP??5,given=bonus?.given??0,spent=bonus?.stones??0;
+  const step=(A.DEPOSIT_STEP??0.1)*L.standardUpkeep(ctx,key);
+  // The native award uses floor(stones / step). Round only the final
+  // integer payment. For a clan, even a single step can be fractional.
+  let cost=given>=cap?0:Math.max(0,Math.ceil(cap*step-spent));
+  if(given<cap&&step>0){
+    if(cost>0&&Math.floor((spent+cost-1)/step)>=cap)cost--;
+    if(Math.floor((spent+cost)/step)<cap)cost++;
+  }
+  const block=head?L.actBlock(ctx,key,st):L.placeBlock(ctx,key,st);
+  const deposit={cap,given,step,spent,cost,block:block||null,balance:run.nhanVat.linhThach};
+
+  // Use the game's policy tables. Only descendants receive shrine and
+  // lineage effects. Guests and partners still get council-wide bonuses.
+  const policies=[],effects=[],groups={all:'all',adult:'adult descendants',legit:'main line',cadet:'other branches'};
+  const definitions=L.kindOf(st).policies;
+  for(const [k,def] of Object.entries(definitions)){
+    if(!applyPolicy||(!def.affinity&&!def.group))continue;
+    const level=L.policyLevel(st,k),name=L.policyLevelLabel(st,k,level)||L.policyName(st,k);
+    const delta=def.affinity?.[level]??0,impact=[];
+    if(def.affinity){
+      effects.push({name,amount:delta,group:'base'});
+      impact.push(signed(delta));
+    }
+    for(const [group,values] of Object.entries(def.group||{})){
+      const amount=values[level]??0;
+      effects.push({name,amount,group});
+      impact.push(signed(amount)+' '+groups[group]);
+    }
+    const trade=[];
+    for(const [prop,what] of [['upkeep','stipends'],['income','income']]){
+      const mult=def[prop]?.[level];
+      if(Number.isFinite(mult)&&mult!==1)trade.push(signed(Math.round((mult-1)*100))+'% '+what);
+    }
+    for(const [stat,values] of Object.entries(def.stat||{})){
+      const n=values[level];
+      if(n)trade.push(signed(n)+' '+(label[stat]||stat)+' target');
+    }
+    policies.push(L.policyName(st,k)+' · '+name+' '+impact.join(', ')+(trade.length?' ('+trade.join(', ')+')':''));
+  }
+  if(!applyPolicy)policies.push('Ancestor · ordinary policy effects on favor are paused');
+  const shrine=clan?(st.works?.shrine?.level??0)*(A.SHRINE_AFFINITY??1):0;
+  const issued=st.goodsIssued?.term===term&&st.goodsIssued?.n>0?(A.GOODS_ISSUE_AFFINITY??1):0;
+  if(shrine)policies.push('Shrine '+signed(shrine)+' for descendants');
+  if(issued)policies.push('Goods distributed this term '+signed(issued)+' for all');
+  const family=new Set(clan?L.kinMembers(ctx):[]);
+  const overall=applyPolicy?L.policyAffinity(st):0;
+  const policyFor=(id,npc)=>{
+    const child=family.has(id)&&kin.isPlayerKid(npc),legit=child&&kin.isLegit(ctx,id);
+    const active={base:true,all:true,adult:child&&L.ageOf(ctx,id)>=(A.CLAN_ADULT_AGE??16),legit,cadet:child&&!legit};
+    const changes=effects.filter(e=>e.amount&&active[e.group]);
+    // Match closeTerm's individual caps, including a shrine before a
+    // negative group effect and any goods issued after those effects.
+    let after=npc.haoCam,clipped=false;
+    const add=d=>{
+      if(!d)return;
+      const raw=after+d;
+      after=Math.min(100,Math.max(-100,raw));
+      if(raw!==after)clipped=true;
+    };
+    add(overall);
+    if(child)add(shrine);
+    for(const group of ['all','adult','legit','cadet'])
+      add(changes.reduce((sum,e)=>e.group===group?sum+e.amount:sum,0));
+    add(issued);
+    const lines=changes.filter(e=>e.group==='base').map(e=>e.name+' '+signed(e.amount));
+    if(child&&shrine)lines.push('Shrine '+signed(shrine));
+    for(const group of ['all','adult','legit','cadet'])
+      for(const e of changes)if(e.group===group)lines.push(e.name+' '+signed(e.amount));
+    if(issued)lines.push('Goods '+signed(issued));
+    if(clipped)lines.push('favor limit applied');
+    return {policy:+(after-npc.haoCam).toFixed(6),details:lines.join(' · ')};
+  };
+
+  // giftChoices computes room independently from its item rows. The
+  // private, empty pouch skips hundreds of item previews per voter.
+  const gifts={...ctx,readOnly:true,run:{...run,nhanVat:{...run.nhanVat,tuiDo:{}}},readCache:new Map(),sharedCache:new Map()};
+  const schools=L.playerSchools?.(ctx),difficulty=tt.core['balance/difficulty']?.DIFFICULTY?.affinity??1;
+  const socialFor=(id,npc)=>{
+    const loc={kind:'npc',id},resolved=L.resolvePerson(ctx,loc);
+    const refusal=tt.core['character/house_reception']?.houseRefusal?.(ctx,resolved);
+    const gift=L.giftChoices(gifts,loc);
+    if(!gift||refusal||social?.isMinor?.(ctx,resolved))
+      return {giftRoom:null,giftCeiling:null,pointers:refusal||'Unavailable'};
+    const giftRoom=gift?.room??null;
+    const giftCeiling=gift&&L.isUnfamiliarBond(npc)?(S.SOCIAL_GIFT_CEIL??40):null;
+    const debate=L.debateStatus(ctx,{realm:npc.canhGioi,foe:false,lastDebateYear:npc.lastDebateYear});
+    let pointers='Unavailable',lesson;
+    if(debate){
+      const mode=debate.kind,title={down:'Give Pointers',even:'Discuss the Dao',up:'Seek Advice'}[mode];
+      const min=mode==='up'?(S.DEBATE_MIN_AFFINITY_UP??10):mode==='even'?(S.DEBATE_MIN_AFFINITY_EVEN??3):0;
+      const raw=S.DEBATE_AFFINITY?.[mode]??{down:6,even:3,up:2}[mode];
+      const gain=+(Math.min(100-npc.haoCam,Math.max(1,Math.round(raw*difficulty)))).toFixed(2);
+      const school=social?.schoolOf?.(ctx,id,npc);
+      const why=debate.blocked?'wait '+Math.ceil(debate.blocked.years*10)/10+' yr':
+        L.standingOfPerson(ctx,resolved).standing!=='ok'?'refused':
+        school&&L.schoolPair?.(ctx,school,schools)?.level==='khac'?'opposing schools':
+        npc.haoCam<min?'reach '+min+' favor first':gain<=0?'favor at maximum':'';
+      if(!why)lesson={title,gain};
+      pointers=title+(why?' · '+why:' +'+gain+' · '+(S.DEBATE_YEARS??0.5)+' yr');
+    }
+    return {giftRoom,giftCeiling,pointers,lesson};
+  };
+  const seats=new Map(Object.entries(run.factionSeats?.[key]||{}).map(([seat,id])=>[id,seat.split('.')[0]]));
+  const rows=ids.map(id=>{
+    const npc=run.npc[id],favor=npc.haoCam,seat=seats.get(id);
+    const rank=seat&&['guardian','vice_leader','elder'].includes(seat)?
+      L.rankTitle(ctx,key,seat,npc.gioiTinh||'nam',npc):
+      tt.core['admin/view']?.personTag?.(ctx,key,st,id);
+    const where=L.npcLocation(ctx,npc);
+    const away=where&&where!==run.viTri?'At '+L.tenNoi(ctx,run,where):null;
+    return {id,name:L.personName(npc),rank:rank||(clan?'Clan member':'Elder'),favor,votes:favor>=threshold,
+      ...socialFor(id,npc),away,...policyFor(id,npc)};
+  });
+  return {yes,total,needed:Math.floor(total/2)+1,threshold,kind,role,year:run.nam,
+    nextCouncil:st.councilNext,selfSect:!!L.isSelfSect(ctx,key),
+    crises:L.crisisStats(ctx,key,st).map(k=>label[k]||k),lowStreak:st.lowStreak??0,
+    regent:!!st.regent,plot:!!st.plot,deadline:st.plot?.deadline??null,deposit,rows,policies};
+}
+
+// Trust is a headcount. Keep amounts and eligibility in the same units as the game.
+function qiTrustCost(d,gain) {
+  const target=d.given+Math.ceil(gain);
+  let cost=Math.ceil(target*d.step-d.spent);
+  if(cost>0&&Math.floor((d.spent+cost-1)/d.step)>=target)cost--;
+  if(Math.floor((d.spent+cost)/d.step)<target)cost++;
+  return cost;
+}
+function qiVoteProjection(data,amount) {
+  const d=data.deposit;
+  if(!Number.isSafeInteger(amount)||amount<=0||!(d.step>0))return;
+  const gain=Math.max(0,Math.min(d.cap,Math.floor((d.spent+amount)/d.step))-d.given);
+  const converts=data.rows.filter(r=>!r.votes&&r.favor+gain>=data.threshold);
+  return {gain,converts,yes:data.yes+converts.length};
+}
+function qiCouncilAttendance(st) {
+  const regular=(st.council?.matters||[]).filter(x=>!x.urgent);
+  const handled=regular.some(x=>x.chosen!==undefined&&!x.auto);
+  return {handled,open:regular.some(x=>x.chosen===undefined),missed:st.absentStreak||0};
+}
+function qiCouncilReminder(ctx,st,key){
+  return safe('council attendance',()=>{
+    if(st.plot||tt.core.index.isSelfSect?.(ctx,key))return;
+    const a=qiCouncilAttendance(st);
+    const warning=st.regent?'Regent active. Return and settle a council matter.':
+      a.open&&!a.handled?'Decide one regular council matter before a long retreat to avoid an absence.':
+      a.missed&&!a.handled?'Missed councils in a row · '+a.missed:null;
+    return warning&&tt.React.createElement('div',{className:'qi-prep-state'},warning);
+  });
+}
+function qiTrustRead(key){
+  return read((ctx,L)=>{
+    const s=ctx.run.admin?.[key];
+    if(!s||!['clan','sect'].includes(s.kind))return;
+    const d=qiTrustData(ctx,key);
+    if(!d||!d.total||d.total!==d.rows.length||d.yes!==d.rows.filter(r=>r.votes).length)return;
+    const a=qiCouncilAttendance(s),fund=s.treasury,stats=L.adminBalance||{};
+    const economics=safe('council economics',()=>{
+      const ledger=L.ledgerOf(ctx,key,s,true);
+      const head=ledger.expense.find(e=>e.stipend)?.amount;
+      const free=Math.min(L.freeDrawRoom(s),L.withdrawRoom(s));
+      const middle=s.kind==='sect'?L.ledgerOf(ctx,key,{...s,policies:{...s.policies,stipend:1}},true).net:undefined;
+      return {net:ledger.net,head,free,extra:Number.isFinite(middle)?middle-ledger.net:null};
+    });
+    const identity=qiTreasuryKey(ctx.run,key,s);
+    const stamp=JSON.stringify([identity,key,d.kind,d.role,s.termStart??s.since,s.councilNext,ctx.run.nam,ctx.run.viTri,
+      d.deposit.balance,d.deposit.step,d.deposit.spent,d.deposit.given,d.deposit.cap,d.threshold,d.rows.map(x=>[x.id,x.favor])]);
+    return {...d,key,identity,stamp,a,economics,fund,plotLimit:stats.PLOT_STREAK??2,missLimit:stats.ABSENT_REGENCY??3};
+  });
+}
+// Open exactly the contact card the game makes available here. A personCard
+// lookup by ID alone also resolves travelers, so it is not a proximity test.
+function qiVisitPossible(run){
+  return live&&run&&!run.ketThuc&&!run.tran&&!run.realmTrip&&run.oNoi&&run.oNoi===run.viTri&&
+    (!run.active||run.active.waiting?.kind==='quan_ly')&&!!tt.src['hud/people/NpcCard']?.NpcCard;
+}
+function qiVoterContacts(key){
+  const contacts=new Map(),run=tt.state().run;
+  if(!qiVisitPossible(run))return contacts;
+  return safe('voter locations',()=>{
+    const g=tt.game;
+    const {voters,sect,near}=read((ctx,L)=>{
+      const voters=new Set(L.councilMembers(ctx,key).filter(id=>{
+        const n=ctx.run.npc[id];return n?.song&&L.npcLocation(ctx,n)===ctx.run.viTri;
+      }));
+      const sect=L.ownSect?.(ctx);
+      const people=!run.subPlace&&L.peopleAt?.(ctx,run.viTri);
+      const near=[...(people?.rows||[]),...(people?.guests||[])].flatMap(x=>
+        x.locator?.kind==='npc'&&!x.refusal?[x.locator.id]:[]);
+      return {voters,sect,near};
+    });
+    const add=(id,consorts)=>{if(id&&voters.has(id))contacts.set(id,{id,consorts})};
+    if(run.subPlace?.kind==='manor'){
+      const manor=g.manorView?.();
+      if(manor&&manor.faction===run.subPlace.faction){
+        for(const x of manor.members||[])if(!x.self&&!x.refusal)add(x.npcId,run.active?undefined:manor.consorts);
+      }
+    }else if(!run.subPlace){
+      for(const id of near)add(id);
+      if(sect&&typeof g.staffView==='function'){
+        const staff=g.staffView(sect);
+        if(staff&&!staff.destroyed)for(const x of staff.rows||[])if(!x.self)add(x.meetId);
+      }
+    }
+    return contacts;
+  },new Map());
+}
+// The native popup is a React portal. Its anchor stays in the game tree,
+// outside the meter button so tapping a command cannot reopen the ledger.
+function QiVoterMenu({view,done,child}){
+  const R=tt.React,h=R.createElement,Card=tt.src['hud/people/NpcCard']?.NpcCard;
+  const [target,setTarget]=R.useState(null);
+  const anchor=R.useRef(null),latest=R.useRef(null),pending=R.useRef(false);
+  latest.current={view,done};
+  function show(back){
+    const now=latest.current;
+    if(!anchor.current?.isConnected||!live||!now?.view||now.view.key!==view.key)return;
+    if(back){
+      const r=tt.state().run;
+      if(!r||r.ketThuc||r.tran||r.active&&r.active.waiting?.kind!=='quan_ly'||!r.admin?.[view.key]||
+         document.querySelector('.hud-man-xac-nhan,dialog[open].qi-popup'))return;
+    }
+    safe('trust window',()=>qiTrustOpen(now.view,now.done,visit,back));
+  }
+  function visit(id,dialog,button){
+    if(!dialog.open||pending.current||!anchor.current?.isConnected)return;
+    const contact=qiVoterContacts(view.key).get(id);
+    if(!contact||!Card||!safe('voter check',()=>tt.game.personCard({kind:'npc',id})?.person?.npcId===id))return false;
+    const back={id,offset:button.getBoundingClientRect().top-dialog.getBoundingClientRect().top,scroll:dialog.scrollTop};
+    pending.current=true;
+    dialog.addEventListener('close',()=>{
+      pending.current=false;
+      if(!anchor.current?.isConnected)return;
+      const fresh=qiVoterContacts(view.key).get(id);
+      if(!fresh){show(back);return}
+      setTarget({id,loc:{kind:'npc',id},back});
+    },{once:true});
+    dialog.close();
+    return true;
+  }
+  function leave(e){
+    if(!target||pending.current)return;
+    pending.current=true;setTarget(null);
+    // Explicit close returns to the same person. Story, combat and
+    // Connections transitions keep control of the next screen.
+    const restore=e?.currentTarget?.classList?.contains('ppl-close')||e?.key==='Escape'||e==='return';
+    requestAnimationFrame(()=>{pending.current=false;if(restore)show(target.back)});
+  }
+  const current=target&&safe('voter access',()=>qiVoterContacts(view.key).get(target.id));
+  const visitable=!!current;
+  R.useEffect(()=>{
+    if(!target)return;
+    if(!visitable){leave('return');return}
+    const esc=e=>{
+      if(e.key!=='Escape'||e.defaultPrevented||e.target?.matches?.('input,textarea')||
+        document.querySelector('.hud-man-xac-nhan, .ui-select[aria-expanded=true]')||
+        !document.querySelector('.ppl-card-pop')||document.querySelector('.ui-popup:last-of-type:not(.ppl-card-pop)'))return;
+      e.preventDefault();e.stopPropagation();leave(e);
+    };
+    window.addEventListener('keydown',esc,true);
+    return ()=>window.removeEventListener('keydown',esc,true);
+  },[target,visitable]);
+  return h(R.Fragment,null,
+    h('button',{type:'button',className:'qi-trust-open',ref:anchor,
+      'aria-label':'Trust '+view.trust.yes+'/'+view.trust.total+' · View voters and donate',
+      'aria-haspopup':'dialog',onClick:()=>show()},child,h('span',{'aria-hidden':true},'›')),
+    visitable&&Card&&h(Card,{key:target.id,loc:target.loc,canOpenStory:false,consorts:current.consorts,
+      qiTrustKey:view.key,onClose:leave}));
+}
+// Decorate only contacts opened from Trust. Native action handlers, costs,
+// restrictions, gift quantities and action results remain intact.
+function qiLabelVoterCard(handle){
+  const path='hud/people/NpcCard',R=tt.React;
+  if(!handle.patchable('hud/').some(f=>f.path===path&&f.names.includes('NpcCard')))return;
+  handle.patch(path,'NpcCard',base=>function(props){
+    const tree=base.apply(this,arguments);
+    if(!live||!props?.qiTrustKey||!tree)return tree;
+    return safe('voter status',()=>{
+      const result=read((ctx,L)=>{
+        const key=props.qiTrustKey,id=props.loc.id,n=ctx.run.npc[id];
+        if(!n||!ctx.run.admin?.[key]||!L.councilMembers(ctx,key).includes(id))return;
+        const t=L.trust(ctx,key),gap=(tt.core['balance/admin']?.TRUST_AFFINITY??L.adminBalance?.TRUST_AFFINITY??50)-n.haoCam;
+        return 'Favor '+rounded(n.haoCam,3)+' · '+(gap>0?'Needs '+rounded(gap,3):'Supports')+' · Trust\u00a0'+t.yes+'/'+t.total;
+      });
+      function walk(el){
+        if(Array.isArray(el))return el.map(walk);
+        if(!R.isValidElement(el))return el;
+        const {className,children}=el.props;
+        if(className==='ppl-card-pop'&&el.props.onClose===props.onClose)
+          return R.cloneElement(el,{onClose:()=>props.onClose('return'),children:walk(children)});
+        if(className==='ppl-close')return R.cloneElement(el,{},'Back to Trust');
+        if(className==='ppl-card-info'&&result)return R.cloneElement(el,{},children,
+          R.createElement('b',{role:'status',className:'qi-v-live'},result));
+        if(!children||typeof children!=='object')return el;
+        return R.cloneElement(el,{children:walk(children)});
+      }
+      return walk(tree);
+    },tree);
+  });
+}
+
+function qiTrustOpen(view,done,visit,back){
+  const fmt=n=>Math.floor(n).toLocaleString('en-US'),signed=n=>(n>0?'+':'')+rounded(n,2);
+  const open=qiTrustRead(view.key);
+  if(!open||open.kind!==view.kind){qiModal('Trust',host=>qiNode(host,'div','qi-v-detail','Council data has changed. Reopen the management screen.'));return}
+  qiModal(view.name,(host,dialog)=>{
+    dialog.classList.add('qi-vote-pop');
+    const node=qiNode,btn=qiButton;
+    let tab='Voters',receipt='',failed=false,guard=false;
+    function paint(data){
+      host.replaceChildren();
+      if(!data||data.identity!==open.identity||data.kind!==open.kind){
+        node(host,'p','qi-v-danger','The council has changed. Reopen Trust.');return;
+      }
+      const d=data.deposit,clan=data.kind==='clan',a=data.a;
+      const warn=data.plot||data.regent||data.lowStreak>0||data.crises?.length;
+      const lead=data.yes-data.needed;
+      const count=node(host,'div','qi-v-count');
+      const score=node(count,'div','qi-v-score');
+      node(score,'b',lead<0?'qi-v-danger':'qi-v-good',data.yes+' / '+data.total);
+      node(score,'span','',lead<0?(-lead)+' short of majority':lead===0?'Bare majority':lead+' above majority');
+      node(count,'span','qi-v-year',Number.isFinite(data.nextCouncil)?'Council '+Math.floor(data.nextCouncil):'Council');
+      const bar=node(host,'div','qi-v-bar');bar.setAttribute('aria-hidden','true');
+      bar.style.setProperty('--qy',(100*data.yes/data.total)+'%');
+      bar.style.setProperty('--qm',(100*data.needed/data.total)+'%');
+      const brief=node(host,'div','qi-v-brief');
+      node(brief,'span','',data.threshold+' favor wins a vote');
+      node(brief,'span','',data.needed+' votes for majority');
+      if(data.plot)node(host,'div','qi-v-alert','Plot active. Face the elders at headquarters'+(data.deadline?' before '+Math.floor(data.deadline):'')+'. Raising Trust alone cannot stop it.');
+      else if(!clan&&data.role==='head'&&!data.selfSect&&warn)node(host,'div','qi-v-alert',data.regent?'Regent active. Go back and resolve a council matter.':'Review your seat risk before the next council.');
+      const tabs=node(host,'div','qi-v-tabs');
+      const content=node(host,'div','qi-v-body');
+      for(const label of ['Voters','Donate',clan?'Finances':'Seat & costs']){
+        const el=btn(tabs,label,()=>{tab=label;paint(data);dialog.scrollTop=0},'qi-v-tab');
+        el.setAttribute('aria-pressed',String(tab===label));
+      }
+      const detail=(t,k='')=>node(content,'div','qi-v-detail '+k,t);
+      const title=t=>node(content,'div','qi-v-heading',t);
+      if(tab==='Voters'){
+        const contacts=qiVoterContacts(data.key);
+        const sorted=[...data.rows].sort((a,b)=>a.favor-b.favor||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+        const head=node(content,'div','qi-v-key');
+        node(head,'span','',contacts.size?'Tap a name for actions':'Voters');
+        node(head,'span','','Favor ↑');
+        node(head,'span','','Vote');
+        node(head,'span','','Info');
+        let focus;
+        const list=rows=>{
+          for(const x of rows){
+            const risk=x.votes&&(x.favor<data.threshold+5||x.favor+x.policy<data.threshold);
+            const can=contacts.has(x.id);
+            const row=node(content,'div','qi-v-person'+(can?' qi-v-near':''));
+            const line=btn(row,'',()=>{
+              if(!can){toggle();return}
+              if(visit(x.id,dialog,line)===false){
+                if(!body.querySelector('.qi-v-danger'))node(body,'div','qi-v-danger','Meeting unavailable. Reopen Trust to check their location.');
+                if(body.hidden)toggle();
+              }
+            },'qi-v-primary');
+            const who=node(line,'span','qi-v-who');
+            node(who,'b','',x.name);
+            node(who,'span','',[x.rank,!can?(x.away?'Away':'Unavailable'):''].filter(Boolean).join(' · '));
+            node(line,'b','qi-v-num',String(rounded(x.favor,4)));
+            const state=x.votes?(risk?'At risk':'Supports'):'Needs '+rounded(data.threshold-x.favor,3);
+            node(line,'span','qi-v-state '+(risk?'qi-v-amber':x.votes?'qi-v-good':'qi-v-danger'),state);
+            line.setAttribute('aria-label',x.name+' · '+x.favor+' favor · '+state+(can?' · Actions':' · Unavailable, show details'));
+            if(can)line.setAttribute('aria-haspopup','dialog');
+            if(back?.id===x.id)focus=line;
+            const info=btn(row,'',toggle,'qi-v-info');
+            node(info,'span').setAttribute('aria-hidden','true');
+            info.setAttribute('aria-label','Details for '+x.name);
+            const body=node(row,'div','qi-v-extra');
+            body.hidden=true;
+            body.id='qi-voter-'+content.childElementCount;
+            const toggles=can?[info]:[info,line];
+            for(const el of toggles){
+              el.setAttribute('aria-expanded','false');
+              el.setAttribute('aria-controls',body.id);
+            }
+            function toggle(){
+              body.hidden=!body.hidden;
+              for(const el of toggles)el.setAttribute('aria-expanded',String(!body.hidden));
+              if(!body.hidden){
+                const extra=body.getBoundingClientRect().bottom-dialog.getBoundingClientRect().bottom+8;
+                const space=line.getBoundingClientRect().top-dialog.querySelector('.qi-popup-head').getBoundingClientRect().bottom-2;
+                if(extra>0&&space>0)dialog.scrollTop+=Math.min(extra,space);
+              }
+            }
+            const tip=t=>node(body,'div','',t);
+            if(x.away)tip(x.away);
+            if(risk)tip('A loss of '+(Math.floor(x.favor-data.threshold)+1)+' favor would cost this vote.');
+            if(x.favor>=100)tip('Favor is at its maximum.');
+            else if(x.giftCeiling&&x.favor>=x.giftCeiling)tip('Chat and gifts have reached their limit of '+x.giftCeiling+'.');
+            else if(Number.isFinite(x.giftRoom))tip('Gifts this year · up to +'+rounded(Math.min(x.giftRoom,100-x.favor),2)+(x.giftCeiling?' · Chat and gifts stop at '+x.giftCeiling+'.':''));
+            else if(x.giftCeiling)tip('Chat and gifts stop at '+x.giftCeiling+'.');
+            if(x.pointers&&x.favor<100)tip(x.pointers);
+            if(Number.isFinite(x.policy))tip('Policies at term end · '+signed(x.policy)+' favor'+(x.details?' · '+x.details:''));
+            if(!x.votes&&d.cap>d.given&&!d.block&&data.role==='head'){
+              const need=data.threshold-x.favor,n=d.cap-d.given;
+              const gift=Math.min(need,x.giftRoom||0);
+              const rest=need-gift-(x.lesson?.gain||0);
+              if(need<=n)tip('A deposit of '+qiTrustCost(d,need)+' stones would win this vote.');
+              else if(can&&x.lesson&&rest<=n){
+                const steps=[];
+                if(gift)steps.push('Gifts +'+rounded(gift,2));
+                if(need>gift)steps.push(x.lesson.title+' +'+x.lesson.gain);
+                if(rest>0)steps.push('Deposit '+qiTrustCost(d,rest)+' stones');
+                tip('Possible route · '+steps.join(' → ')+'. Recheck after time advances.');
+              }else tip('After the maximum deposit, another '+rounded(need-n,2)+' favor would still be needed.');
+            }
+          }
+        };
+        list(sorted);
+        detail('Away members still vote. Tap ⓘ for locations, favor limits and policy changes.');
+        if(back){
+          const pos=back;back=null;
+          requestAnimationFrame(()=>{
+            if(!dialog.open||!focus?.isConnected)return;
+            dialog.scrollTop=pos.scroll;
+            const visible=dialog.getBoundingClientRect(),row=focus.getBoundingClientRect();
+            const top=dialog.querySelector('.qi-popup-head').getBoundingClientRect().bottom;
+            if(row.top<top||row.bottom>visible.bottom-5)
+              dialog.scrollTop+=row.top-Math.max(top+2,Math.min(visible.top+pos.offset,visible.bottom-row.height-6));
+            focus.focus({preventScroll:true});
+            focus.classList.add('qi-v-return');
+            focus.addEventListener('blur',()=>focus.classList.remove('qi-v-return'),{once:true});
+          });
+        }
+      }else if(tab==='Donate'){
+        if(receipt){const alert=node(content,'div',failed?'qi-v-alert':'qi-v-receipt',receipt);alert.setAttribute('role','status')}
+        title(clan?'Clan treasury':'Sect treasury');
+        const row=node(content,'div','qi-v-brief');
+        node(row,'span','',fmt(d.balance)+' stones on hand');
+        node(row,'span','','Bonus used · '+d.given+'/'+d.cap);
+        if(d.block||data.role!=='head'||!data.identity||typeof tt.game.adminDeposit!=='function'){
+          detail(d.block||'Treasury deposits are unavailable here.','qi-v-danger');return;
+        }
+        if(d.given>=d.cap){detail('The council has received the full deposit bonus this term. Check again after the next council.');return}
+        if(!(d.step>0&&Number.isSafeInteger(d.cost)&&d.cost>0)){detail('Check the native Storehouse for this deposit.');return}
+        const opts=[];
+        for(let g=d.given+1;g<=d.cap;g++){
+          const cost=qiTrustCost(d,g-d.given);
+          const q=qiVoteProjection(data,cost);
+          if(q&&q.gain===g-d.given)opts.push({...q,cost});
+        }
+        if(!opts.length){detail('Use Storehouse to review this deposit.');return}
+        detail('Choose the bonus for all voters. The number below it is the cost in spirit stones. Favor stops at 100.');
+        const choices=node(content,'div','qi-v-choices');
+        const quote=node(content,'div','qi-v-quote');quote.setAttribute('aria-live','polite');
+        const controls=node(content,'div','qi-v-ctls');
+        function choose(o){
+          const disabled=o.cost>d.balance;
+          choices.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(opts[i]===o)));
+          quote.replaceChildren();controls.replaceChildren();
+          node(quote,'b','','Trust '+data.yes+'/'+data.total+' → '+o.yes+'/'+data.total);
+          node(quote,'div',o.converts.length?'qi-v-good':'qi-v-amber',o.converts.length?'New support · '+o.converts.map(x=>x.name).join(', '):'No new votes at this amount.');
+          node(quote,'div','',disabled?'You need '+fmt(o.cost-d.balance)+' more stones.':'Pouch after deposit · '+fmt(d.balance-o.cost));
+          const deposit=btn(controls,'Deposit '+fmt(o.cost)+' stones',()=>{
+            if(disabled||guard)return;
+            controls.replaceChildren();
+            btn(controls,'Cancel',()=>choose(o),'qi-v-cancel');
+            btn(controls,'Confirm '+fmt(o.cost)+' stones',()=>{
+              if(guard)return;
+              guard=true;
+              try{
+                const current=qiTrustRead(data.key);
+                if(!current||current.stamp!==data.stamp||current.deposit.block||current.deposit.balance<o.cost||
+                    qiVoteProjection(current,o.cost)?.gain!==o.gain){
+                  failed=true;receipt='Details changed. Review the new amount before depositing.';paint(current);return
+                }
+                tt.game.adminDeposit(o.cost,clan);
+                const after=qiTrustRead(data.key);
+                failed=!(after&&after.identity===current.identity&&after.deposit.balance===d.balance-o.cost&&
+                  after.deposit.spent===d.spent+o.cost&&after.deposit.given===d.given+o.gain);
+                receipt=failed?'Deposit could not be verified. Check your treasury before trying again.':
+                  'Deposited '+fmt(o.cost)+' stones · +'+o.gain+' favor · Trust '+after.yes+'/'+after.total;
+                if(!failed)done?.();
+                paint(after);
+              }catch(e){content.replaceChildren();detail('Check your treasury before retrying.','qi-v-danger')}
+              finally{guard=false}
+            },'qi-v-pay');
+          },'qi-v-pay');
+          deposit.disabled=disabled;
+        }
+        for(const o of opts){
+          const b=btn(choices,'+'+o.gain,()=>choose(o),'qi-v-choice');
+          b.setAttribute('aria-label','+'+o.gain+' favor for '+o.cost+' stones');
+          node(b,'span','',fmt(o.cost));
+        }
+        const fits=opts.filter(o=>o.cost<=d.balance);
+        choose(fits.find(o=>o.yes>=data.needed&&o.yes>data.yes)||fits.find(o=>o.yes>data.yes)||fits.at(-1)||opts[0]);
+        detail('Each amount is the minimum needed for that boost this term. Further deposits after the cap give no extra favor.');
+      }else{
+        title(clan?'Clan leadership':'Holding the seat');
+        if(data.role!=='head')detail('You are currently an ancestor. Only the head faces a leadership plot.');
+        else if(clan||data.selfSect)detail((clan?'Clans':'Sects you founded')+' are exempt from the elders’ deposition plot.');
+        else{
+          detail('Elders can start a plot only without a majority and after '+data.plotLimit+' consecutive council checks with a crisis or a regent. A tie counts as a lost majority.');
+          detail('Consecutive checks · '+data.lowStreak+'/'+data.plotLimit+'   ·   '+(data.crises?.length?'Crisis in '+data.crises.join(', '):'No current crisis'));
+          detail((a.handled?'You have handled a regular matter.':a.open?'Decide one regular matter this term.':'No regular matters pending.')+' After '+data.missLimit+' missed councils a regent can take over. Missed in a row · '+a.missed+'.');
+        }
+        title('Spirit stones');
+        const e=data.economics;
+        const pair=(label,val)=>{const line=node(content,'div','qi-v-pair');node(line,'span','',label);node(line,'b','',val)};
+        pair('In treasury',fmt(data.fund));
+        if(e){
+          if(Number.isFinite(e.net))pair('Estimated net per year',signed(Math.round(e.net)));
+          if(data.role==='head'&&Number.isFinite(e.head))pair('Your annual stipend if funded',fmt(e.head));
+          if(data.role==='head'&&Number.isFinite(e.free))pair('Penalty-free withdrawal left',fmt(Math.max(0,e.free)));
+          if(e.extra!=null&&Math.abs(e.extra)>.01)detail('Current stipends '+(e.extra>0?'cost ':'save ')+rounded(Math.abs(e.extra),1)+' stones per year compared with Medium.');
+        }
+        detail('Extra votes help when a supporter leaves or loses favor. They do not raise your stipend.');
+        title('Policy effects at term end');
+        for(const p of data.policies||[])detail(p);
+        detail('Tap the info button by a voter for their individual change. Events, rewards and changes to the roster can affect the result.');
+      }
+    }
+    paint(open);
+  });
+}
+function qiSetupTrust(handle){
+  const path='hud/screens/admin/AdminScreen',R=tt.React;
+  if(!handle.patchable('hud/').some(p=>p.path===path&&p.names.includes('AdminHead')))return;
+  safe('voter card labels',()=>qiLabelVoterCard(handle));
+  handle.patch(path,'AdminHead',base=>function(props){
+    const tree=base.apply(this,arguments),v=props.view;
+    if(!live||!v?.trust?.total||!['sect','clan'].includes(v.kind))return tree;
+    return safe('trust meter',()=>{
+      const children=tree.props.children;if(!Array.isArray(children))return tree;
+      return R.cloneElement(tree,{children:children.map(row=>{
+        if(row?.props?.className!=='ql-dong-dau'||!Array.isArray(row.props.children))return row;
+        return R.cloneElement(row,{children:row.props.children.map(el=>{
+          const child=el?.props?.children;
+          if(!child?.props?.className?.split?.(' ').includes('ql-tin'))return el;
+          return R.createElement(QiVoterMenu,{key:'qi-council-open:'+v.key,view:v,done:props.onDone,child});
+        })});
+      })});
+    },tree);
+  });
+}
+
+// Trust follows the actual council, not the list of people qualified for a job.
+// Match the game's IDs, never names. Only decorate the original controls.
+function qiSetupTrustBadges(handle){
+  const R=tt.React,h=R.createElement,L=tt.core.index,hooks=handle.patchable('hud/');
+  const staff=new WeakMap(),people=new WeakMap(),matters=new WeakMap(),views=new WeakMap();
+  function patch(screen,name,decorate){
+    const path='hud/screens/'+screen;
+    if(!hooks.some(file=>file.path===path&&file.names?.includes(name)))return;
+    handle.patch(path,name,base=>function(props){
+      const tree=base.apply(this,arguments);
+      return live&&tree?safe('trust '+name,()=>decorate(tree,props),tree):tree;
+    });
+  }
+  // Check the live count against both the threshold and the displayed view.
+  // Omit projections on unknown rules, incomplete rosters or stale snapshots.
+  function tally(ctx,key,shown){
+    const threshold=L.adminBalance?.TRUST_AFFINITY;
+    const st=ctx.run.admin?.[key];
+    if(!Number.isFinite(threshold)||!['sect','clan'].includes(st?.kind))return;
+    const vote=L.trust(ctx,key),favor=new Map();
+    if(!vote?.total||shown&&(shown.total!==vote.total||shown.yes!==vote.yes))return;
+    let yes=0;
+    for(const id of L.councilMembers(ctx,key)){
+      const n=ctx.run.npc[id]?.haoCam;
+      if(!Number.isFinite(n)||favor.has(id))return;
+      favor.set(id,n);
+      if(n>=threshold)yes++;
+    }
+    if(yes!==vote.yes||favor.size!==vote.total)return;
+    return {threshold,favor,yes,total:vote.total};
+  }
+  function forView(view){
+    if(!view?.key||!view.trust?.total)return;
+    if(!views.has(view))views.set(view,read(ctx=>tally(ctx,view.key,view.trust)));
+    return views.get(view);
+  }
+  function label(text,tone,style={}){
+    const color=tone>0?'var(--ad-xanh,#26734c)':tone<0?'var(--chu-do,#8c321e)':'var(--muc-nhat,#655b48)';
+    return h('span',{className:'qi-voter',key:'qi-voter',style:{
+      display:'block',maxWidth:'100%',boxSizing:'border-box',whiteSpace:'normal',
+      overflowWrap:'anywhere',fontSize:'.79rem',lineHeight:1.35,fontWeight:600,
+      marginTop:3,color,...style}},text);
+  }
+  function marker(data,id){
+    if(!data.favor.has(id))return label('Not on council',0);
+    const gap=data.threshold-data.favor.get(id);
+    if(gap<=0)return label('Trust · Yes ('+rounded(data.favor.get(id),1)+')',1);
+    // Never round a fractional shortfall down to zero.
+    return label('Trust · +'+Math.ceil(gap)+' needed',-1);
+  }
+  // Only the player's own sect exposes a player row. Verify the actual seat
+  // before attaching a badge, even when another sect has the same seat names.
+  patch('ManNhanSu','OrgChart',(tree,{view})=>{
+    if(!view?.player||view.destroyed||!view.rows?.length)return tree;
+    read(ctx=>{
+      const waiting=ctx.run.active?.waiting,key=L.ownSect(ctx);
+      if(!key||waiting?.kind!=='nhan_su'||L.canonKey(ctx,waiting.data.slot)!==key)return;
+      const data=tally(ctx,key);
+      if(!data)return;
+      for(const row of view.rows){
+        if(row.self||!row.seat)continue;
+        const id=L.seatHolder(ctx,key,row.seat);
+        if(row.npcId&&row.npcId!==id||row.meetId&&row.meetId!==id)continue;
+        if(id||row.meetSeat)staff.set(row,marker(data,id));
+      }
+    });
+    return tree;
+  });
+  patch('ManNhanSu','StaffCard',(tree,{row})=>{
+    const badge=staff.get(row),parts=tree.props.children;
+    return badge&&Array.isArray(parts)?R.cloneElement(tree,{},...parts,badge):tree;
+  });
+  // Use object identity as well as NPC IDs. A player can govern a clan and
+  // a sect at the same time, and the same NPC can have different roles.
+  patch('admin/AdminPeople','AdminPeople',(tree,{view})=>{
+    const data=forView(view);
+    if(!data)return tree;
+    const groups=[...(view.offices||[]).map(o=>o.options),view.sectHeir?.options,
+      view.expel,view.clan?.kids,view.ancestor?.heirOptions,view.ancestor?.deposeChoices];
+    for(const group of groups)for(const person of group||[]){
+      if(person?.id)people.set(person,data);
+    }
+    return tree;
+  });
+  patch('admin/AdminPeople','PersonLine',(tree,{p})=>{
+    const data=people.get(p);
+    return data?R.cloneElement(tree,{},tree.props.children,marker(data,p.id)):tree;
+  });
+  // Use the game's reported For / Against lists. Other effects, including
+  // petitions, event outcomes and term-end policies, are separate from votes.
+  patch('admin/AdminCouncil','AdminCouncil',(tree,{view})=>{
+    const data=forView(view);
+    if(data)for(const m of view.council?.matters||[])matters.set(m,data);
+    return tree;
+  });
+  function projection(choice,data){
+    const {votes,affinityFor,affinityAgainst}=choice;
+    if(!Array.isArray(votes?.for)||!Array.isArray(votes?.against)||
+       !Number.isFinite(affinityFor)||!Number.isFinite(affinityAgainst))return;
+    const {threshold,favor,yes,total}=data,seen=new Set();
+    let gained=0,lost=0;
+    for(const [group,delta] of [[votes.for,affinityFor],[votes.against,affinityAgainst]]){
+      for(const id of group){
+        if(!favor.has(id)||seen.has(id))return;
+        seen.add(id);
+        const before=favor.get(id),after=Math.max(-100,Math.min(100,before+delta));
+        if(before<threshold&&after>=threshold)gained++;
+        if(before>=threshold&&after<threshold)lost++;
+      }
+    }
+    if(!gained&&!lost)return;
+    const after=yes+gained-lost,majority=yes*2>total,next=after*2>total;
+    const parts=['Trust from votes',yes+'/'+total+' → '+after+'/'+total];
+    if(gained&&lost)parts.push(gained+' gained, '+lost+' lost');
+    if(majority!==next)parts.push(next?'Majority gained':'Majority lost');
+    return label(parts.join(' · '),after-yes,{borderInlineStart:'2px solid currentColor',paddingInlineStart:6});
+  }
+  patch('admin/AdminCouncil','OpenMatter',(tree,{m})=>{
+    const data=matters.get(m),parts=tree.props.children;
+    if(!data||m.urgent||m.pending||m.block||!Array.isArray(parts))return tree;
+    const choices=new Map(m.choices.map(c=>[String(c.index),c]));
+    function decorate(el){
+      if(Array.isArray(el))return el.map(decorate);
+      if(el?.type!=='button'||el.props.className!=='ql-lc'||el.props.disabled||el.key==null)return el;
+      const choice=choices.get(String(el.key));
+      const note=choice&&!choice.block&&projection(choice,data);
+      return note?R.cloneElement(el,{},el.props.children,note):el;
+    }
+    return R.cloneElement(tree,{children:decorate(parts)});
+  });
+}
+
+// A mansion transfer moves one physical store at a time. The linked total
+// already includes the destination and must never be used as the source.
+function qiSetupManorTransfer(handle){
+  const path='hud/screens/ManDongPhu',L=tt.core.index,R=tt.React,h=R.createElement;
+  if(!handle.patchable(path).some(x=>x.path===path&&x.names?.includes('StorageModal'))||
+    !['clanAdmin','dongPhuTai','khoSucChua','storageHasRoom','isItemLocked','matchItemFilter',
+      'vatSeMat','depositToStorage'].every(k=>typeof L[k]==='function'))return;
+  const stale='Storage changed. Review the stacks and try again.';
+  function view(ctx,from){
+    const r=ctx.run,slot=r?.viTri,wait=r?.active?.waiting,nv=r?.nhanVat;
+    if(!live||!nv||r.ketThuc||r.tran||r.dev?.infinite||wait?.kind!=='kho_do'||wait.data?.store==='sect')return;
+    const clan=L.clanAdmin(ctx),st=clan?.st;
+    if(st?.kind!=='clan'||!['head','ancestor'].includes(st.role))return;
+    if(!st.seatCave?.kho||!st.seatSlot)return {block:'Open your clan mansion’s storehouse first.'};
+    const group=qiStorageGroup(ctx),dest=group?.find(d=>d.slot===st.seatSlot&&d.dp===st.seatCave);
+    if(!dest)return slot===st.seatSlot?undefined:{block:'No link to the mansion. Check the Teleport Arrays at both caves, their range and any siege or seal.'};
+    const sources=group.filter(d=>d!==dest).map(d=>({...d,
+      label:(d.slot===slot?'Here · ':'')+d.name}));
+    sources.push({slot:'pouch',label:'Pouch'});
+    const src=sources.find(d=>d.slot===from)??sources[0],pouch=src.slot==='pouch';
+    const stock=pouch?nv.tuiDo:src.dp.kho,target=dest.dp.kho,cap=L.khoSucChua(dest.dp);
+    if(stock===target||!Number.isSafeInteger(cap)||cap<1)return;
+    const used=Object.keys(target).length,free=Math.max(0,cap-used);
+    const key=JSON.stringify([qiStorageKey(r,group),clan.key,src.slot,cap,used]);
+    const entries=[];
+    for(const [id,raw] of Object.entries(stock)){
+      const item=ctx.content.items.get(id),there=target[id]??0;
+      if(!item||!Number.isSafeInteger(raw)||raw<=0)continue;
+      const count=pouch?qiPouchLoose(ctx,id):raw;
+      if(!Number.isSafeInteger(count)||count<1)continue;
+      const retain=pouch?Number(qiReserveForSale(nv,id)||nv.fire?.id===id):qiReserveCount(r,src.dp,id,src.slot);
+      const note=pouch?'Reserved in pouch':'One kept in storage';
+      let maxQty=count-retain;
+      const locked=L.isItemLocked(nv,id);
+      let lockedReason=locked?'Item locked':maxQty<1?note:
+        !L.storageHasRoom(target,cap,id)?'Mansion full. Only existing stacks fit.':
+        !Number.isSafeInteger(there)||there<0||!Number.isSafeInteger(there+maxQty)?'Invalid stack size':undefined;
+      if(pouch&&!lockedReason&&L.vatSeMat(nv,ctx.content,id,maxQty)?.ids?.length){
+        // A spare copy may be safe even when the last container is not.
+        maxQty--;
+        if(!maxQty||L.vatSeMat(nv,ctx.content,id,maxQty)?.ids?.length)lockedReason='Empty the container first.';
+      }
+      const notes=['Mansion ×'+there];
+      if(count>maxQty&&maxQty>0)notes.push(maxQty+' available · '+(retain?note:'Container in use'));
+      entries.push({key:id,item,raw,count,there,maxQty,locked,lockedReason,notes});
+    }
+    return {key,src,dest,sources,pouch,stock,target,used,cap,free,entries};
+  }
+  const row=(e,qty)=>[e.key,e.raw,e.there,e.maxQty,qty];
+  function move(ctx,q){
+    const v=view(ctx,q.from);
+    if(!v||v.block||v.key!==q.key||!q.rows?.length||v.pouch&&q.rows.length!==1)return stale;
+    // Recheck the route, ownership, locks, reserve and both quantities
+    // against the live draft after the confirmation, before changing anything.
+    const byId=new Map(v.entries.map(e=>[e.key,e]));
+    let slots=v.free;
+    for(const [id,raw,there,max,qty] of q.rows){
+      const e=byId.get(id);
+      if(!e||e.lockedReason||e.raw!==raw||e.there!==there||e.maxQty!==max||
+        !Number.isSafeInteger(qty)||qty<1||qty>max||(!there&&--slots<0))return stale;
+      byId.delete(id);
+    }
+    if(v.pouch){
+      const [id,,,,qty]=q.rows[0];
+      if(L.vatSeMat(ctx.run.nhanVat,ctx.content,id,qty)?.ids?.length)return 'Empty the container first.';
+      return L.depositToStorage(ctx,v.target,v.cap,id,qty)||'';
+    }
+    // Direct store-to-store transfers never enter the pouch, trigger gain
+    // hooks, consume bag slots, alter a treasury or touch reserve settings.
+    for(const [id,raw,there,,qty] of q.rows){
+      v.target[id]=there+qty;
+      if(qty===raw)delete v.stock[id];else v.stock[id]=raw-qty;
+    }
+    return '';
+  }
+  let result;
+  handle.addAction('to_mansion',(ctx,q)=>{
+    if(live&&!ctx.readOnly&&Array.isArray(q?.rows)&&q.rows.every(a=>Array.isArray(a)&&a.length===5))
+      result=move(ctx,q);
+    return 'khong_tick';
+  });
+  handle.patch(path,'StorageModal',original=>function(props){
+    const base=original.apply(this,arguments),ready=R.useSyncExternalStore(watchEstate,()=>live);
+    const [from,source]=R.useState(''),[tab,choose]=R.useState(''),[msg,report]=R.useState('');
+    const busy=R.useRef(false);
+    if(!ready||!base?.props?.tabs||!props?.store||!props.run)return base;
+    return safe('mansion tab',()=>{
+      const ctx={...tt.game.env,run:props.run,content:tt.content};
+      if(L.dongPhuTai(ctx,props.run.viTri)?.kho!==props.store)return base;
+      const v=view(ctx,from);
+      if(!v)return base;
+      const active=tab==='mansion',key='qi-mansion-'+(v.src?.slot??'offline');
+      const transfer={key,label:'→ Mansion',entries:[],actionLabel:'Transfer',quickAction:false,
+        defaultSort:'kind',maxLabel:'Max',empty:'Nothing here to transfer.'};
+      async function send(rows,summary){
+        if(busy.current||!rows.length)return;
+        busy.current=true;
+        try{
+          if(summary&&!await handle.ui.confirm({title:'Transfer to mansion?',text:summary,ok:'Transfer'}))return;
+          result=undefined;
+          const q={from:v.src.slot,key:v.key,rows};
+          tt.game.modAction(ID,'to_mansion',q);
+          if(result){report(result);return}
+          const now=tt.state().run,read={...tt.game.env,run:now,content:tt.content};
+          const target=L.dongPhuTai(read,v.dest.slot)?.kho;
+          const origin=v.pouch?now.nhanVat.tuiDo:L.dongPhuTai(read,q.from)?.kho;
+          if(result!==''||!target||!origin||!rows.every(([id,raw,there,,n])=>
+            target[id]===there+n&&(origin[id]??0)===raw-n)){
+            report('Check both stores before trying again.');return;
+          }
+          report('Transferred '+rows.reduce((n,a)=>n+a[4],0)+' to the mansion.');
+        }catch{report('Could not confirm the transfer. Check both stores.')}
+        finally{busy.current=false}
+      }
+      if(v.block)transfer.custom=h('div',{className:'qi-mansion hud-phu'},v.block);
+      else{
+        const {src,dest,sources,entries,pouch,used,cap,free}=v;
+        transfer.entries=entries;
+        transfer.header=h('div',{className:'qi-mansion',style:{lineHeight:1.4,overflowWrap:'anywhere'}},
+          h('label',{style:{display:'flex',gap:6,alignItems:'center'}},'From',
+            h('select',{value:src.slot,'aria-label':'Transfer source',style:{flex:1,minWidth:0,width:0,
+              font:'inherit',minHeight:34,color:'inherit',background:'var(--giay)',border:'1px solid var(--vien-hud)'},
+              onChange:e=>{source(e.target.value);report('')}},
+              ...sources.map(d=>h('option',{key:d.slot,value:d.slot},d.label)))),
+          h('div',{style:{color:'var(--ngoc-luc)',marginTop:3}},'→ ',dest.name,' · ',used,' / ',cap,' slots',
+            !free?' · Stack only':'',!pouch&&qiKeepOne(props.run,src.dp,src.slot)?' · Keep 1':''),
+          msg&&h('div',{role:'status'},msg));
+        transfer.onAction=(e,qty)=>send([row(e,qty)]);
+        if(!pouch&&handle.ui?.confirm)transfer.footerStart=(filter,subset)=>{
+          const visible=entries.filter(e=>(!subset||subset.has(e.key))&&L.matchItemFilter(e.item,filter));
+          const allowed=visible.filter(e=>!e.lockedReason);
+          // Avoid choosing which new stacks get the last few slots by
+          // accident. The player can narrow the filter or send one at a time.
+          const merge=allowed.filter(e=>!e.there).length>free;
+          const picks=merge?allowed.filter(e=>e.there):allowed;
+          const n=picks.reduce((x,e)=>x+e.maxQty,0),left=visible.length-picks.length;
+          const summary=n+' items in '+picks.length+' stacks from '+src.name+' to '+dest.name+
+            '. Locked items and reserves stay here.'+(left?' Skipping '+left+' stacks.':'')+
+            (merge?' Only matching stacks fit together. Filter or select individual items for the remaining slots.':'');
+          return h('button',{type:'button',className:'nut-nho qi-mansion-bulk',disabled:!picks.length,
+            style:{minHeight:36},onClick:()=>send(picks.map(e=>row(e,e.maxQty)),summary)},
+            merge&&!picks.length?'Select fewer':merge?'Merge stacks':'Send visible');
+        };
+      }
+      const p=base.props;
+      return R.cloneElement(base,{tabs:[...p.tabs,transfer],tab:active?key:tab||p.tab,
+        onTabChange:id=>{choose(id===key?'mansion':id);report('');p.onTabChange?.(id)},
+        ...(active?{notice:null,headerActions:null,intro:null}:{})});
+    },base);
+  });
+}
+
+// Personnel is a location activity. Mirror the game's direct-open path only
+// on entry, leaving resumed encounters, staff contacts and Done to the game.
+function qiSetupRosterShortcut(handle) {
+  const path='core/encounter/director',id='ev.nhan_su_tong_mon',L=tt.core.index;
+  if(!qiSectHooks(handle,[[path,'chooseActivity']])||
+    !['choose','currentChoices','hasStaffUi','sectInfo'].every(k=>typeof L[k]==='function'))return;
+  // Match both authored and live choices, in any language. A requirement,
+  // price, confirmation, extra effect or third choice keeps the full menu.
+  function plain(choices){
+    if(!Array.isArray(choices)||choices.length!==2||!choices.every(c=>
+      typeof c?.text==='string'&&Array.isArray(c.effects)&&
+      Object.keys(c).every(k=>k==='text'||k==='effects')))return false;
+    const [open,leave]=choices,action=open.effects[0];
+    return !leave.effects.length&&open.effects.length===1&&
+      action?.mo_nhan_su===true&&Object.keys(action).length===1;
+  }
+  function eligible(ctx){
+    const r=ctx.run,a=r.active;
+    if(a?.id!==id||!a.taiNoi||a.slot!==r.viTri||a.slot!==r.oNoi||
+       (ctx.noi!=null&&ctx.noi!==a.slot)||a.scene||a.rival||a.done||a.waiting||
+       a.pending||a.transcript?.length||r.tran||r.ketThuc||r.thongBao||!L.hasStaffUi())return false;
+    const def=ctx.content.encounters.get(id);
+    return def?.id===id&&def.kind==='tong_mon'&&def.tien_ich===true&&!def.mo_thang&&
+      !def.scenes&&plain(def.choices)&&L.sectInfo(ctx,a.slot)&&plain(L.currentChoices(ctx,def,a));
+  }
+  handle.patch(path,'chooseActivity',original=>function(ctx,activity){
+    if(activity!==id||!live||ctx?.readOnly||!ctx?.run||ctx.run.active)
+      return original.apply(this,arguments);
+    const result=original.apply(this,arguments);
+    if(safe('roster eligibility',()=>eligible(ctx),false))L.choose(ctx,0);
+    return result;
+  });
+}
+
 // The game shares one speed between animation playback and the Auto timer.
 // Keep the native preference at 5 when an extra speed is selected so older
 // versions still have a valid speed. Leave both combat engines untouched.
@@ -5870,10 +10103,11 @@ function setupBattleSpeed(handle) {
      typeof tt.React?.useSyncExternalStore!=='function')
     throw Error('Using the original battle speeds on this build.');
   const key=ID+'.combatSpeed.1';
-  const modes=[1,2,3,5,10,20],listeners=new Set();
+  const extras=[10,20,40,80],modes=[1,2,3,5,...extras],listeners=new Set();
+  const title='Battle speed · ×'+modes.join(' / ×')+' · saved for later battles';
   const subscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(fn)};
   const saved=safe('battle preference',()=>localStorage.getItem(key));
-  let extra=saved==='10'?10:saved==='20'?20:5,ready=false;
+  let extra=extras.find(n=>String(n)===saved)??5,ready=false;
   const snapshot=()=>extra;
   function choose(value) {
     if(value===extra)return;
@@ -5905,7 +10139,7 @@ function setupBattleSpeed(handle) {
       const next=modes[(modes.indexOf(speed)+1)%modes.length];
       const button=R.cloneElement(btn,{
         'aria-label':'Battle speed ×'+speed+'. Switch to ×'+next,
-        title:'Battle speed · ×1 / ×2 / ×3 / ×5 / ×10 / ×20 · saved for later battles',
+        title,
         onClick:()=>{
           if(next>5){choose(next);return}
           choose(5);
@@ -5917,14 +10151,53 @@ function setupBattleSpeed(handle) {
     },tree);
   });
   ready=true;
-  handle.log?.('Extra battle speeds · ×10 and ×20');
+  handle.log?.('Extra battle speeds · ×'+extras.join(' / ×'));
 }
+// 0.3.6 keeps old names callable, but patchable() lists only the new
+// names. Translate discovery locally. The engine still resolves every
+// patch and the usual checks still reject a missing hook.
+function qiBootHandle(handle){
+  const list=handle.patchable();
+  if(!list.some(f=>f.path==='hud/screens/SeclusionScreen'))return handle;
+  const renames=new Map([
+    ['core/progress/seclusion',['core/progress/be_quan',{
+      prepareSeclusion:'chuanBiBeQuan',enterSeclusionSteps:'nhapDinhSteps',sitStill:'ngoiDinh'}]],
+    ['core/progress/cave_dwelling',['core/progress/dong_phu',{
+      takeFromStorage:'layKho',sowSpiritField:'gieoLinhDien'}]],
+    ['hud/screens/SeclusionScreen',['hud/screens/ManBeQuan',{SeclusionFrame:'KhungBeQuan'}]],
+    ['hud/screens/BreakthroughScreen',['hud/screens/ManDotPha',{BreakthroughFrame:'KhungDotPha'}]],
+    ['hud/screens/CaveDwellingScreen',['hud/screens/ManDongPhu',{ArrayEye:'TranNhan'}]],
+    ['hud/screens/PersonnelScreen',['hud/screens/ManNhanSu',{}]],
+    ['hud/screens/CraftScreen',['hud/screens/ManLuyenChe',{
+      CraftFrame:'KhungLuyenChe',SideMaterialRow:'PhuLieuRow'}]],
+    ['hud/screens/character/ItemInfo',[null,{ItemDetails:'ThongTinVat',ItemFrame:'KhungVat'}]],
+    ['hud/screens/character/CharacterPanel',[null,{CharacterSheet:'BangNhanVat'}]],
+    ['hud/ui/Item',[null,{gradeClass:'phamClass'}]]
+  ]);
+  const rows=list.filter(f=>/^(core|hud)\//.test(f.path)).map(f=>{
+    const entry=renames.get(f.path);
+    if(!entry)return f;
+    const [path,names]=entry;
+    return {...f,path:path||f.path,names:f.names.map(k=>Object.hasOwn(names,k)?names[k]:k)};
+  });
+  return Object.create(handle,{patchable:{value:(prefix='')=>rows.filter(f=>f.path.startsWith(prefix))}});
+}
+
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight', version:'1.5.22', apiVersion:1,
+  id:ID, name:'Quiet Insight', version:'1.5.43', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
+    handle=safe('game hook names',()=>qiBootHandle(handle),handle);
     setupItems(handle);
     safe('pill realm hints',()=>setupPillRealms(handle));
+    safe('bottleneck reminders',()=>qiSetupPillWarning(handle));
+    safe('seclusion checklist',()=>qiSetupRetreat(handle));
+    safe('set names',()=>qiSetupSetNames(handle));
+    safe('breakthrough comparison',()=>qiSetupBreakthroughSets(handle));
+    safe('array fund',()=>qiSetupFund(handle));
+    safe('sect plot watch',()=>qiSetupCouncilWatch(handle));
+    safe('sect cave evacuation',()=>qiSetupEvacuation(handle));
+    safe('sect spirit vein',()=>qiSetupVein(handle));
     safe('meridian layout reserve',()=>setupLayoutReserve(handle));
     safe('layout protection at other sellers',()=>qiOtherLayoutSales(handle));
     safe('apothecary preview',()=>setupApothecary(handle));
@@ -5933,7 +10206,9 @@ function setupBattleSpeed(handle) {
     if(typeof setupDelivery==='function')safe('prepaid orders',()=>setupDelivery(handle));
     if(typeof setupStockUI==='function')safe('stock delivery controls',()=>setupStockUI(handle));
     if(typeof setupStoreUI==='function')safe('shop delivery controls',()=>setupStoreUI(handle));
+    safe('unused item filters',()=>qiSetupUnusedBar(handle));
     safe('mark for sale',()=>qiSaleUI(handle));
+    safe('battle meridians',()=>qiSetupCombatSets(handle));
     safe('extra speeds',()=>setupBattleSpeed(handle));
     safe('master list',()=>setupMasters(handle));
     safe('hunt preview',()=>setupHuntDrops(handle));
@@ -5942,11 +10217,23 @@ function setupBattleSpeed(handle) {
     safe('herb growth',()=>setupGardens(handle));
     safe('manor cave preview',()=>qiSetupManors(handle));
     safe('material reserve',()=>qiSetupReserve(handle));
+    safe('linked storage',()=>qiSetupSharedStorage(handle));
+    safe('household assignments',()=>qiSetupHousehold(handle));
     safe('vassal tribute',()=>qiSetupTribute(handle));
     loadStipends();
-    safe('clan treasury',()=>qiSetupTreasury(handle));
+    safe('workshop grades',()=>qiSetupAutoGrade(handle));
+    safe('treasury',()=>qiSetupTreasury(handle));
+    safe('trust',()=>qiSetupTrust(handle));
+    safe('tier and title guide',()=>qiSetupProgression(handle));
+    safe('management stat effects',()=>qiSetupEffects(handle));
+    safe('personnel shortcut',()=>qiSetupRosterShortcut(handle));
+    safe('badges',()=>qiSetupTrustBadges(handle));
+    safe('transfer',()=>qiSetupManorTransfer(handle));
+    safe('storage quantities',()=>qiSetupStorageInput(handle));
+    safe('unused storage',()=>qiSetupUnusedStorage(handle));
     safe('home crafting',()=>setupLocalRecipes(handle));
     safe('manual brewing',()=>setupManualBrewing(handle));
+    safe('manual breeder selection',()=>qiSetupStockPicker(handle));
     safe('family collection',()=>setupCollection(handle));
     safe('sect stipends',()=>setupStipends(handle));
     displayHook('characterStats', (rows)=>{
@@ -5987,9 +10274,13 @@ function setupBattleSpeed(handle) {
       id:'fishing',title:'Fishing spots',mount:fishingLayer
     }));
     safe('map filters',qiStartPlaceFilters);
+    safe('autosaves',()=>{qiSaveHistory=qiAutosaves()});
     safe('mobile interface',attach);
-    if(orders.size)safe('tending status',()=>handle.ui.addPanel({id:'tending_status',title:'Tending status',mount:tendingStatus}));
-    if(qiTreasuryOrders.size)safe('clan withdrawal status',()=>handle.ui.addPanel({id:'clan_draw',title:'Clan withdrawals',mount:qiTreasuryPanel}));
+    safe('tending status',()=>handle.ui.addPanel({id:'tending_status',title:'Tending status',mount:tendingStatus}));
+    for(const kind of ['clan','sect']){
+      if([...qiTreasuryOrders.keys()].some(id=>id.startsWith('sect:')===(kind==='sect')))
+        safe(kind+' withdrawal status',()=>handle.ui.addPanel({id:kind+'_draw',title:kind==='sect'?'Sect withdrawals':'Clan withdrawals',mount:root=>qiTreasuryPanel(root,kind)}));
+    }
     if(stipends.size)safe('stipend status',()=>handle.ui.addPanel({id:'stipend_status',title:'Stipend status',mount:stipendStatus}));
     safe('craft targets',()=>handle.ui.addPanel({id:'targets',title:'Tracker & delivery',mount:mountTargets}));
   }

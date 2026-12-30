@@ -4,27 +4,25 @@ An unofficial mod for **Myriad Fates: Path to Immortality** · Mod API v1 · Eng
 
 ### English
 
-📦 [**Quiet-Insight-1.5.22.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22.zip)
+📦 [**Quiet-Insight-1.5.43.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43.zip)
 
-📋 [**Quiet-Insight-1.5.22.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22.md)
-
-[Read the release notes](notes/v1.5.22.md) · [Version archive](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
+📋 [**Quiet-Insight-1.5.43.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43.md)
 
 ### Tiếng Việt
 
-📦 [**Quiet-Insight-1.5.22-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22-vi.zip)
+📦 [**Quiet-Insight-1.5.43-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43-vi.zip)
 
-📋 [**Quiet-Insight-1.5.22-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22-vi.md) · [Đọc hướng dẫn](notes/v1.5.22-vi.md)
+📋 [**Quiet-Insight-1.5.43-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43-vi.md)
 
-Chọn **Tiếng Việt** trong game. Vào **Cấu hình → Mods → Cài mod**, chọn tệp ZIP rồi nhấn **Tải lại**. Hai bản dùng chung mã mod. Cài bản này sẽ thay bản tiếng Anh.
+[Read online](notes/v1.5.43.md) · [Đọc hướng dẫn](notes/v1.5.43-vi.md) · [Version archive](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
 
-**Tỉ thí PvP bị khóa khi bật v1.5.22.**
+Chọn **Tiếng Việt** trong game. Sao lưu tiến trình, vào **Cấu hình → Mods → Cài mod**, chọn ZIP tiếng Việt rồi nhấn **Tải lại**. Hai bản dùng chung mã mod. Cài bản tiếng Việt sẽ thay bản tiếng Anh. **Tỉ thí PvP bị khóa khi bật mod.**
 
-## Quiet Insight v1.5.22
+## Quiet Insight v1.5.43
 
-Find a fishing spot with a four-star cave, plan which herbs your family grows first or set aside a seed before brewing. Quiet Insight adds these controls to the existing game screens. Open **Settings → Mods → Quiet Insight** after reloading for a seven-topic guide.
+Name a meridian set for seclusion and another for combat. When a fight starts, compare the sets, see which skills are hidden from your battle bar and choose the one you want to keep equipped. In the pouch, use **Filters → Unused** to find spare techniques and tools without losing track of equipment used in another set.
 
-**PvP Sparring is unavailable while v1.5.22 is enabled.** The game classifies this version as rule-changing.
+**PvP Sparring is unavailable while Quiet Insight is enabled.** Finish or resolve prepaid deliveries before disabling it.
 
 | Crafting ingredients on a hunt | A potential master’s attitude | Family tending at the pond |
 | :---: | :---: | :---: |
@@ -34,9 +32,24 @@ Find a fishing spot with a four-star cave, plan which herbs your family grows fi
 
 1. Back up your save. Choose the English or Vietnamese ZIP above and leave it zipped. Both use the same mod ID, so installing one replaces the other.
 2. Open **Settings → Mods → Install mod**, select the ZIP and reload. Keep one copy of Quiet Insight installed.
-3. In **Settings → Mods → Quiet Insight**, tap **Map** to open the guide. Six other topics cover the estate, storage, clan, crafting, trading and combat.
+3. In **Settings → Mods → Quiet Insight**, check for **1.5.43** and expand any of the 23 topics in the guide. The two sect leadership options start on. The two herb options start off.
 
-The installer was checked in touch-enabled Chromium on Myriad Fates **0.3.4b**, **0.3.5e** and **0.3.5l**, including an upgrade from v1.5.9 on 0.3.5l. The native Android app remains unverified. If the game disables mods after a restart, check **Manage mods** before entering seclusion.
+The English and Vietnamese installers passed fresh installation tests on **0.3.5l** and upgrades from v1.5.22 on **0.3.6e** in touch-enabled Chromium. The native Android app and the exact 0.3.6d build remain unverified.
+
+## New since v1.5.22
+
+| Where to look | What you can do |
+| --- | --- |
+| **Character → Meridians · Pouch** | Name your sets and compare them before battle, seclusion or a breakthrough. |
+| **Seclusion** | Check pill supply and cultivation speed for your chosen duration. Review the payer and the amount needed to keep installed arrays running. |
+| **Settings → General → Autosaves** | Keep five recent copies on this device and separate copies before important actions. Export a file before restoring. One Life is excluded. |
+| **Pouch → Use** | See a warning if a bottleneck item would cost you a Dao Obstacle Insight. |
+| **Storehouse** | Type an exact transfer quantity. Install a Teleport Array at both ends to link cave stores. |
+| **Mountain Estate** | Use one planting plan across caves and draw supplies for tending from linked stores. |
+| **Sect or Household Affairs** | Check promotion requirements, inspect the effects of scores and meet voters directly from Trust. |
+| **Business → Workshops** | Turn on Auto grade separately for each workshop. If no grade is profitable, the workshop rests and checks again next year. |
+
+**Leading a sect.** Review the two switches in the mod settings before a long retreat. One pauses seclusion when elders plot. The other moves eligible returns to your manor or pouch if you lose office and records upgrades for a return to the same sect. You still need to respond to the council yourself.
 
 ## Find a place on the map
 
@@ -58,7 +71,7 @@ Before you found a house or move a manor, check the settlement’s cave rating. 
 - **Check what’s missing.** Open **Tracker** in Crafting or **🧩 → Tracker & delivery** on the map. Set the number of batches and expand **Shopping list** to see combined shortages across recipes and familiar upgrades. For example, if two recipes need three Cinnabar between them and you have two, the list tells you to buy one.
 - **Check familiar needs.** Tap a marked item to see who needs it. **Evo** marks evolution materials, **Aid** optional supplies, **Fav** preferred food, **Feed** usable food and **Train** training items.
 - **Arrange delivery.** Enable delivery in **Orders**, then visit a shop and prepay for eligible goods. Choose your sect Quiet Room or mansion stash. Track progress in **Orders** and check the **Journal** for arrivals or refunds. Finish or resolve pending deliveries before disabling delivery. Tap a delivery alert on the map for arrivals, holds or refunds.
-- **Craft at home.** In your own cave or mansion chamber, use the local storehouse, your pouch or both. Manual wine and tea recipes offer the same choice. On a herb, look for a red wine glass or green teacup to see what you can brew.
+- **Craft at home.** In your own cave or mansion chamber, choose storage, your pouch or both. Check which stores are linked before crafting. Manual wine and tea recipes offer the same choice. On a herb, look for a red wine glass or green teacup to see what you can brew.
 - **Review a sale.** Choose **Mark for sale** in the pouch and **Sell marked** at a shop. Check the quantities and prices before confirming. Sale protection keeps one copy of the exact quality needed for saved meridian layouts. A green tick in the market means you own the item, possibly at another quality.
 
 ## At the manor
@@ -67,7 +80,7 @@ As clan head or ancestor, open **Mountain Estate** and switch on **Hand to famil
 
 | Facility | What the family does |
 | --- | --- |
-| Spirit Field | Plants herbs using unlocked seeds from local storage. |
+| Spirit Field | Plants herbs using available seeds from local or linked storage. |
 | Brewing | Collects drinks and makes wine or tea from stored herbs. Brewing targets take precedence over vessel repeats. |
 | Pond | Uses stored fish for breeding and moves young fish to storage. |
 | Coop | Produces eggs, down or feathers using the birds available. |
@@ -87,10 +100,10 @@ At the **Apothecary**, tap a pill under **Order** to check its realm, effects an
 - **Map.** Look for teal fish at visited fishing spots and tap to see possible catches. Check cave ratings and elapsed time since your last visit. An ≈ marks an estimate from an older log.
 - **Cultivation.** Check the Trials meter and tap **Foundation → Time to next realm** for a forecast. Your Spirit Stone balance stays visible with the character card collapsed. When choosing a master, check each candidate’s attitude and favor.
 - **Sect.** Open the sect details in **Foundation** to enable **Auto-collect sect stipend**. You still need to return for duties and required visits.
-- **Battle.** Open **⚡ Auto** in eligible PvE fights and cycle past ×5 to ×10 or ×20. At ×20 you have less time to intervene.
+- **Battle.** Open **⚡ Auto** in eligible PvE fights and cycle past ×5 to ×10, ×20, ×40 or ×80. At high speeds you have less time to intervene. Hidden skills can still be used by Auto.
 - **Caves.** The optional **Faster cave herbs** setting speeds up new plantings by 10% in four-star caves and 25% in five-star caves. Reload after changing it.
 
-**Moving a save.** Visit history, tracking choices, production priorities, stock targets and tending orders are local to this device. Paid parcels travel with your save. Enable delivery on the new device if needed. Resolve outstanding deliveries before disabling the mod.
+**Moving a save.** Visit history, tracking choices, production priorities, stock targets and tending orders are local to this device. Paid parcels and meridian set names travel with your save. Local autosaves stay on the original device. Enable delivery on the new device if needed. Resolve outstanding deliveries before disabling the mod.
 
 ## Version archive
 
@@ -98,6 +111,8 @@ Choose a version number to download the original installer. Each set of notes in
 
 | ZIP | Build date | Cumulative release notes |
 | --- | --- | --- |
+| [1.5.43 · English](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43.zip) | 30 December 2026 | [Battle skills, workshop grades and meridian sets](notes/v1.5.43.md) |
+| [1.5.43 · Tiếng Việt](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43-vi.zip) | 30 December 2026 | [Hướng dẫn và lịch sử cập nhật](notes/v1.5.43-vi.md) |
 | [1.5.22 · Tiếng Việt](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22-vi.zip) | 27 December 2026 | [Hướng dẫn cài đặt và sử dụng](notes/v1.5.22-vi.md) |
 | [1.5.22 · English](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22.zip) | 27 December 2026 | [Map filters, stock priorities, storage, marked sales and clan funds](notes/v1.5.22.md) |
 | [1.5.9](https://github.com/pa-alia/Quiet-Insight/raw/refs/heads/main/downloads/Quiet-Insight-1.5.9.zip) | 26 December 2026 | [Wine and tea badges, ingredient tracking, deliveries and manor orders](notes/v1.5.9.md) |

@@ -1,4 +1,4 @@
-// Quiet Insight 1.5.22  |  Myriad Fates, mod API v1
+// Quiet Insight 1.5.43  |  Myriad Fates, mod API v1
 // Display helpers and ingredient tracking. Optional prepaid deliveries, herbs, tending and stipends.
 (() => {
 'use strict';
@@ -125,7 +125,7 @@ function qiPillRealm(it,battleOnly=false){
 }
 function qiPillBanner(it){
   if(!live||it?.loai!=='dan_duoc')return null;
-  return safe('pill realm',()=>{
+  return safe('cảnh giới dùng đan',()=>{
     const h=tt.React.createElement,info=qiPillRealm(it);
     return h('div',{key:'qi-pill-realm',className:'qi-pill-realm','data-fit':info.state},
       h('span',{className:'qi-pill-label'},'Cảnh giới · '),h('strong',null,info.title),
@@ -144,7 +144,7 @@ function setupPillRealms(handle){
       if(!live||!tree||!props?.it)return tree;
       const kind=props.it.loai;
       if(kind!=='dan_duoc'&&kind!=='cong_phap'&&kind!=='phap_khi')return tree;
-      return safe('item card hints',()=>{
+      return safe('gợi ý trên thẻ vật phẩm',()=>{
         const children=tree.props.children,line=kind==='dan_duoc'?qiPillBanner(props.it):qiLayoutBanner(props.it);
         if(!line||!Array.isArray(children))return tree;
         // Older versions have a floating icon and several header rows.
@@ -160,7 +160,7 @@ function setupPillRealms(handle){
   if(has(cards,'RecipeProduct'))handle.patch(cards,'RecipeProduct',original=>function(props,...args){
     const tree=original.call(this,props,...args);
     if(!tree||!live||!props?.it?.day)return tree;
-    return safe('recipe realm',()=>{
+    return safe('cảnh giới của thành phẩm',()=>{
       const rows=tree.props.children;
       if(!Array.isArray(rows)||rows.some(x=>x?.props?.className==='ui-recipe-product'))return tree;
       const dp=tt.content.donPhuong.get(props.it.day);
@@ -175,7 +175,7 @@ function setupPillRealms(handle){
   if(has(battle,'combatItemInfo'))handle.patch(battle,'combatItemInfo',original=>function(ctx,it,...args){
     const rows=original.call(this,ctx,it,...args);
     if(!live||it?.loai!=='dan_duoc'||!Array.isArray(rows))return rows;
-    return safe('battle pill',()=>{
+    return safe('đan dược chiến đấu',()=>{
       const {title,note}=qiPillRealm(it,true);
       return [['Cảnh giới',title,note].filter(Boolean).join(' · '),...rows];
     },rows);
@@ -191,7 +191,7 @@ function setupApothecary(handle){
   handle.patch(screen,'CommissionDialog',original=>function(props,...args){
     const dialog=original.call(this,props,...args);
     if(!live||props?.s?.line!=='field'||!dialog)return dialog;
-    return safe('apothecary card',()=>{
+    return safe('thẻ đan dược ở hiệu thuốc',()=>{
       const R=tt.React,h=R.createElement,grid=dialog.props.children;
       const entries=grid?.props?.entries;
       if(!Array.isArray(entries)||!entries.length)return dialog;
@@ -252,7 +252,7 @@ function setupGardens(handle) {
       const slot=manual?ctx?.run?.viTri:args[0];
       const parent=frame;
       const current={ctx,slot,scaled:false};
-      const before=manual && gardens ? safe('field lookup',()=>{
+      const before=manual && gardens ? safe('tra cứu linh điền',()=>{
         const plots=ownedCave(ctx,slot,tt.core.index)?.linhDien;
         return Array.isArray(plots) ? plots.length : undefined;
       }) : undefined;
@@ -263,7 +263,7 @@ function setupGardens(handle) {
       // Some builds calculate maturity inline. Only touch the single new
       // matching crop, and only if the duration hook wasn't used.
       if (manual && !current.scaled && !result && before!==undefined) {
-        safe('new planting',()=>{
+        safe('trồng cây mới',()=>{
           const plots=ownedCave(ctx,slot,tt.core.index)?.linhDien;
           if (!Array.isArray(plots) || plots.length!==before+1) return;
           const bed=plots[before], now=ctx.run.nam;
@@ -281,22 +281,22 @@ function setupGardens(handle) {
   gardens=true;
   // Scale the base duration before arrays. When the base helper doesn't
   // exist, retain the original picker and only report the percentage.
-  const useClock=clock && safe('planting timer',()=>{
+  const useClock=clock && safe('thời gian gieo trồng',()=>{
     handle.patch(clock,'sowYears',original=>function(ctx,...args){
       const years=original.call(this,ctx,...args);
       if (!frame || frame.ctx!==ctx || !(years>0 && Number.isFinite(years))) return years;
-      const bonus=safe('herb speed',()=>bedBonus(ctx,frame.slot),0);
+      const bonus=safe('tốc độ sinh trưởng',()=>bedBonus(ctx,frame.slot),0);
       if (!bonus) return years;
       frame.scaled=true;
       return years/(1+bonus/100);
     });
     return true;
   },false);
-  if(useClock && picker) timedPreview=safe('planting preview',()=>{
+  if(useClock && picker) timedPreview=safe('xem trước gieo trồng',()=>{
     scope(picker,'sowYearsAt');
     return true;
   },false);
-  if(useClock && estate) safe('estate sowing',()=>scope(estate,'tendSeatField'));
+  if(useClock && estate) safe('gieo trồng ở Sơn trang',()=>scope(estate,'tendSeatField'));
   handle.log?.('Đã tăng tốc sinh trưởng của linh dược trong động phủ · '+(useClock?'thời gian sinh trưởng':'luống mới trong động phủ')+' · 4★ +10%, 5★ +25%');
 }
 // Keep the original per-life settings. The optional third column contains
@@ -304,7 +304,7 @@ function setupGardens(handle) {
 const orderStorage=ID+'.tending.1';
 const zones=['pond','coop','brew'];
 const orderKey=(run,slot,dp)=>JSON.stringify([run.banDo,run.seed,run.kiep,run.xuatPhat,run.namBatDau,slot,dp.namLap]);
-let orders=new Map(), collectionReady=false, estateUI=false;
+let orders=new Map(), estateUI=false;
 // Row order belongs to one character and estate. Save it in the same
 // transaction as other orders, but do not activate automation for sorting.
 let qiPriorities=new Map();
@@ -349,7 +349,7 @@ function qiRankOrder(plan,previous={}){
 function qiRememberOrder(next,priorities,key,plan){
   const order=qiRankOrder(plan,priorities.get(key));
   if(Object.values(order).some(ids=>ids.length))priorities.set(key,order);
-  if(plan.zones.length||plan.crops.length||plan.targets.length||zones.some(z=>plan.goals[z].length))next.set(key,plan);
+  if(plan.unified||plan.personal||plan.started||plan.zones.length||plan.crops.length||plan.targets.length||zones.some(z=>plan.goals[z].length))next.set(key,plan);
   else next.delete(key);
 }
 function loadOrders() {
@@ -365,6 +365,7 @@ function loadOrders() {
     // a two-tab plan. Editing the target column replaces the old rule.
     if(opts?.cropMode==='beds'||(!opts?.cropMode&&plan.crops.length))plan.cropMode='beds';
     plan.targets=opts?.targets;
+    for(const flag of ['personal','unified','started','extraBeds'])if(opts?.[flag]===true)plan[flag]=true;
     plan.priority=opts?.priority;
     plan.goals=opts?.goals;
     plan.ranks=opts?.ranks;
@@ -378,6 +379,7 @@ function loadOrders() {
 }
 function writeOrders(next,priorities=qiPriorities) {
   const rows=[...next].map(([key,plan])=>[key,plan.zones,{
+    unified:plan.unified,personal:plan.personal,started:plan.started,extraBeds:plan.extraBeds,
     crops:plan.crops,vessels:plan.vessels,targets:plan.targets,cropMode:plan.cropMode,priority:plan.priority,
     goals:plan.goals,ranks:plan.ranks,brewFrom:plan.brewFrom
   }]);
@@ -403,22 +405,23 @@ function editOrder(place,changes) {
 const herbName=id=>tt.content.items.get(id)?.ten||id;
 const supply=(run,dp,id)=>run.nhanVat.lockedItems?.includes(id)?0:Math.max(0,dp.kho[id]||0);
 const planted=(dp,id)=>dp.linhDien.filter(b=>b.item===id).length;
-const rulesPending=()=>!collectionReady&&orders.size>0;
-const canStop=()=>!qiTreasuryOrders.size&&!qiBedPrices&&!qiDeliveryReady()&&collectionReady&&!orders.size&&!gardens&&!stipends.size;
-function estateInfo(run,dp,zone,plan) {
+function estateInfo(run,dp,zone,plan,stores) {
   const lib=tt.core.index;
-  const blocked=id=>id&&!lib.khoConCho(dp,id);
+  const blocked=id=>id&&!stores.dest(id);
   if(zone==='brew'){
     if(dp.brew.some(b=>b&&blocked(tt.content.brewRecipes.get(b.recipe)?.output?.item)))
-      return 'Hãy dọn chỗ trong kho phủ đệ. Các mẻ đã xong sẽ chờ nhập kho.';
+      return 'Hãy dọn chỗ trong kho. Mẻ đã xong sẽ chờ được cất.';
     if(plan.vessels.some(Boolean))return 'Đang hoạt động · Làm xong mẻ nào, cất vào kho mẻ đó. Tắt để hủy các lệnh ủ chế liên tục.';
     return 'Chỉ thu · Làm xong mẻ nào, cất vào kho mẻ đó. Chọn ủ chế liên tục bên dưới để làm tiếp mẻ mới.';
   }
   const pens=dp[zone].filter(Boolean);
-  if(!pens.length)return zone==='pond'?'Hãy thả cá giống trước.':'Hãy thả linh cầm vào chuồng trước.';
+  if(!pens.length)return zone==='pond'?'Đặt mức dự trữ hoặc thả cá giống.':'Đặt mức dự trữ hoặc thả linh cầm.';
   const ids=[...new Set(pens.map(p=>lib.penProduct({run,content:tt.content},zone,p.item)).filter(Boolean))];
-  if(ids.some(blocked))return 'Hãy dọn chỗ trong kho phủ đệ. Mỗi ổ chỉ chứa được 3 sản vật.';
-  const count=ids.reduce((n,id)=>n+(dp.kho[id]||0),0);
+  const locked=run.nhanVat.lockedItems||[];
+  if(pens.some(p=>p.nest&&(locked.includes(p.item)||locked.includes(lib.penProduct({run,content:tt.content},zone,p.item)))))
+    return 'Mở khóa con giống và sản vật để thu.'+(ids.some(blocked)?' Cần dọn thêm chỗ trong kho.':'');
+  if(ids.some(blocked))return 'Hãy dọn chỗ trong kho. Mỗi ô chỉ chứa được ba sản vật.';
+  const count=ids.reduce((n,id)=>n+stores.total(id),0);
   const due=pens.some(p=>p.nest)?'Đã có thể thu. Người nhà sẽ thu khi thời gian trôi tiếp.':
     'Lần thu tới sau '+duration(Math.max(0,Math.min(...pens.map(p=>p.nextAt))-run.nam))+'.';
   return 'Đang hoạt động · '+(zone==='pond'?'Vớt lá và cất cá con vào kho.':'Cho linh cầm ăn và cất sản vật vào kho.')+
@@ -467,22 +470,22 @@ function batchSize(lib,content,index,r,id){
   const input=r.inputs[0],item=content.items.get(id);
   return item&&lib.canSow(item)&&lib.matchBrewInput(input,item)&&Number.isSafeInteger(input.count)&&input.count>0?input.count:0;
 }
-function BrewOrders({run,dp,plan,change}) {
+function BrewOrders({run,dp,plan,change,stores}) {
   const h=tt.React.createElement,lib=tt.core.index;
-  const plants=availablePlants(run,dp);
+  const plants=availablePlants(run,{...dp,kho:Object.fromEntries(stores.ids().map(id=>[id,stores.total(id)]))});
   const waiting=plan.vessels.filter((v,i)=>{
     if(!v)return false;
     const r=tt.content.brewRecipes.get(v.recipe),n=batchSize(lib,tt.content,i,r,v.herb);
-    return !n||qiBrewSupply(run,dp,v.herb)<n||!lib.khoConCho(dp,r.output.item);
+    return !n||stores.available(v.herb)<n||!stores.roomForDrink(r.output.item,dp.brew);
   }).length;
   const count=plan.vessels.filter(Boolean).length;
   return h('details',{className:'qi-plan'},h('summary',null,'Ủ chế liên tục'+(count?' · Đã đặt '+count:'')+(waiting?' · Đang chờ '+waiting:'')),
-    h('p',null,'Chọn linh dược từ kho phủ đệ. Số trong ngoặc là lượng có thể dùng. Người nhà không lấy từ túi đồ.'),
+    h('p',null,'Chọn linh dược. Số lượng không tính phần bị khóa hoặc giữ lại. Ủ chế tự động không dùng đồ trong túi.'),
     dp.brew.map((batch,i)=>{
       const jar=lib.brewVesselAt(i)==='jar',label=jar?'Vò rượu '+(i+1):'Chảo sao trà';
       const v=plan.vessels[i], r=tt.content.brewRecipes.get(v?.recipe);
       const recipes=[...tt.content.brewRecipes.values()].filter(x=>x.vessel===lib.brewVesselAt(i));
-      const n=v?batchSize(lib,tt.content,i,r,v.herb):0, have=v?qiBrewSupply(run,dp,v.herb):0;
+      const n=v?batchSize(lib,tt.content,i,r,v.herb):0, have=v?stores.available(v.herb):0;
       const choose=(recipe,herb)=>{
         const vessels=plan.vessels.slice();
         vessels[i]=recipe?{recipe,herb,from:run.nam}:null;
@@ -492,13 +495,13 @@ function BrewOrders({run,dp,plan,change}) {
         const count=batchSize(lib,tt.content,i,recipe,id);
         if(!count)return null;
         return h('option',{key:recipe.id+id,value:JSON.stringify([recipe.id,id])},
-          (jar?'Rượu':herbName(recipe.output.item).replace(/ (?:(?:Spirit|Ancient) Tea|(?:Linh|Cổ) Trà)$/,''))+' · '+count+' × '+herbName(id)+' ('+qiBrewSupply(run,dp,id)+')');
+          (jar?'Rượu':herbName(recipe.output.item).replace(/ (Spirit|Ancient) Tea$/,''))+' · '+count+' × '+herbName(id)+' ('+stores.available(id)+')');
       }).filter(Boolean));
       let status='Không có linh dược phù hợp trong kho, trên luống hay trong túi.';
       if(v)status=!n?'Không dùng được công thức này. Hãy chọn lại.':
         herbName(r.output.item)+' · '+n+' × '+herbName(v.herb)+' mỗi mẻ. '+
         (run.nhanVat.lockedItems?.includes(v.herb)?'Linh dược đã khóa.':have<n?'Cần thêm '+(n-have)+' cây trong kho.':
-         !lib.khoConCho(dp,r.output.item)?'Cần chỗ trống trong kho.':'Có thể dùng '+have+' cây. '+(batch?'Thu xong sẽ làm tiếp mẻ mới.':'Bắt đầu khi thời gian trôi.'));
+         !stores.roomForDrink(r.output.item,dp.brew)?'Kho cần chỗ trống.':have+' có thể dùng. '+(batch?'Ủ lại sau khi thu.':'Bắt đầu khi thời gian trôi tiếp.'));
       return h('label',{key:i},label,
         h('select',{'aria-label':label,value:v?JSON.stringify([v.recipe,v.herb]):'',
           onChange:e=>choose(...(e.target.value?JSON.parse(e.target.value):[]))},
@@ -516,71 +519,6 @@ function qiStock(run,dp,id){
   const stored=dp.kho[id]||0, pouch=run.nhanVat.tuiDo[id]||0, growing=planted(dp,id);
   return {stored,pouch,growing,projected:stored+pouch+growing*qiCropYield()};
 }
-function qiPlantToStock(ctx,slot,dp,targets,ripe){
-  const lib=tt.core.index,now=ctx.run.nam,limit=lib.fieldBeds(dp),yieldPerBed=qiCropYield();
-  if(!Number.isSafeInteger(limit)||limit<1||yieldPerBed<2||!dp.tended)return [];
-  const goals=targets.filter(p=>p.count>0&&Number.isSafeInteger(p.count)&&lib.canSow(ctx.content.items.get(p.id)));
-  if(!goals.length)return [];
-  // Plan with copies so a failed calculation cannot lose a harvested seed.
-  const ids=new Set(goals.map(t=>t.id)),kho={...dp.kho},beds=[],other=[],released=new Map(),sown=new Map();
-  const update=(m,id)=>m.set(id,(m.get(id)||0)+1);
-  function release(b){
-    kho[b.item]=(kho[b.item]||0)+1;
-    update(released,b.item);
-  }
-  for(const b of dp.linhDien){
-    // Native family tending already collected the crop and kept one seed.
-    // Only release seeds from successful renewals, never from immature beds
-    // or blocked harvests. All stock is still local to this estate.
-    const renewed=ripe.has(b)&&b.sownAt===now&&b.chinNam>now&&lib.khoConCho(dp,b.item);
-    if(renewed&&ids.has(b.item))release(b);
-    else {beds.push(b);if(renewed)other.push(b)}
-  }
-  const free=()=>beds.length<=limit?limit-beds.length+other.length:0;
-  function sow(id,max){
-    const n=Math.min(free(),supply(ctx.run,{kho},id),max);
-    if(!Number.isSafeInteger(n)||n<1)return;
-    const years=lib.sowYears(ctx,id)/(1+bedBonus(ctx,slot)/100);
-    if(!(Number.isFinite(years)&&years>0))return;
-    // Use empty beds before changing a different freshly harvested herb.
-    while(beds.length+n>limit){
-      const old=other.shift();
-      beds.splice(beds.indexOf(old),1);
-      release(old);
-    }
-    kho[id]-=n;
-    if(!kho[id])delete kho[id];
-    for(let i=0;i<n;i++)beds.push({item:id,sownAt:now,chinNam:now+years,arrayGrowth:true});
-    sown.set(id,(sown.get(id)||0)+n);
-  }
-  // Each bed spends one stored seed and contributes a whole harvest.
-  // Fill shortages in table order before starting any extra production.
-  const gap=({id,count})=>count-qiStock(ctx.run,{kho,linhDien:beds},id).projected;
-  for(const goal of goals){
-    if(!free())break;
-    sow(goal.id,Math.ceil(gap(goal)/(yieldPerBed-1)));
-  }
-  if(free()&&goals.every(goal=>gap(goal)<=0)){
-    for(const {id} of goals){
-      if(!free())break;
-      sow(id,free());
-    }
-  }
-  if(!released.size&&!sown.size)return [];
-  const notes=[];
-  for(const [id,n] of released){
-    const returned=n-(sown.get(id)||0);
-    if(returned>0)notes.push('trả '+herbName(id)+' ×'+returned+' về kho');
-  }
-  for(const [id,n] of sown){
-    const added=n-(released.get(id)||0);
-    if(added>0)notes.push('gieo '+herbName(id)+' ×'+added);
-  }
-  dp.kho=kho;
-  dp.linhDien=beds;
-  return notes;
-}
-
 // Keep the same item ID and badge path as the planting screen. A permanent
 // wrapper lets a tracker edit add its first gear without reloading the list.
 function QiStockIcon({id,open,onToggle}){
@@ -608,7 +546,7 @@ function QiStockInfo({id,onClose}){
   const R=tt.React,h=R.createElement,it=tt.content.items.get(id),Card=tt.src['hud/ui/ItemCard']?.ItemCard;
   const ref=R.useRef(null),[expanded,expand]=R.useState(null);
   R.useSyncExternalStore(qiListen,qiVersion,qiVersion);
-  const {main,side}=R.useMemo(()=>safe('herb recipes',()=>qiStockRecipes(id),{main:[],side:[]}),[id]);
+  const {main,side}=R.useMemo(()=>safe('bí phương dùng linh dược',()=>qiStockRecipes(id),{main:[],side:[]}),[id]);
   R.useLayoutEffect(()=>{ref.current?.scrollIntoView?.({block:'nearest',inline:'nearest'})},[id]);
   if(!it)return null;
   const known=new Set(tt.state().run?.nhanVat?.donPhuong||[]);
@@ -636,13 +574,17 @@ function QiStockInfo({id,onClose}){
 
 // Per-estate stock targets use product IDs. Do not count a breeder as a
 // second product or a pending harvest as stock already in hand.
-function qiTableData(run,dp,place,plan,zone){
+function qiTableData(run,dp,place,plan,zone,stores){
   const L=tt.core.index,items=tt.content.items,ctx={content:tt.content,run};
   const field=zone==='field',brew=zone==='brew',goals=field?plan.targets:plan.goals[zone];
-  const qty=new Map(goals.map(t=>[t.id,t.count])),held=id=>(dp.kho[id]||0)+(run.nhanVat.tuiDo[id]||0);
+  const storedQty=id=>field?(dp.kho[id]||0):stores.total(id);
+  const qty=new Map(goals.map(t=>[t.id,t.count])),held=id=>storedQty(id)+(run.nhanVat.tuiDo[id]||0);
+  const eligible=brew?stores.ids().filter(k=>items.get(k)?.loai==='linh_duoc'&&stores.available(k)>0):[];
   const ids=new Set(qty.keys()),parents=new Map(),recipes=new Map(),pending=new Map();
   if(field){
     for(const id of availablePlants(run,dp))if(held(id)||planted(dp,id))ids.add(id);
+    for(const donor of dp.donors||[])for(const id of Object.keys(donor.dp.kho))
+      if(donor.dp.kho[id]>0&&L.canSow(items.get(id)))ids.add(id);
     if(plan.cropMode==='beds')for(const c of plan.crops)ids.add(c.id);
   }else if(brew){
     for(const r of tt.content.brewRecipes.values()){
@@ -668,15 +610,18 @@ function qiTableData(run,dp,place,plan,zone){
   }
   const sorted=[...new Set([...qiPriority(place,zone),...qty.keys(),...[...ids].sort((a,b)=>herbName(a).localeCompare(herbName(b),'vi'))])].filter(id=>ids.has(id));
   return sorted.map(id=>{
-    const stored=dp.kho[id]||0,pouch=run.nhanVat.tuiDo[id]||0,now=pouch+stored,target=qty.get(id)||0;
+    const stored=storedQty(id),pouch=run.nhanVat.tuiDo[id]||0,now=pouch+stored,target=qty.get(id)||0;
     let expected=now,state='',extra='';
     if(field){
       const {growing,projected}=qiStock(run,dp,id);
       expected=projected;
       extra='Đang trồng '+growing+' luống · Dự kiến '+projected+' cây';
+      const linked=(dp.donors||[]).reduce((n,c)=>n+(c.dp.kho[id]||0),0);
+      if(linked)extra+=' · '+linked+' trong kho liên kết';
       if(!items.has(id))state='Không có';
       else if(run.nhanVat.lockedItems?.includes(id))state='Đã khóa';
       else if(growing)state='Đang trồng '+growing+' luống';
+      else if(!stored&&linked)state='Giống ở kho liên kết';
       else if(!stored&&target)state='Cất giống vào kho';
       else if(plan.cropMode==='beds'&&plan.crops.some(c=>c.id===id))state='Theo luống cũ';
     }else if(brew){
@@ -684,19 +629,19 @@ function qiTableData(run,dp,place,plan,zone){
       expected+=n;
       if(n)state='Đang ủ chế ×'+n;
       if(r){
-        const ok=Object.keys(dp.kho).filter(k=>qiBrewSupply(run,dp,k)>0&&L.matchBrewInput(r.inputs[0],items.get(k)));
+        const ok=eligible.filter(k=>L.matchBrewInput(r.inputs[0],items.get(k)));
         const need=r.inputs[0].count;
-        extra=need+' cây linh dược → '+r.output.count+' mỗi mẻ · '+duration(r.brew_years)+'. '+(ok.length?'Dùng được trong kho · '+ok.map(k=>herbName(k)+' ×'+qiBrewSupply(run,dp,k)).join(', '):'Kho không có linh dược phù hợp.');
-        if(target&&!n&&ok.reduce((a,k)=>a+qiBrewSupply(run,dp,k),0)<need)state='Thiếu linh dược';
+        extra=need+' cây → '+r.output.count+' mỗi mẻ · '+duration(r.brew_years)+'. '+(ok.length?'Trong kho dùng được · '+ok.map(k=>herbName(k)+' ×'+stores.available(k)).join(', '):'Trong kho không có linh dược phù hợp.');
+        if(target&&!n&&ok.reduce((a,k)=>a+stores.available(k),0)<need)state='Thiếu linh dược';
       }else state='Không có';
     }else{
       const breeders=parents.get(id)||[],pens=dp[zone].filter(p=>p&&breeders.includes(p.item));
       const ready=pens.reduce((a,p)=>a+p.nest,0);
       expected+=ready;
-      extra=breeders.map(k=>herbName(k)+' ×'+(dp.kho[k]||0)+' trong kho').join(' · ')+
+      extra=breeders.map(k=>herbName(k)+' ×'+stores.available(k)+' dùng được').join(' · ')+
         ' · Đã thả '+pens.length+' con · Có thể thu '+ready;
       if(pens.length)state=ready?'Có thể thu '+ready:'Đã thả '+pens.length+' con';
-      else if(target&&!breeders.some(k=>supply(run,dp,k)>0))state=zone==='pond'?'Cất cá giống vào kho':'Cất linh cầm vào kho';
+      else if(target&&!breeders.some(k=>stores.available(k)>0))state=zone==='pond'?'Cất cá giống vào kho':'Cất linh cầm vào kho';
     }
     return {id,now,target,expected,state,extra,pouch,stored};
   });
@@ -753,11 +698,11 @@ function QiTargetInput({id,target,set,editing}){
       if(Number.isSafeInteger(n)&&n>=0){blank(false);set(id,n)}
     },onBlur:()=>{if(empty){blank(false);set(id,0)}editing?.(null)}});
 }
-function QiStockTable({run,dp,zone,place,plan,change}){
+function QiStockTable({run,dp,zone,place,plan,change,stores}){
   const R=tt.React,h=R.createElement;
   const [opened,open]=R.useState(null),[focus,mark]=R.useState(null),root=R.useRef(null);
   const field=zone==='field',brew=zone==='brew',legacy=field&&plan.cropMode==='beds'&&plan.crops.length;
-  const rows=qiTableData(run,dp,place,plan,zone),ids=rows.map(x=>x.id);
+  const rows=qiTableData(run,dp,place,plan,zone,stores),ids=rows.map(x=>x.id);
   const [sort,by]=R.useState('priority'),[grade,choose]=R.useState('all'),[filter,limit]=R.useState('all');
   const [editing,edit]=R.useState(null);
   const [saved,report]=R.useState(false);
@@ -840,12 +785,13 @@ function QiStockTable({run,dp,zone,place,plan,change}){
       h('td',null,h(QiTargetInput,{id,target,set,editing:sort==='gap'||filter!=='all'?edit:null}))),
       expanded&&h('tr',{className:'qi-stock-expanded'},h('td',{colSpan:4},
         h('div',{className:'qi-stock-counts'},h('b',null,'Kho '+stored+' · Túi '+pouch),
-          h('div',null,extra),!browsing&&i>1&&h('button',{type:'button',onClick:()=>move(i,0)},'Đưa lên đầu')),
+          h('div',null,extra),field?dp.locations?.map(c=>h('div',{key:c.slot},c.name+' · '+(c.dp.kho[id]||0)+' trong kho · '+planted(c.dp,id)+' đang trồng')):
+            stores.rows.length>1&&stores.rows.map((c,j)=>h('div',{key:c.slot},c.name+(j?'':' (tại đây)')+' · '+(c.dp.kho[id]||0)+' trong kho')),!browsing&&i>1&&h('button',{type:'button',onClick:()=>move(i,0)},'Đưa lên đầu')),
         h(QiStockInfo,{id,onClose:()=>open(null)}))));
   });
   return h('details',{ref:root,className:'qi-plan qi-stock-plan','data-qi-zone':zone},
     h('summary',null,'Mức dự trữ'+(active.length?' · Dự kiến đủ '+covered+'/'+active.length+' loại':'')+(!on&&active.length?' · Tạm dừng':'')),
-    h('p',null,(browsing?'':'Ưu tiên từ trên xuống. ')+'Cột “Có” tính cả túi đồ và kho tại đây. Chạm vào biểu tượng để xem công dụng.'),
+    h('p',null,(browsing?'':'Ưu tiên từ trên xuống. ')+(field&&dp.locations?'Cột “Có” tính túi đồ một lần và kho của mọi động phủ. Nhấn vào linh dược để xem chi tiết.':stores?.rows.length>1?'Cột “Có” tính túi đồ một lần và mọi kho liên kết. Nhấn vào tên để xem chi tiết.':'Cột “Có” tính túi đồ và kho tại đây. Nhấn vào biểu tượng để xem công dụng.')),
     !!legacy&&h('p',{className:'qi-notice'},'Vẫn gieo theo số luống cũ cho đến khi ngươi đổi mức dự trữ hoặc xóa kế hoạch.'),
     !!hasRepeats&&h('p',{className:'qi-notice'},active.length?'Tạm dừng ủ chế liên tục khi đang có mức dự trữ.':'Đặt mức dự trữ sẽ tạm dừng ủ chế liên tục.'),
     rows.length||browsing?tools:null,
@@ -861,15 +807,15 @@ function QiStockTable({run,dp,zone,place,plan,change}){
       h('colgroup',null,h('col'),h('col',{className:'qi-col-prio'}),h('col',{className:'qi-col-now'}),h('col',{className:'qi-col-goal'})),
       h('thead',null,h('tr',null,...[kind,browsing?'Hạng':'Ưu tiên','Có','Mức'].map(name=>h('th',{scope:'col',key:name},name)))),
       h('tbody',null,cells.length?cells:h('tr',{className:'qi-no-results'},h('td',{colSpan:4},'Không có kết quả. Hãy đổi bộ lọc hoặc chọn Đặt lại.')))):h('p',null,field?'Mang theo linh dược gieo được hoặc cất vào kho ở đây.':zone==='pond'?'Mang theo cá giống hoặc thả cá vào ao.':'Mang theo linh cầm hoặc thả vào chuồng.'),
-    h('small',null,browsing?'Chọn Đặt lại để hiện toàn bộ danh sách và các mũi tên ưu tiên. Nhập 0 để bỏ mức dự trữ.':'Nhập 0 để bỏ mức dự trữ. Khi dự kiến đã đủ mọi loại, người nhà vẫn tiếp tục làm theo thứ tự từ trên xuống.'),
-    h('small',null,field?'Tính cả linh dược đang trồng. Mỗi luống cần một cây chưa khóa trong kho làm giống.':
-      brew?(qiKeepOne(run,dp)?'Khi ủ chế, người nhà để lại trong kho một cây mỗi loại.':'Người nhà chỉ dùng linh dược chưa khóa trong kho và luôn làm trọn mẻ.'):
-      'Người nhà lấy con giống chưa khóa từ kho thả vào ô trống. Những con ngươi tự thả vẫn ở chỗ cũ.'),
-    !on&&h('small',null,'Bật “Giao người nhà chăm” để áp dụng mức dự trữ.'),
+    h('small',null,browsing?'Nhấn “Đặt lại” để hiện toàn bộ danh sách và mũi tên ưu tiên. Đặt 0 để bỏ mức dự trữ.':field&&dp.locations&&!plan.extraBeds?'Đặt 0 để bỏ mức dự trữ. Khi đủ mọi loại, các luống dư sẽ để trống.':'Đặt 0 để bỏ mức dự trữ. Khi đủ mọi loại, tiếp tục sản xuất từ đầu danh sách.'),
+    h('small',null,field?(dp.donors?.length?'Mức riêng tính kho tại đây và túi đồ. Lấy giống ở đây trước, rồi mới dùng kho liên kết.':'Tính cả linh dược đang trồng. Mỗi luống dùng một cây giống chưa khóa trong kho.'):
+      brew?'Mỗi mẻ dùng linh dược chưa khóa, ưu tiên kho tại đây. Mỗi kho giữ riêng phần dự trữ.':
+      'Đặt mức lớn hơn 0 để tự thả con giống. Khi đã bù đủ, ô trống tiếp tục được thả theo thứ tự ưu tiên nếu có giống. Con giống ngươi đã thả được giữ nguyên.'),
+    !on&&h('small',null,field?'Bật chăm sóc ở linh điền nào để gieo trồng tại đó.':'Bật chăm sóc để dùng mức dự trữ.'),
     !browsing&&(active.length>0||!!legacy)&&h('button',{className:'qi-clear',type:'button',onClick:()=>put(ids,[])},legacy?'Xóa kế hoạch gieo trồng':'Xóa các mức dự trữ'),
-    h('small',null,'Không thể Tỉ thí PvP khi bật bản mod này.'));
+    h('small',null,'Không thể Tỉ thí PvP khi đang có lệnh chăm sóc.'));
 }
-function FamilySwitch({zone,place,run,dp}) {
+function FamilySwitch({zone,place,run,dp,sect}) {
   const R=tt.React,h=R.createElement;
   const [,refresh]=R.useReducer(n=>n+1,0);
   const [err,error]=R.useState('');
@@ -878,67 +824,76 @@ function FamilySwitch({zone,place,run,dp}) {
     try{editOrder(place,updates);error('');refresh();return true}
     catch{error('Không lưu được thay đổi này. Vẫn dùng kế hoạch đã lưu gần nhất.');return false}
   }
-  const props={zone,place,run,dp,plan,change};
+  const stores=qiProduction({run,content:tt.content},run.viTri,dp);
+  const props={zone,place,run,dp,plan,change,stores};
   const table=h(QiStockTable,props);
-  const waiting=rulesPending()||canStop();
-  if(zone==='field')return h('div',{className:'qi-field-plan'},
-    waiting&&h(CollectionSwitch,{hint:()=>rulesPending()?'Đang chờ áp dụng. Hãy lưu và tải lại để kích hoạt.':'Tải lại để cập nhật kế hoạch.',reload:()=>true}),
-    err,table);
   const enabled=plan.zones.includes(zone),targeted=plan.goals[zone].length>0;
   return h('div',{'data-qi-tending':zone},
     h(CollectionSwitch,{
-      label:'Giao người nhà chăm',on:()=>orders.get(place)?.zones.includes(zone)??false,
+      label:sect?'Giao đệ tử chăm':'Giao người nhà chăm',on:()=>orders.get(place)?.zones.includes(zone)??false,
       write(checked){
         const next=zones.filter(k=>k===zone?checked:plan.zones.includes(k));
         editOrder(place,{zones:next,...(zone==='brew'?{brewFrom:run.nam,...(!checked?{vessels:[]}:{} )}:{})});
         error('');refresh();
       },
-      hint:on=>rulesPending()?'Đang chờ áp dụng. Hãy lưu và tải lại để kích hoạt.':
-        canStop()?'Đã dừng thu tự động. Tải lại để áp dụng.':
-        on?(targeted?'Người nhà kiểm tra lượng dự trữ mỗi khi thời gian trôi.':safe('estate storage',()=>estateInfo(run,dp,zone,plan),'Hãy kiểm tra kho sau khi thời gian trôi.')):
-        targeted?'Tạm dừng áp dụng mức dự trữ.':'Thu thủ công. Bật “Giao người nhà chăm” để thu tự động.',
-      reload:()=>rulesPending()||canStop()
+      hint:on=>{
+        if(!on)return targeted?'Đã tạm dừng dự trữ.':'Thu thủ công. Không thể Tỉ thí PvP khi bật tự động chăm sóc.';
+        const info=safe('kho Sơn trang',()=>estateInfo(run,dp,zone,plan,stores),'Kiểm tra kho sau khi thời gian trôi tiếp.');
+        const note=targeted&&!/^(Hãy dọn chỗ|Mở khóa)/.test(info)?'Tự chăm sóc khi thời gian trôi tiếp.':
+          !targeted&&zone!=='brew'&&dp[zone].some(p=>!p)?'Chỉ thu. Đặt mức dự trữ để tự thả giống vào ô trống.'+(/^(Hãy dọn chỗ|Mở khóa)/.test(info)?' '+info:''):info;
+        return (stores.rows.length>1?'Kho liên kết · '+stores.rows.length+' · Ưu tiên tại đây. ':'Chỉ dùng kho tại đây. ')+note;
+      },
+      reload:()=>false
     }),err,table,enabled&&zone==='brew'&&!targeted&&h(BrewOrders,props));
 }
 
-// An order is valid for one membership, including promotions. Leaving and
-// rejoining the sect, changing sects or starting a new life requires opting in.
-// One order per life and clan leadership. Keep the activation date so that
-// loading an older save or settling a backlog never pays an earlier term.
+// Keep legacy clan identities byte-for-byte. Sect orders have their own
+// namespace even when the same character heads both organisations.
 const qiTreasuryStorage=ID+'.clanDraw.1';
 let qiTreasuryOrders=new Map();
 function qiTreasuryKey(run,key,st){
-  if(!run||run.ketThuc||!key||st?.kind!=='clan'||st.role!=='head'||!Number.isFinite(st.since))return;
-  return JSON.stringify([run.banDo,run.seed,run.kiep,run.xuatPhat,run.namBatDau,key,st.since]);
+  if(!run||run.ketThuc||!key||!['clan','sect'].includes(st?.kind)||st.role!=='head'||!Number.isFinite(st.since))return;
+  const id=JSON.stringify([run.banDo,run.seed,run.kiep,run.xuatPhat,run.namBatDau,key,st.since]);
+  return st.kind==='sect'?'sect:'+id:id;
+}
+function qiTreasuryHead(ctx,kind){
+  const L=tt.core.index;
+  const own=kind==='sect'?L.headAdmin?.(ctx):kind==='clan'?L.clanAdmin?.(ctx):null;
+  if(own?.st?.kind===kind&&own.st.role==='head')return own;
 }
 function qiSaveTreasury(next){
   if(next.size)localStorage.setItem(qiTreasuryStorage,JSON.stringify([...next]));
   else localStorage.removeItem(qiTreasuryStorage);
   qiTreasuryOrders=next;
 }
-function qiTreasuryPanel(root){
+function qiTreasuryPanel(root,kind){
   const doc=root.ownerDocument,message=doc.createElement('p'),button=doc.createElement('button');
-  message.textContent='Vào Gia vụ → Kho để quản lý việc tự rút linh thạch. Tại đây, ngươi có thể xóa mọi lệnh tự rút trên thiết bị này, kể cả lệnh của các nhân vật cũ.';
-  button.type='button';button.className='qi-reload';button.textContent='Dừng mọi lệnh tự rút';
+  const label=kind==='sect'?'Tông môn':'Gia tộc';
+  message.textContent='Quản lý lệnh tự rút trong '+label+' → Kho. Nút này cũng dừng lệnh của các nhân vật cũ trên thiết bị này.';
+  button.type='button';button.className='qi-reload';button.textContent='Dừng mọi lệnh tự rút · '+label;
   let confirm=false;
   button.onclick=()=>{
-    if(!confirm){confirm=true;button.textContent='Xác nhận cho mọi gia tộc';return}
+    if(!confirm){confirm=true;button.textContent='Xác nhận cho tất cả · '+label;return}
     try{
-      qiSaveTreasury(new Map());button.remove();
-      message.textContent='Đã dừng tự rút cho mọi gia tộc.';
+      qiSaveTreasury(new Map([...qiTreasuryOrders].filter(([id])=>id.startsWith('sect:')!==(kind==='sect'))));
+      button.remove();
+      message.textContent='Đã dừng mọi lệnh tự rút · '+label+'.';
     }catch{message.textContent='Không xóa được các lệnh trên thiết bị này.'}
   };
   root.append(message,button);
 }
 function qiDrawAtClose(ctx,key,st,year){
   const run=ctx?.run,L=tt.core.index;
-  if(!run||ctx.readOnly||run.realmTrip||run.ketThuc||st?.kind!=='clan'||st.role!=='head')return;
-  const since=qiTreasuryOrders.get(qiTreasuryKey(run,key,st));
+  if(!run||ctx.readOnly||run.realmTrip||run.ketThuc)return;
+  const identity=qiTreasuryKey(run,key,st);
+  if(!identity)return;
+  const since=qiTreasuryOrders.get(identity);
   if(!Number.isFinite(since)||!(year>since)||year!==st.year||!(year>=st.councilNext)||
      !(year>(st.termStart??st.since)))return;
-  const own=L.clanAdmin(ctx);
+  const own=qiTreasuryHead(ctx,st.kind);
   if(own?.key!==key||own.st!==st)return;
-  const log=text=>L.logAt(ctx,year,'Kho nhà · '+text,{group:'nha',slot:st.seatSlot});
+  const sect=st.kind==='sect';
+  const log=text=>L.logAt(ctx,year,(sect?'Kho tông môn':'Kho gia tộc')+' · '+text,{group:'nha',slot:st.seatSlot??key});
   const cap=L.withdrawRoom?.(st),free=L.freeDrawRoom?.(st);
   if(!Number.isSafeInteger(cap)||!Number.isSafeInteger(free)||cap<=0||free<=0||
      !Number.isFinite(st.treasury)||cap>st.treasury)return;
@@ -954,7 +909,7 @@ function qiDrawAtClose(ctx,key,st,year){
   if(error){log('Bỏ qua lần tự rút này. '+error);return}
   log('Cuối kỳ đã rút '+room+' linh thạch mà không bị trách.');
 }
-function QiTreasurySwitch({identity,treasury}){
+function QiTreasurySwitch({identity,treasury,kind}){
   const {room,free}=treasury;
   const limit=[room,free].every(n=>Number.isSafeInteger(n)&&n>=0)?Math.min(room,free):0;
   return tt.React.createElement(CollectionSwitch,{
@@ -963,40 +918,184 @@ function QiTreasurySwitch({identity,treasury}){
     write(enabled){
       const next=new Map(qiTreasuryOrders);
       if(enabled){
-        const run=tt.state().run,clan=tt.core.index.clanAdmin({run});
-        if(!clan||qiTreasuryKey(run,clan.key,clan.st)!==identity||!Number.isFinite(run.nam))throw Error();
-        next.set(identity,run.nam);
+        // Resolving the current sect also needs the active world.
+        const year=read(ctx=>{
+          const own=qiTreasuryHead(ctx,kind);
+          if(own&&qiTreasuryKey(ctx.run,own.key,own.st)===identity)return ctx.run.nam;
+        });
+        if(!Number.isFinite(year))throw Error();
+        next.set(identity,year);
       }else next.delete(identity);
       qiSaveTreasury(next);
     },
-    hint:()=> 'Cuối kỳ, tự rút số linh thạch tối đa mà không bị trách (hiện là '+limit+'). Ngươi phải ở phủ đệ hoặc tại một chi nhánh đang hoạt động.',
+    hint:()=> 'Cuối kỳ, rút tối đa mà không bị trách (hiện là '+limit+'). Cần ở '+(kind==='sect'?'tổng đàn':'phủ đệ gia tộc')+' hoặc chi nhánh đang hoạt động.',
     reload:()=>false
   });
 }
+// The game prices each grade separately. Expected profit includes purchased
+// inputs, market saturation, escort fees and the chance of losing a caravan.
+// The same comparison is used for the visible quote and the annual decision.
+function qiBestGrade(options,current){
+  if(!Array.isArray(options)||!options.length||!options.every(o=>
+    Number.isSafeInteger(o?.grade)&&o.grade>=0&&Number.isFinite(o.profit)))return;
+  let best=options.find(o=>o.grade===0&&o.profit===0);
+  if(!best)return;
+  for(const o of options){
+    if(o.grade>0&&o.profit>0&&(o.profit>best.profit||
+       (o.profit===best.profit&&o.grade===current)))best=o;
+  }
+  return best;
+}
+function qiSetupAutoGrade(handle){
+  const L=tt.core.index,R=tt.React,h=R.createElement,clone=R.cloneElement;
+  const core='core/admin/workshop',screen='hud/screens/admin/AdminTrade',stats='core/admin/stats';
+  const has=(p,n)=>handle.patchable(p).some(f=>f.path===p&&f.names?.includes(n));
+  if(!has(screen,'Workshop')||!has(core,'finishWorkshops')||!has(core,'runWorkshops')||
+    !['workshopLines','workshopOf','workshopGrades','tradeOutlets','planWorkshop',
+      'setWorkshopGrade','headAdmin','clanAdmin'].every(name=>typeof L[name]==='function'))return;
+  const store=ID+'.autoGrade.1';
+  let enabled=new Set(),ready=false;
+  const saved=JSON.parse(localStorage.getItem(store)||'[]');
+  if(!Array.isArray(saved)||!saved.every(x=>typeof x==='string'))return;
+  enabled=new Set(saved);
+  function save(id,on){
+    const next=new Set(enabled);
+    if(on)next.add(id);else next.delete(id);
+    if(next.size)localStorage.setItem(store,JSON.stringify([...next]));
+    else localStorage.removeItem(store);
+    enabled=next;
+  }
+  // Share the treasury feature's life and leadership identity, but never its
+  // settings. A new master, another life and another workshop stay independent.
+  function owner(ctx,key,st){
+    if(!st||!ctx?.run?.factionLive||ctx.run.realmTrip||st.role!=='head'||
+       ctx.run.admin?.[key]!==st)return;
+    const own=qiTreasuryHead(ctx,st.kind);
+    if(own?.key===key&&own.st===st)return qiTreasuryKey(ctx.run,key,st);
+  }
+  const order=(id,line)=>JSON.stringify([id,line]);
+  function select(ctx,key,st){
+    if(!ready||!enabled.size||ctx?.readOnly||st?.regent)return;
+    const id=owner(ctx,key,st);
+    if(!id)return;
+    const lines=L.workshopLines(st).filter(line=>enabled.has(order(id,line)));
+    if(!lines.length)return;
+    const grades=L.workshopGrades(ctx,key,st),outlets=L.tradeOutlets(ctx,key,st);
+    if(!grades.length||!outlets.length||!grades.every(g=>Number.isSafeInteger(g)&&g>0))return;
+    for(const line of lines){
+      const current=L.workshopOf(ctx,key,st,line).grade;
+      const offers=grades.map(g=>L.planWorkshop(ctx,key,st,line,g,outlets));
+      // Missing manager or no production capacity. Preserve the last setting
+      // until a real batch is possible, even if the old grade is Rest.
+      if(offers.some((x,i)=>x?.grade!==grades[i]||!Number.isFinite(x.value)||x.value<=0))continue;
+      const best=qiBestGrade([{grade:0,profit:0},...offers.map(x=>({grade:x.grade,profit:x.expected}))],current);
+      // The higher level doSetWorkshopGrade calls syncAdmin recursively.
+      if(best&&best.grade!==current)L.setWorkshopGrade(ctx,key,st,line,best.grade);
+    }
+  }
+  // This runs once inside each annual production pass, after due upgrades
+  // and commissions and before the game quotes, routes and settles the batch.
+  handle.patch(core,'finishWorkshops',base=>function(ctx,key,st,year){
+    const result=base.apply(this,arguments);
+    if(enabled.size&&year===st?.year+1)
+      safe('chọn phẩm hằng năm',()=>select(ctx,key,st));
+    return result;
+  });
+  // On return from a time jump show the next forecast in the native figures.
+  // Reopening a panel or reading a quote must never change a grade.
+  if(has(stats,'syncAdmin'))handle.patch(stats,'syncAdmin',base=>function(ctx,key){
+    const st=enabled.size&&ctx?.run?.admin?.[key],before=st?.year;
+    const result=base.apply(this,arguments);
+    if(st&&st.year>before)safe('dự báo xưởng kỳ tới',()=>select(ctx,key,st));
+    return result;
+  });
+  function Workshop({tree,group,id,s,locked}){
+    const [error,setError]=R.useState('');
+    const [,refresh]=R.useReducer(n=>n+1,0);
+    const on=enabled.has(id),best=s.holder&&qiBestGrade(s.options,s.grade);
+    const buttons=group.props.children;
+    const write=value=>{
+      try {save(id,value);setError('');refresh();return true}
+      catch {setError('Không lưu được. Vẫn dùng thiết lập cũ.');return false}
+    };
+    function change(value){
+      if(!write(value)||!value||locked||!best||best.grade===s.grade)return;
+      // Use the original button for an immediate change and native redraw.
+      // Future batches reprice independently, even during one long seclusion.
+      const i=s.options.indexOf(best),button=buttons[i]?.props?.children;
+      if(button&&!button.props.disabled)button.props.onClick();
+    }
+    const text=locked?'Tạm dừng khi có người nhiếp chính':!s.holder?'Cần người quản lý':
+      !best?'Chưa có dự báo':(on?'Kỳ tới · ':'Tốt nhất · ')+best.name+
+      (best.grade?' +'+rounded(best.profit,best.profit<1?2:0):'');
+    const Toggle=tt.hud?.['ui/Toggle']?.Toggle,label='Tự chọn phẩm';
+    const control=Toggle?h(Toggle,{checked:on,onChange:change},label):
+      h('label',{className:'ui-toggle'+(on?' bat':'')},
+        h('input',{type:'checkbox',checked:on,onChange:e=>change(e.target.checked)}),
+        h('b',{className:'ui-toggle-gat','aria-hidden':true}),h('span',null,label));
+    const row=h('div',{className:'qi-auto-grade',key:'qi-auto-grade','data-line':s.line,
+      role:'group','aria-label':s.name+' · '+label},
+      control,h('span',{className:'hud-phu','aria-live':'polite'},error||text));
+    // A direct tap, including the current grade or Rest, returns just this
+    // line to manual control. Preserve the tooltips and native action.
+    const groupNext=!on||locked?group:clone(group,{},...buttons.map(item=>{
+      const b=item.props.children;
+      return clone(item,{},clone(b,{onClick:function(){
+        if(write(false))return b.props.onClick.apply(this,arguments);
+      }}));
+    }));
+    const rows=tree.props.children,i=rows.indexOf(group);
+    return clone(tree,{},...rows.slice(0,i),groupNext,row,...rows.slice(i+1));
+  }
+  handle.patch(screen,'Workshop',base=>function(props){
+    const tree=base.apply(this,arguments);
+    if(!ready||!live||!tree||props?.view?.role!=='head')return tree;
+    return safe('công tắc xưởng',()=>{
+      const {view,s}=props,rows=tree.props.children;
+      if(!Array.isArray(rows)||!s?.line||!Array.isArray(s.options)||!s.options.length)return tree;
+      const group=rows.find(row=>row?.props?.className==='ql-doan'),buttons=group?.props.children;
+      if(!Array.isArray(buttons)||buttons.length!==s.options.length||!buttons.every((x,i)=>
+         x?.props?.children?.type==='button'&&typeof x.props.children.props.onClick==='function'&&
+         String(x.key)===String(s.options[i].grade)))return tree;
+      const identity=read(ctx=>owner(ctx,view.key,ctx.run.admin?.[view.key]));
+      if(!identity)return tree;
+      const id=order(identity,s.line);
+      const locked=!!view.lock&&view.lock.kind!=='place';
+      if(locked&&!enabled.has(id))return tree;
+      return h(Workshop,{key:id,tree,group,id,s,locked});
+    },tree);
+  });
+  ready=true;
+  handle.log?.('Có thể tự chọn phẩm · Kinh doanh → Xưởng');
+}
+
 function qiSetupTreasury(handle){
   const L=tt.core.index,R=tt.React,path='core/admin/stats',screen='hud/screens/admin/AdminTreasury';
   const has=(p,k)=>handle.patchable(p).some(f=>f.path===p&&f.names?.includes(k));
   if(!has(path,'closeTerm')||!has(screen,'AdminTreasury')||
      !['clanAdmin','actBlock','withdrawRoom','freeDrawRoom','drawPenaltyDue','withdrawTreasury','logAt'].every(k=>typeof L[k]==='function'))return;
-  safe('clan withdrawal settings',()=>{
+  safe('thiết lập rút quỹ',()=>{
     const saved=JSON.parse(localStorage.getItem(qiTreasuryStorage)||'[]');
     if(Array.isArray(saved))qiTreasuryOrders=new Map(saved.filter(x=>Array.isArray(x)&&typeof x[0]==='string'&&Number.isFinite(x[1])));
   });
   // closeTerm runs once per actual boundary, after yearly income and before
   // the old allowance expires. No calendar polling or save-field changes.
   handle.patch(path,'closeTerm',base=>function(ctx,key,st,year){
-    if(qiTreasuryOrders.size)safe('clan withdrawal',()=>qiDrawAtClose(ctx,key,st,year));
+    if(qiTreasuryOrders.size)safe('rút quỹ',()=>qiDrawAtClose(ctx,key,st,year));
     return base.apply(this,arguments);
   });
   handle.patch(screen,'AdminTreasury',base=>function(props){
     const node=base.apply(this,arguments),v=props?.view;
-    if(!live||v?.kind!=='clan'||v.role!=='head')return node;
-    return safe('clan withdrawal control',()=>{
-      const run=tt.state().run,identity=qiTreasuryKey(run,v.key,run?.admin?.[v.key]),rows=node?.props?.children;
+    if(!live||!['clan','sect'].includes(v?.kind)||v.role!=='head')return node;
+    return safe('công tắc rút quỹ',()=>{
+      const identity=read(ctx=>{
+        const own=qiTreasuryHead(ctx,v.kind);
+        if(own?.key===v.key)return qiTreasuryKey(ctx.run,v.key,own.st);
+      }),rows=node?.props?.children;
       if(!identity||!Array.isArray(rows))return node;
       const buttons=rows.find(el=>el?.props?.className==='ql-hang-nut');
       if(!buttons||!Array.isArray(buttons.props.children))return node;
-      const extra=R.createElement(QiTreasurySwitch,{key:identity,identity,treasury:v.treasury});
+      const extra=R.createElement(QiTreasurySwitch,{key:identity,identity,kind:v.kind,treasury:v.treasury});
       const controls=R.cloneElement(buttons,{className:'ql-hang-nut qi-treasury'},...buttons.props.children,extra);
       return R.cloneElement(node,{},...rows.map(el=>el===buttons?controls:el));
     },node);
@@ -1068,7 +1167,7 @@ function StipendRow({identity,interval}) {
     })));
 }
 function loadStipends(){
-  safe('saved stipends',()=>{
+  safe('lệnh lĩnh bổng đã lưu',()=>{
     const keys=JSON.parse(localStorage.getItem(stipendStorage)||'[]');
     if(Array.isArray(keys))stipends=new Set(keys.filter(k=>typeof k==='string'));
   });
@@ -1082,7 +1181,7 @@ function setupStipends(handle) {
   handle.patch(screen,'SectLawRows',base=>function(props){
     const rows=base.apply(this,arguments);
     if(!live||props.part==='urgent'||!props.tm||props.tm.admin)return rows;
-    return safe('sect controls',()=>{
+    return safe('thiết lập tông môn',()=>{
       const run=tt.state().run,identity=membership(run);
       if(!identity)return rows;
       const R=tt.React,h=R.createElement;
@@ -1097,7 +1196,7 @@ function setupStipends(handle) {
     // timePass is emitted after the clock moves and before the sect checks
     // for unpaid stipends. Never advance time or trigger a return visit.
     if(event==='timePass'&&data?.years>0&&stipends.size)
-      safe('sect payout',()=>collectStipend(ctx));
+      safe('lĩnh bổng tông môn',()=>collectStipend(ctx));
     return result;
   });
   stipendReady=true;
@@ -1107,19 +1206,19 @@ function setupStipends(handle) {
 // blocking Sparring. Only the estate tabs can turn collection on.
 function tendingStatus(root) {
   const doc=root.ownerDocument, message=doc.createElement('p'),reset=doc.createElement('button');
-  message.textContent='Vào Sơn trang để chỉnh kế hoạch gieo trồng và giao việc ở từng khu. Xóa tất cả sẽ hủy việc đã giao cho người nhà ở mọi kiếp trên thiết bị này, kể cả ủ chế liên tục. Tùy chọn chăm Linh điền có sẵn của trò chơi vẫn giữ nguyên.';
+  message.textContent='Quản lý gieo trồng và từng khu ở Sơn trang. Xóa mọi kế hoạch, lệnh chăm linh điền riêng và lệnh ủ chế liên tục cho mọi kiếp trên thiết bị này. Giữ nguyên thiết lập chăm sóc gốc của trò chơi.';
   reset.className='qi-reload';reset.type='button';reset.textContent='Xóa mọi lệnh chăm sóc';
   let confirm=false;
   reset.onclick=()=>{
     if(!confirm){confirm=true;reset.textContent='Xác nhận xóa lệnh ở mọi kiếp';return}
     try {
       writeOrders(new Map());reset.remove();
-      message.textContent='Đã xóa các lệnh. Lưu và tải lại để áp dụng.';
+      message.textContent='Đã xóa các lệnh. Giữ nguyên thiết lập chăm sóc gốc của trò chơi.';
     } catch {message.textContent='Không xóa được các lệnh trên thiết bị này.'}
   };
   root.append(message,reset);
 }
-// Manual wine and tea use the storehouse at the current estate only.
+// Manual brewing and crafting have a separate pouch selector.
 // The game still chooses eligible items, prices, locks, vessels and timing.
 // Offer a standard Crafting choice in the two home menus. Native waiting,
 // batch history, venue bonuses and return to the menu work as for other
@@ -1131,7 +1230,7 @@ function setupHomeWorkshop(handle){
     const choices=original.apply(this,arguments);
     if(!live||!enc||enc.scene||enc.rival||enc.done||
        (enc.id!=='ev.dong_phu'&&enc.id!=='ev.dong_phu_phu_chinh'))return choices;
-    return safe('crafting at home',()=>{
+    return safe('luyện chế tại nhà',()=>{
       const run=ctx.run,slot=enc.slot,L=tt.core.index;
       if(run.viTri!==slot||run.oNoi!==slot||run.ketThuc||run.tran||
          !Array.isArray(choices)||choices.some(c=>c.effects?.some(x=>x.luyen_che!==undefined)))return choices;
@@ -1150,6 +1249,56 @@ function setupHomeWorkshop(handle){
 // currency, output capacity and time all continue to use the real character.
 const qiWorkshopSources=new Map();
 const qiMaterials=new Set(['linh_duoc','yeu_tai','nguyen_lieu','dan_duoc']);
+// Recipe projections contain only counts. The split below references the
+// individual physical stores for this action only, never a synthetic save.
+function qiRecipeStores(run,dp,source){
+  const store={},depots=[];
+  if(source!=='pouch'){
+    const group=qiCaveGroup({run,content:tt.content},run.viTri);
+    if(group[0]?.dp!==dp)throw Error('Kho đã thay đổi');
+    const locks=new Set(run.nhanVat.lockedItems||[]);
+    for(const {slot,dp:building,name} of group){
+      const free=qiIngredientStock(run,building,slot),available={};
+      for(const [id,n] of Object.entries(free)){
+        if(locks.has(id)||!Number.isSafeInteger(n)||n<=0||!tt.content.items.has(id))continue;
+        const total=(store[id]||0)+n;
+        if(!Number.isSafeInteger(total))continue;
+        store[id]=total;
+        available[id]=n;
+      }
+      depots.push({slot,dp:building,name,available,identity:qiReserveKey(run,building,slot),
+        reserved:qiKeepOne(run,building,slot)});
+    }
+  }
+  // Selecting Pouch skips stock collection, but the source button
+  // should still identify the same linked stores when switching back.
+  const linked=source==='pouch'?qiCaveGroup({run,content:tt.content},run.viTri).length>1:depots.length>1;
+  return {store,depots,linked,reserved:depots.some(d=>d.reserved),
+    route:JSON.stringify(depots.map(d=>[d.slot,d.identity,d.reserved]))};
+}
+function qiRecipeSplit(stock,id,n){
+  const parts=[];
+  for(const d of stock.depots){
+    if(n<=0)break;
+    const take=Math.min(n,d.available[id]||0);
+    if(take>0){parts.push({d,id,take});n-=take}
+  }
+  return parts;
+}
+// Inputs have already been combined by ID. Validate the entire split before
+// charging a store. The native routine is responsible for the pouch part.
+function qiRecipeSpend(run,parts){
+  for(const {d,id,take} of parts){
+    const have=d.dp.kho[id];
+    if(!Number.isSafeInteger(take)||take<1||!Number.isSafeInteger(have)||
+       run.nhanVat.lockedItems?.includes(id)||have-qiReserveCount(run,d.dp,id,d.slot)<take)
+      throw Error('Nguyên liệu trong kho đã thay đổi');
+  }
+  for(const {d,id,take} of parts){
+    if(d.dp.kho[id]===take)delete d.dp.kho[id];
+    else d.dp.kho[id]-=take;
+  }
+}
 function qiLocalInventory(run,committing=false){
   if(!live||!run?.nhanVat||run.ketThuc||run.tran||!run.viTri||run.viTri!==run.oNoi)return;
   const enc=run.active,slot=run.viTri;
@@ -1159,15 +1308,15 @@ function qiLocalInventory(run,committing=false){
   if(!dp||!((place?.chuNhan==='nguoi_choi'&&place.dongPhu===dp)||
       L.seatOwnerHere?.(ctx,slot)?.st?.seatCave===dp))return;
   const key=orderKey(run,slot,dp),source=qiWorkshopSources.get(key)||'both';
-  const store=qiIngredientStock(run,dp),nv=run.nhanVat,pouch=nv.tuiDo;
+  const stores=qiRecipeStores(run,dp,source),{store}=stores,nv=run.nhanVat,pouch=nv.tuiDo;
   const pool={...pouch},locked=new Set(nv.lockedItems||[]);
   for(const id of new Set([...Object.keys(store),...Object.keys(pouch)])){
     if(!qiMaterials.has(tt.content.items.get(id)?.loai))continue;
     const a=source==='store'?0:pouch[id]??0,b=source==='pouch'?0:store[id]??0;
-    if(locked.has(id)||!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<0||b<0||a+b===0)delete pool[id];
+    if(locked.has(id)||!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<0||b<0||!Number.isSafeInteger(a+b)||a+b===0)delete pool[id];
     else pool[id]=a+b;
   }
-  return {key,source,store,raw:dp.kho,reserved:qiKeepOne(run,dp),pouch,pool,view:{...run,nhanVat:{...nv,tuiDo:pool}}};
+  return {key,source,...stores,pouch,pool,view:{...run,nhanVat:{...nv,tuiDo:pool}}};
 }
 function qiCraftAvailable(id){
   const run=tt.state().run;
@@ -1196,8 +1345,8 @@ function setupLocalRecipes(handle){
   handle.patch(actions,preview,original=>function(ctx,choice,venue,...args){
     const tx=attempt.get(ctx);
     const stock=tx?qiLocalInventory(ctx.run,true):rendering||qiLocalInventory(ctx.run);
-    if(!stock||tx&&(stock.key!==tx.key||stock.source!==tx.source)){
-      if(tx)return {chan:'Không thể dùng kho tại đây nữa.',soMeToiDa:0};
+    if(!stock||tx&&(stock.key!==tx.key||stock.source!==tx.source||stock.route!==tx.route)){
+      if(tx)return {chan:'Kho đã thay đổi. Hãy kiểm tra lại bí phương.',soMeToiDa:0};
       return original.apply(this,arguments);
     }
     const view=projected(ctx,stock);
@@ -1213,7 +1362,7 @@ function setupLocalRecipes(handle){
     const tx=attempt.get(ctx);
     if(!tx)return original.apply(this,arguments);
     const stock=qiLocalInventory(ctx.run,true);
-    if(!stock||stock.key!==tx.key)throw Error('Nơi luyện chế đã thay đổi');
+    if(!stock||stock.key!==tx.key||stock.source!==tx.source||stock.route!==tx.route)throw Error('Nơi luyện chế đã thay đổi');
     return original.call(this,projected(ctx,stock),...rest);
   });
   // The action clears waiting before entering runCraft. Scope deductions to
@@ -1221,7 +1370,7 @@ function setupLocalRecipes(handle){
   handle.patch(actions,runCraft,original=>function(ctx,choice,venue,...rest){
     const stock=qiLocalInventory(ctx.run,true);
     if(!stock||ctx.readOnly||!choice?.dp||!venue?.sheltered)return original.apply(this,arguments);
-    attempt.set(ctx,{key:stock.key,source:stock.source});
+    attempt.set(ctx,{key:stock.key,source:stock.source,route:stock.route});
     try{return original.apply(this,arguments)}
     finally{attempt.delete(ctx)}
   });
@@ -1229,13 +1378,11 @@ function setupLocalRecipes(handle){
     const tx=attempt.get(ctx);
     if(!tx)return original.apply(this,arguments);
     const stock=qiLocalInventory(ctx.run,true);
-    if(!stock||stock.key!==tx.key||tx.source!==stock.source||!Number.isSafeInteger(n)||n<=0||
+    if(!stock||stock.key!==tx.key||tx.source!==stock.source||tx.route!==stock.route||!Number.isSafeInteger(n)||n<=0||
        (stock.pool[id]||0)<n)throw Error('Lượng nguyên liệu đã thay đổi');
-    const used=stock.source==='pouch'?0:Math.min(n,stock.store[id]||0);
-    if(used){
-      if(used===stock.raw[id])delete stock.raw[id];
-      else stock.raw[id]-=used;
-    }
+    const portions=qiMaterials.has(tt.content.items.get(id)?.loai)?qiRecipeSplit(stock,id,n):[];
+    const used=portions.reduce((sum,p)=>sum+p.take,0);
+    qiRecipeSpend(ctx.run,portions);
     if(n>used)return original.call(this,ctx,id,n-used,...args);
   });
   const cls=(el,name)=>el?.props?.className?.split?.(' ').includes(name);
@@ -1251,9 +1398,9 @@ function setupLocalRecipes(handle){
     return children===el.props.children?el:clone(el,{children});
   }
   function panel(frame,update,reset){
-    const {key,source,store,pool,result,choice,missing}=frame;
+    const {key,source,store,pool,result,choice,missing,linked}=frame;
     const buttons=h('div',{className:'qi-brew-source',role:'group','aria-label':'Nguồn nguyên liệu cho công thức'},
-      ...[['both','Cả hai'],['store','Kho'],['pouch','Túi đồ']].map(([id,label])=>
+      ...[['both','Cả hai'],['store',linked?'Kho liên kết':'Kho đồ'],['pouch','Túi đồ']].map(([id,label])=>
         h('button',{key:id,type:'button','aria-pressed':source===id,onClick:()=>{
           if(source===id)return;
           qiWorkshopSources.set(key,id);
@@ -1268,19 +1415,20 @@ function setupLocalRecipes(handle){
         const need=n*batches,have=Math.min(need,pool[id]||0);
         const a=source==='pouch'?0:Math.min(have,store[id]||0),b=have-a;
         stored+=a;bag+=b;short+=need-have;
-        rows.push(h('div',{key:id},herbName(id)+' · '+[a&&'Kho ×'+a,b&&'Túi đồ ×'+b,need>have&&'Thiếu ×'+(need-have)].filter(Boolean).join(' · ')));
+        const origins=linked?qiRecipeSplit(frame,id,a).map(({d,take})=>d.name+' ×'+take):[a&&'Kho ×'+a];
+        rows.push(h('div',{key:id,style:{overflowWrap:'anywhere'}},herbName(id)+' · '+[...origins,b&&'Túi ×'+b,need>have&&'Thiếu ×'+(need-have)].filter(Boolean).join(' · ')));
       }
       const incomplete=result.dp.phu?.some((_,i)=>!choice.phu?.[i]);
-      const info=[stored&&'Kho ×'+stored,bag&&'Túi đồ ×'+bag,short&&'Thiếu ×'+short,incomplete&&'Chọn nguyên liệu'].filter(Boolean).join(' · ');
+      const info=[stored&&(linked?'Kho liên kết ×':'Kho ×')+stored,bag&&'Túi ×'+bag,short&&'Thiếu ×'+short,incomplete&&'Chọn nguyên liệu'].filter(Boolean).join(' · ');
       if(info)detail=h('details',{key:result.dp.id},h('summary',{className:short?'qi-shortfall':''},info),...rows);
     }
     return h('div',{className:'qi-local-craft',key:'qi-local-craft'},
-      h('div',{className:'qi-source-title'},'Nguyên liệu',h('small',null,source==='both'?'Ưu tiên kho · Bỏ qua vật phẩm đã khóa':'Bỏ qua vật phẩm đã khóa')),
-      buttons,frame.reserved&&source!=='pouch'&&h('small',null,'Trong kho luôn giữ lại 1 nguyên liệu mỗi loại.'),detail,missing&&reset&&h('button',{type:'button',className:'qi-reset',onClick:reset},'Đặt lại nguyên liệu'));
+      h('div',{className:'qi-source-title'},'Nguyên liệu',h('small',null,linked?frame.depots.length+' kho · Ưu tiên tại đây · Bỏ qua đồ khóa':source==='both'?'Ưu tiên kho · Bỏ qua đồ khóa':'Bỏ qua đồ khóa')),
+      buttons,frame.reserved&&source!=='pouch'&&h('small',null,linked?'Mỗi kho giữ riêng phần dự trữ.':'Giữ lại một nguyên liệu mỗi loại trong kho.'),detail,missing&&reset&&h('button',{type:'button',className:'qi-reset',onClick:reset},'Đặt lại nguyên liệu'));
   }
   handle.patch(page,'KhungLuyenChe',original=>function(){
     const [,update]=R.useReducer(v=>v+1,0);
-    const run=tt.state().run,stock=safe('craft stock',()=>qiLocalInventory(run)),prev=rendering;
+    const run=tt.state().run,stock=safe('kho nguyên liệu luyện chế',()=>qiLocalInventory(run)),prev=rendering;
     const frame=stock&&{...stock,run};
     let tree;
     rendering=frame;
@@ -1305,12 +1453,12 @@ function brewStock(run,source){
   const ctx={run,content:tt.content},dp=tt.core.index.dongPhuTai(ctx,run.viTri);
   if(!dp?.kho||!Array.isArray(dp.brew))return;
   const nv=run.nhanVat,bag=source==='pouch'?nv.tuiDo:source==='store'?{}:{...nv.tuiDo};
-  const store=qiIngredientStock(run,dp);
+  const stores=qiRecipeStores(run,dp,source),{store}=stores;
   if(source!=='pouch')for(const [id,count] of Object.entries(store)){
     if(!Number.isSafeInteger(count)||count<=0||!tt.content.items.has(id))continue;
-    bag[id]=(bag[id]||0)+count;
+    if(Number.isSafeInteger((bag[id]||0)+count))bag[id]=(bag[id]||0)+count;
   }
-  return {dp,source,store,reserved:qiKeepOne(run,dp),view:{...ctx,run:{...run,nhanVat:{...nv,tuiDo:bag}}}};
+  return {dp,source,...stores,view:{...ctx,run:{...run,nhanVat:{...nv,tuiDo:bag}}}};
 }
 function manualPlan(stock,recipe){
   const plan=tt.core.index.brewPlan(stock.view,recipe);
@@ -1322,7 +1470,8 @@ function manualPlan(stock,recipe){
     if(fromStore>0)store.push([id,fromStore]);
     if(n>fromStore)pouch.push([id,n-fromStore]);
   }
-  return {plan,store,pouch,signature:JSON.stringify([store,pouch])};
+  const parts=store.flatMap(([id,n])=>qiRecipeSplit(stock,id,n));
+  return {plan,store,pouch,parts,signature:JSON.stringify([stock.route,parts.map(({d,id,take})=>[d.slot,id,take]),pouch])};
 }
 function setupManualBrewing(handle){
   const path='core/progress/estate',screen='hud/screens/estate/EstateScreen';
@@ -1354,19 +1503,16 @@ function setupManualBrewing(handle){
       if(reason)return reason;
       if(!tx.used||dp.brew[index]?.recipe!==id)throw Error(changed);
     } finally {pending.delete(ctx)}
-    if(!run.dev?.infinite)for(const [key,n] of tx.store){
-      dp.kho[key]-=n;
-      if(dp.kho[key]===0)delete dp.kho[key];
-    }
+    if(!run.dev?.infinite)qiRecipeSpend(run,tx.parts);
   }
   handle.patch(screen,'tabHint',original=>function(zone,...rest){
-    return manualBrewing&&zone==='brew'?'Chọn linh dược từ túi đồ, kho tại đây hoặc cả hai. Làm xong thì thu vào túi đồ.':
+    return manualBrewing&&zone==='brew'?'Chọn linh dược từ túi, từ kho có thể dùng hoặc cả hai. Thu rượu và trà vào túi đồ.':
       original.call(this,zone,...rest);
   });
   handle.patch(screen,'PickDialog',original=>function(props,...rest){
     const {run,pick}=props;
     const [,refresh]=R.useReducer(i=>i+1,0);
-    const options=live&&pick?.kind==='brew'&&typeof tt.game.actKinhMach==='function'&&safe('brewing inventory',()=>{
+    const options=live&&pick?.kind==='brew'&&typeof tt.game.actKinhMach==='function'&&safe('kho ủ chế',()=>{
       const dp=tt.core.index.dongPhuTai({run,content:tt.content},run.viTri);
       if(!dp?.kho||!Array.isArray(dp.brew))return;
       const place=orderKey(run,run.viTri,dp),source=selections.get(place)||'both';
@@ -1376,13 +1522,13 @@ function setupManualBrewing(handle){
     // structure changes, keep native pouch-only actions and counts together.
     const dialog=original.call(this,props,...rest);
     if(!options||!dialog)return dialog;
-    return safe('brewing choices',()=>{
+    return safe('lựa chọn ủ chế',()=>{
       const {stock,place,source}=options;
       const [filter,list,hint]=dialog.props.children,rows=list.props.children;
       if(!Array.isArray(rows)||!rows.length||!hint||!rows.every(row=>
         row?.props?.actions?.props&&tt.content.brewRecipes.has(row.key)))return dialog;
       const buttons=h('div',{className:'qi-brew-source',role:'group','aria-label':'Nguồn nguyên liệu'},
-        ...[['both','Cả hai'],['store','Kho'],['pouch','Túi đồ']].map(([key,label])=>
+        ...[['both','Cả hai'],['store',stock.linked?'Kho liên kết':'Kho đồ'],['pouch','Túi đồ']].map(([key,label])=>
         h('button',{key,type:'button','aria-pressed':source===key,onClick:()=>{selections.set(place,key);refresh()}},label)));
       const cards=rows.map(row=>{
         const recipe=tt.content.brewRecipes.get(row.key),tx=manualPlan(stock,recipe);
@@ -1394,11 +1540,12 @@ function setupManualBrewing(handle){
         let i=0;
         const summary=need.replace(/\d+\/(\d+)/g,(_,n)=>tx.plan.have[i++]+'/'+n);
         if(i!==recipe.inputs.length)throw Error('Không nhận ra thẻ công thức');
-        const lines=(label,items)=>items.map(([id,n])=>h('div',{className:'qi-brew-portion',key:label+id},
+        const lines=(label,items,key=label)=>items.map(([id,n])=>h('div',{className:'qi-brew-portion',key:key+id,style:{overflowWrap:'anywhere'}},
           h('span',null,label),' ',herbName(id)+' ×'+n));
-        return clone(row,{actions:action},summary,separator,time==='1 years'?'1 năm':time,...lines('Kho',tx.store),...lines('Túi đồ',tx.pouch));
+        const from=stock.linked?tx.parts.flatMap(({d,id,take})=>lines(d.name,[[id,take]],d.slot)):lines('Kho đồ',tx.store);
+        return clone(row,{actions:action},summary,separator,time==='1 years'?'1 năm':time,...from,...lines('Túi đồ',tx.pouch));
       });
-      const note='Ưu tiên linh dược chưa khóa có giá thấp nhất.'+(source==='both'?' Nếu cùng loại, lấy trong kho trước.':'')+(stock.reserved&&source!=='pouch'?' Giữ lại trong kho 1 linh dược mỗi loại.':'');
+      const note='Dùng linh dược chưa khóa rẻ nhất trước.'+(stock.linked?' Cùng loại thì ưu tiên kho tại đây, rồi kho liên kết'+(source==='both'?' rồi túi đồ.':'.'):source==='both'?' Cùng loại thì ưu tiên kho.':'')+(stock.reserved?' Giữ lại phần dự trữ trong kho.':'');
       return clone(dialog,{},filter,buttons,clone(list,{},...cards),clone(hint,{},note));
     },dialog);
   });
@@ -1414,25 +1561,45 @@ function setupEstateUI(handle) {
     const base=original.apply(this,arguments);
     const ready=tt.React.useSyncExternalStore(watchEstate,()=>live);
     if(!base||!ready)return base;
-    return safe('estate controls',()=>{
+    return safe('thiết lập Sơn trang',()=>{
       const R=tt.React,{run,dp}=props,slot=run.viTri,rows=base.props.children;
       if(!Array.isArray(rows))return base;
       const zone=rows.find(r=>r?.props?.className==='estate-tabs')?.props?.value;
       const body=rows.find(r=>r?.props?.className==='estate-body');
       if(!Array.isArray(body?.props?.children)||!(zone==='field'||(zones.includes(zone)&&Array.isArray(dp?.[zone]))))return base;
-      if(!clanEstate({...tt.game.env,run,content:tt.content},slot,dp,tt.core.index))return base;
+      const controlCtx={...tt.game.env,run,content:tt.content};
+      if(!qiAllCaves(controlCtx).some(c=>c.slot===slot&&c.dp===dp)||
+         (zone!=='field'&&!qiSeatEstate(controlCtx,slot,dp)))return base;
       const place=orderKey(run,slot,dp);
-      const control=R.createElement(FamilySwitch,{key:place+zone,zone,place,run,dp});
+      const sect=tt.core.index.seatOwnerAt?.(controlCtx,slot)?.st?.kind==='sect';
+      const control=R.createElement(zone==='field'?QiFieldPlan:FamilySwitch,{key:place+zone,zone,place,run,dp,sect});
       const [intro,...rest]=body.props.children;
       // Keep the original controls and avoid promising that auto-collected brews go to the pouch.
       const text=zone==='field'?null:zone==='brew'&&R.isValidElement(intro)
-        ?R.cloneElement(intro,{},manualBrewing?'Chọn linh dược từ kho, túi đồ hoặc cả hai. Người nhà chỉ lấy từ kho.':'Tự ủ chế thì lấy nguyên liệu từ túi đồ. Người nhà lấy từ kho phủ đệ.')
+        ?R.cloneElement(intro,{},manualBrewing?'Chọn nguyên liệu ủ thủ công bên dưới. Lệnh tự động chỉ dùng đồ trong kho.':'Ủ thủ công dùng đồ trong túi. Lệnh tự động chỉ dùng đồ trong kho.')
         :intro;
       const decorated=R.cloneElement(body,{},text,control,...rest);
-      return R.cloneElement(base,{},...rows.map(el=>el===body?decorated:el));
+      // The numbered Harvest All belongs to the entire estate. Older
+      // builds have a field-only action, so keep their footer untouched.
+      const foot=rows.find(el=>el?.props?.className==='estate-foot');
+      let summary=foot;
+      if(foot?.props?.children?.[1]&&tt.core.index.estateReady){
+        const counts=tt.core.index.estateReady(dp,run.nam);
+        const labels={field:'Linh điền',pond:'Ao',coop:'Chuồng',brew:'Ủ chế'};
+        const ready=Object.keys(labels).filter(k=>counts[k]>0).map(k=>labels[k]+' '+counts[k]);
+        if(ready.length){
+          const [year,...actions]=foot.props.children;
+          summary=R.cloneElement(foot,{},R.createElement('div',{className:'qi-ready'},year,
+            R.createElement('small',null,'Có thể thu · '+ready.join(' · '))),...actions);
+        }
+      }
+      return R.cloneElement(base,{},...rows.map(el=>el===body?decorated:el===foot?summary:el));
     },base);
   });
   estateUI=true;
+}
+function qiSeatEstate(ctx,slot,dp){
+  return dp?.seatTier!==undefined&&!!dp.kho&&tt.core.index.dongPhuTai(ctx,slot)===dp;
 }
 function clanEstate(ctx,slot,dp,lib) {
   if (!dp?.kho || dp.seatTier===undefined || !slot) return false;
@@ -1440,151 +1607,300 @@ function clanEstate(ctx,slot,dp,lib) {
   return st?.kind==='clan' && (st.role==='head' || st.role==='ancestor') &&
     lib.dongPhuTai(ctx,slot)===dp;
 }
-// Pond and coop stock targets use only the storehouse attached to this seat.
-// A breeder is never counted as available stock while it occupies a pen.
-function qiTendPens(ctx,slot,dp,plan,zone,units,chores,notes){
-  const lib=tt.core.index,run=ctx.run,now=run.nam,items=ctx.content.items;
-  const targets=plan.goals?.[zone],original=dp[zone];
-  if(ctx.readOnly||run.ketThuc||!plan.zones.includes(zone)||!Array.isArray(original)||
-     !original.length||!targets?.length||!Number.isFinite(now))return;
-  const goals=targets.filter(t=>Number.isSafeInteger(t.count)&&t.count>0&&items.has(t.id));
-  if(!goals.length)return;
+// Resolve the network from the working estate, even while the player is away.
+// Writes go to real stacks. Snapshots only limit what an earlier batch can spend.
+function qiProduction(ctx,slot,dp,opening){
+  const {run,content}=ctx,L=tt.core.index;
+  const group=qiCaveGroup(ctx,slot);
+  const rows=group[0]?.dp===dp?group:[{slot,dp}];
+  const total=id=>rows.reduce((n,d)=>n+(d.dp.kho[id]||0),0);
+  const free=(d,id,early=false)=>{
+    const n=qiBrewSupply(run,d.dp,id,d.slot);
+    if(!Number.isSafeInteger(n)||n<=0)return 0;
+    if(!early)return n;
+    const before=opening?.get(d.dp);
+    return before?.now===run.nam?Math.min(n,before.free.get(id)||0):0;
+  };
+  const available=id=>rows.reduce((n,d)=>n+free(d,id),0);
+  const ids=()=>[...new Set(rows.flatMap(d=>Object.keys(d.dp.kho)))];
+  function dest(id,stores=rows){
+    return id&&content.items.has(id)&&stores.find(d=>L.khoConCho(d.dp,id));
+  }
+  function put(id,n){
+    const d=dest(id);
+    if(!d||!Number.isSafeInteger(n)||n<1)return false;
+    const old=d.dp.kho[id]??0;
+    if(!Number.isSafeInteger(old)||old<0||!Number.isSafeInteger(old+n))return false;
+    d.dp.kho[id]=old+n;
+    return true;
+  }
+  function debit(parts){
+    // Each source and item occurs at most once in a request.
+    if(!parts.length||parts.some(({d,id,n})=>!Number.isSafeInteger(n)||n<1||free(d,id)<n))return false;
+    for(const {d,id,n} of parts){
+      const kho=d.dp.kho;
+      kho[id]-=n;
+      if(!kho[id])delete kho[id];
+      const before=opening?.get(d.dp);
+      if(before?.now===run.nam)before.free.set(id,Math.max(0,(before.free.get(id)||0)-n));
+    }
+    return true;
+  }
+  function breeder(zone,product){
+    for(const d of rows)for(const id of Object.keys(d.dp.kho)){
+      if(free(d,id)&&L.canStock(zone,content.items.get(id))&&L.penProduct(ctx,zone,id)===product)
+        return {d,id,n:1};
+    }
+  }
+  // The recipe matcher and price ordering are the game's. Prefer even a
+  // partial local supply before filling the rest from the linked stores.
+  function ingredients(r,herb,early){
+    const input=r.inputs[0],parts=[],choices=[];
+    for(const d of rows){
+      for(const id of herb?[herb]:Object.keys(d.dp.kho)){
+        const n=free(d,id,early),it=content.items.get(id);
+        if(n&&it?.loai==='linh_duoc'&&L.matchBrewInput(input,it))
+          choices.push({d,id,n,local:d.dp===dp,price:it.gia??0});
+      }
+    }
+    choices.sort((a,b)=>Number(b.local)-Number(a.local)||a.price-b.price||a.id.localeCompare(b.id));
+    let need=input.count;
+    for(const {d,id,n} of choices){
+      const take=Math.min(n,need);
+      parts.push({d,id,n:take});
+      need-=take;
+      if(!need)return parts;
+    }
+  }
+  // Reserve a slot per distinct expected drink, without touching a real store.
+  function roomForDrink(id,jobs){
+    const stores=rows.map(d=>({dp:{...d.dp,kho:{...d.dp.kho}}}));
+    for(const [i,row] of rows.entries()){
+      if(!row.dp.brew?.length)continue;
+      if(i&&!orders.get(orderKey(run,row.slot,row.dp))?.zones.includes('brew'))continue;
+      const route=i?[stores[i],...stores.filter((_,j)=>i!==j)]:stores;
+      for(const job of i?row.dp.brew:jobs){
+        const out=job&&content.brewRecipes.get(job.recipe)?.output;
+        if(!out)continue;
+        const target=dest(out.item,route);
+        if(target)target.dp.kho[out.item]=(target.dp.kho[out.item]||0)+out.count;
+      }
+    }
+    return !!dest(id,stores);
+  }
+  return {rows,total,available,ids,free,dest,put,debit,breeder,ingredients,roomForDrink};
+}
+
+// A manual placement stays under the player's control. Both paths use the
+// game's species-specific interval, including the longer cycles of rare fish.
+function qiNewPen(ctx,zone,id,automatic=false){
+  const L=tt.core.index,it=ctx.content.items.get(id),now=ctx.run.nam;
+  if(!it||!L.canStock(zone,it)||!Number.isFinite(now))return;
+  const growth=tt.core['balance/cultivation']?.ESTATE_GROW_YEARS??1;
+  const every=L.penEveryFor(it);
+  if(!Number.isFinite(growth)||growth<=0||every!=null&&!(Number.isFinite(every)&&every>0))return;
+  const nextAt=now+Math.max(growth,every||0);
+  if(!Number.isFinite(nextAt)||nextAt<=now)return;
+  return {item:id,since:now,nest:0,nextAt,...(every?{every}:{}),...(automatic?{qiStocked:true}:{})};
+}
+
+function qiSetupStockPicker(handle){
+  const path='hud/screens/estate/EstateScreen',L=tt.core.index;
+  if(!handle.patchable('hud/').some(x=>x.path===path&&x.names.includes('PickDialog'))||
+     !L.canStock||!L.penEveryFor||!L.stockPen)return;
+  const R=tt.React,h=R.createElement,clone=R.cloneElement;
+  function options(ctx,pick,source){
+    const {run,content}=ctx,{zone,index}=pick,slot=run.viTri;
+    if(!['pond','coop'].includes(zone)||!Number.isInteger(index)||index<0)return;
+    const dp=L.dongPhuTai(ctx,slot);
+    if(!dp?.kho||!Array.isArray(dp[zone])||index>=dp[zone].length||dp[zone][index])return;
+    const stores=qiProduction(ctx,slot,dp);
+    if(stores.rows[0].dp!==dp||!stores.rows[0].name)return;
+    const place=orderKey(run,slot,dp),bag=run.nhanVat.tuiDo;
+    const ids=new Set([...(source==='pouch'?[]:stores.ids()),...(source==='store'?[]:Object.keys(bag))]);
+    const choices=new Map(),counts={};
+    for(const id of ids){
+      const it=content.items.get(id);
+      if(!it||!L.canStock(zone,it))continue;
+      const locked=run.nhanVat.lockedItems?.includes(id);
+      const held=source==='store'?0:bag[id]||0;
+      const stored=source==='pouch'?0:stores.total(id);
+      const owned=stored+held;
+      if(!Number.isSafeInteger(owned)||owned<=0)continue;
+      const parts=[];
+      if(!locked&&stored)for(const [i,d] of stores.rows.entries()){
+        const n=stores.free(d,id);
+        if(n)parts.push({d,n,label:i?d.name:'Tại đây'});
+      }
+      if(!locked&&held>0)parts.push({n:held,label:'Túi đồ'});
+      const first=parts[0],available=parts.reduce((sum,x)=>sum+x.n,0);
+      const reason=locked?'Đã khóa':!available?'Dự trữ · Giữ lại 1 nguyên liệu mỗi loại':'';
+      counts[id]=available||owned;
+      const key=JSON.stringify([place,zone,index,id,source,first?.d?qiReserveKey(run,first.d.dp,first.d.slot):'pouch',first?.d?.slot]);
+      choices.set(id,{key,parts,first,reason,kept:locked?0:owned-available,available});
+    }
+    return {dp,stores,choices,counts,linked:stores.rows.length>1};
+  }
+  function placeOne(ctx,pick,source,id,key){
+    const {run}=ctx,changed='Con giống hoặc kho đã thay đổi. Hãy mở lại ô này.';
+    if(ctx.readOnly||run.ketThuc||run.tran||run.active?.waiting?.kind!=='linh_dien')return changed;
+    const current=options(ctx,pick,source),choice=current?.choices.get(id);
+    if(!choice?.first||choice.key!==key||choice.reason)return changed;
+    const {zone,index}=pick,d=choice.first.d;
+    if(!d)return L.stockPen(ctx,zone,index,id);
+    // Never send a stored breeder through the live pouch. That could
+    // trigger item-loss events or disturb equipped pieces and bag layout.
+    const pen=qiNewPen(ctx,zone,id);
+    if(!pen||!current.stores.debit([{d,id,n:1}]))return changed;
+    current.dp[zone][index]=pen;
+  }
+  handle.patch(path,'PickDialog',base=>function(props,...rest){
+    const {run,pick}=props;
+    const [source,setSource]=R.useState('both');
+    const view=live&&pick?.kind==='stock'&&typeof tt.game.actKinhMach==='function'&&safe('kho con giống',()=>
+      options({...tt.game.env,run,content:tt.content},pick,source));
+    // Only the dialog receives the merged counts. The game builds its
+    // original localized item names, icons and stock buttons from them.
+    const display=view?{...props,run:{...run,nhanVat:{...run.nhanVat,tuiDo:view.counts}}}:props;
+    const dialog=base.call(this,display,...rest);
+    if(!view||!dialog)return dialog;
+    const {zone,index}=pick;
+    const buttons=h('div',{className:'qi-brew-source qi-pen-source',role:'group','aria-label':'Nguồn con giống'},
+      ...[['both','Cả hai'],['store',view.linked?'Kho liên kết':'Kho đồ'],['pouch','Túi đồ']].map(([key,label])=>
+        h('button',{key,type:'button','aria-pressed':source===key,onClick:()=>setSource(key)},label)));
+    const parts=dialog.props.children,list=Array.isArray(parts)&&parts.find(x=>x?.props?.className==='estate-pick-list');
+    const unavailable=h('div',{className:'hud-phu qi-pen-empty'},'Mở lại ô hoặc lấy con giống vào túi đồ.');
+    if(!list)return clone(dialog,{},unavailable);
+    return safe('chọn con giống',()=>{
+      let cards=list.props.children;
+      if(!view.choices.size){
+        const where=source==='pouch'?'túi đồ':source==='store'?(view.linked?'kho liên kết':'kho tại đây'):
+          view.linked?'kho liên kết hoặc túi đồ':'kho tại đây hoặc túi đồ';
+        cards=h('div',{className:'hud-phu qi-pen-empty'},'Không có '+(zone==='pond'?'cá giống':'linh cầm')+' phù hợp trong '+where+'.'+
+          (!view.linked&&source!=='pouch'?' Kiểm tra Truyền tống trận ở cả hai động phủ.':''));
+      }else{
+        if(!Array.isArray(cards)||cards.length!==view.choices.size)throw Error('Danh sách con giống không hợp lệ');
+        cards=cards.map(row=>{
+          const id=row.key,choice=view.choices.get(id),action=row.props.actions;
+          if(!choice||!R.isValidElement(action))throw Error('Dữ liệu con giống không hợp lệ');
+          const button=clone(action,{disabled:!!choice.reason,onClick:()=>{
+            if(choice.reason)return;
+            tt.game.actKinhMach(ctx=>placeOne(ctx,{zone,index},source,id,choice.key));
+            props.onClose();
+          }});
+          const origin=choice.reason||('Lấy từ '+choice.first.label);
+          const detail=choice.parts.length>1?choice.parts.map(p=>p.label+' ×'+p.n).join(' · '):'';
+          const info=[detail,choice.kept?choice.kept+' giữ lại':''].filter(Boolean).join(' · ');
+          const pen=qiNewPen({run,content:tt.content},zone,id);
+          const desc=pen?.every?'Thu lần đầu sau '+duration(pen.nextAt-run.nam)+', sau đó cứ mỗi '+duration(pen.every)+'.':
+            typeof row.props.children==='string'?row.props.children.replace(/\b1 years\b/g,'1 năm'):row.props.children;
+          return clone(row,{actions:button},desc,
+            h('div',{className:'qi-pen-origin'+(choice.reason?' qi-blocked':''),'data-qi-item':id},
+              h('b',null,origin),info&&h('small',null,info)));
+        });
+      }
+      return clone(dialog,{},buttons,clone(list,{children:cards}),
+        h('small',{className:'qi-pen-help'},source==='pouch'?'Dùng một con giống trong túi đồ.':
+          (view.linked?'Ưu tiên tại đây, rồi kho liên kết':'Ưu tiên kho tại đây')+(source==='both'?', rồi túi đồ.':'. Không dùng đồ trong túi.')));
+    },clone(dialog,{},unavailable));
+  });
+}
+
+// Collect all eligible pens, including manual breeders and products already
+// above target. Priorities decide what to stock, never which yields to discard.
+function qiTendPens(ctx,dp,plan,zone,units,chores,notes,stores){
+  const L=tt.core.index,run=ctx.run,now=run.nam,items=ctx.content.items,pens=dp[zone];
+  if(!pens?.length||!Number.isFinite(now))return;
+  const goals=(plan.goals?.[zone]||[]).filter(g=>Number.isSafeInteger(g.count)&&g.count>0&&items.has(g.id));
   const balances=tt.core['balance/cultivation'];
   const growth=balances?.ESTATE_GROW_YEARS??1,cap=balances?.ESTATE_NEST_MAX??3;
   if(!(Number.isFinite(growth)&&growth>0&&Number.isSafeInteger(cap)&&cap>0))return;
-  const pens=original.map(p=>p&&{...p}),kho={...dp.kho},view={...dp,kho};
   const locked=id=>run.nhanVat.lockedItems?.includes(id);
-  const product=item=>lib.penProduct(ctx,zone,item);
-  const gap=g=>g.count-(run.nhanVat.tuiDo[g.id]||0)-(kho[g.id]||0);
-  const jobKind=zone==='pond'?'leaves':'grain',done=new Set();
-  const earned=new Map(),stocked=new Map(),returned=new Map(),ready=new Map();
+  const product=item=>L.penProduct(ctx,zone,item);
+  const gap=g=>g.count-(run.nhanVat.tuiDo[g.id]||0)-stores.total(g.id);
+  const jobKind=zone==='pond'?'leaves':'grain';
+  const chore=i=>chores.findIndex(c=>c.kind===jobKind&&c.target===i);
+  const earned=new Map(),stocked=new Map(),returned=new Map(),assigned=new Set();
   const record=(map,id,n)=>map.set(id,(map.get(id)||0)+n);
-  const room=id=>items.has(id)&&lib.khoConCho(view,id);
-  const put=(id,n)=>{
-    const sum=(kho[id]||0)+n;
-    if(n<=0||!Number.isSafeInteger(sum)||!room(id))return false;
-    kho[id]=sum;
-    return true;
-  };
-  const chore=i=>chores.find(c=>c.kind===jobKind&&c.target===i);
-  // Read the pre-advance counter only once, even if a second pass is due.
-  // The native nest holds up to the game's cap between collections.
-  function collectGoal(g,extra){
-    const id=g.id;
-    if(locked(id)||!room(id))return;
-    for(const [i,p] of pens.entries()){
-      const need=extra?Infinity:gap(g);
-      if(need<=0)break;
-      if(!p||locked(p.item)||product(p.item)!==id||!lib.penGrown(p,now))continue;
-      if(!ready.has(i))ready.set(i,units(original[i],now,lib));
-      const have=ready.get(i);
-      if(!Number.isSafeInteger(have)||have<0)continue;
-      const job=original[i].nest<cap&&chore(i);
-      const bonus=job&&!done.has(job)&&need>have?1:0;
-      const count=Math.min(need,have+bonus);
-      if(!put(id,count))continue;
-      if(bonus)done.add(job);
-      ready.set(i,have+bonus-count);
-      p.nest=Math.min(cap,ready.get(i));
-      record(earned,id,count);
-    }
-  }
-  for(const g of goals)collectGoal(g,false);
-  const covered=goals.every(g=>gap(g)<=0);
-  const assigned=new Set();
-  const movable=(i,swap=false)=>{
-    const p=pens[i];
-    if(p?.qiStocked!==true||assigned.has(i)||!lib.penGrown(p,now)||
-       locked(p.item)||locked(product(p.item))||!room(p.item))return false;
-    if(!p.nest)return true;
-    // A full nest must not strand a family pen on the old priority.
-    // Check both deposits together before collecting an existing nest.
+  for(const [i,p] of pens.entries()){
+    if(!p)continue;
     const id=product(p.item);
-    return swap&&goals.some(g=>g.id===id)&&room(id)&&
-      lib.khoConCho({...view,kho:{...kho,[id]:(kho[id]||0)+p.nest}},p.item);
-  };
-  const release=(i,swap=false)=>{
+    if(!id||locked(p.item)||locked(id))continue;
+    const job=chore(i),bonus=job>=0&&p.nest<cap?1:0;
+    const count=units(p,now,L)+bonus;
+    if(!stores.put(id,count))continue;
+    if(bonus)chores.splice(job,1);
+    p.nest=0;
+    record(earned,id,count);
+  }
+  // A pen may be reassigned only after its nest is empty and its old
+  // breeder can be safely returned. Never displace a player-stocked pen.
+  const movable=i=>{
     const p=pens[i];
-    if(!movable(i,swap))return false;
-    if(p.nest){
-      const id=product(p.item),count=ready.get(i)??units(original[i],now,lib);
-      if(!Number.isSafeInteger(count)||count<p.nest||!put(id,count))return false;
-      record(earned,id,count);
-      p.nest=0;
-    }
-    if(!put(p.item,1))return false;
-    // A seasonal job for the previous animal cannot feed its replacement.
+    return p?.qiStocked===true&&!assigned.has(i)&&!p.nest&&L.penGrown(p,now)&&
+      !locked(p.item)&&!locked(product(p.item))&&!!stores.dest(p.item);
+  };
+  const release=i=>{
+    const p=pens[i];
+    if(!movable(i)||!stores.put(p.item,1))return false;
     const j=chore(i);
-    if(j)done.add(j);
+    if(j>=0)chores.splice(j,1);
     record(returned,p.item,1);
     pens[i]=null;
     return true;
   };
-  function fill(g,extra){
-    if(locked(g.id)||!room(g.id))return;
-    // Keep existing pens and reuse their progress. Never move a manual
-    // breeder or a growing animal. Store any ready produce before a swap.
-    let needed=extra?Infinity:gap(g);
-    if(needed<=0)return;
-    for(const [i,p] of pens.entries()){
-      if(!p||product(p.item)!==g.id||locked(p.item))continue;
+  const covered=goals.every(g=>gap(g)<=0);
+  function stock(g,spare){
+    if(locked(g.id)||!stores.dest(g.id))return;
+    let need=covered||spare?Infinity:gap(g);
+    if(need<=0)return;
+    if(!spare)for(const [i,p] of pens.entries()){
+      if(!p||locked(p.item)||product(p.item)!==g.id)continue;
       assigned.add(i);
-      if(--needed<=0)return;
+      if(--need<=0)break;
     }
-    for(let left=pens.length;left>0&&needed>0;left--){
-      const item=Object.keys(kho).find(id=>Number.isSafeInteger(kho[id])&&kho[id]>0&&
-        !locked(id)&&lib.canStock(zone,items.get(id))&&product(id)===g.id);
-      if(!item)break;
-      const every=lib.penEveryFor(items.get(item));
-      if(every!=null&&!(Number.isFinite(every)&&every>0))break;
-      let index=pens.findIndex(p=>!p);
-      if(index<0){
-        index=pens.findIndex((p,i)=>product(p.item)!==g.id&&movable(i));
-        if(index<0)index=pens.findIndex((p,i)=>product(p.item)!==g.id&&movable(i,true));
-        if(index<0||!release(index,true))break;
+    while(need>0){
+      const source=stores.breeder(zone,g.id);
+      if(!source)break;
+      const item=source.id,pen=qiNewPen(ctx,zone,item,true);
+      if(!pen)break;
+      let i=pens.findIndex(p=>!p);
+      if(i<0){
+        if(spare)break;
+        i=pens.findIndex((p,j)=>product(p.item)!==g.id&&movable(j));
+        if(i<0||!release(i))break;
       }
-      if(--kho[item]===0)delete kho[item];
-      pens[index]={item,since:now,nest:0,nextAt:now+Math.max(growth,every||0),
-        ...(every?{every}:{}),qiStocked:true};
-      assigned.add(index);
+      if(!stores.debit([source]))break;
+      pens[i]=pen;
+      assigned.add(i);
       record(stocked,item,1);
-      needed--;
+      need--;
     }
   }
-  if(covered){
-    // After every goal is met, give each available slot to the first
-    // feasible product. Leave other ready nests for later shortages.
-    const top=goals.find(g=>!locked(g.id)&&room(g.id)&&(
-      pens.some(p=>p&&!locked(p.item)&&product(p.item)===g.id)||
-      (pens.some((p,i)=>!p||movable(i,true))&&Object.keys(kho).some(id=>
-        kho[id]>0&&!locked(id)&&lib.canStock(zone,items.get(id))&&product(id)===g.id))));
-    if(top)collectGoal(top,true);
+  for(const g of goals)stock(g,false);
+  if(goals.length)for(const [i,p] of pens.entries()){
+    if(p&&!goals.some(g=>g.id===product(p.item)))release(i);
   }
-  for(const g of goals)fill(g,covered);
-  // When a product is removed from the plan, return an idle family
-  // breeder. Other idle animals can keep their progress until needed.
-  for(const [i,p] of pens.entries())if(p&&!goals.some(g=>g.id===product(p.item)))release(i);
-  if(!earned.size&&!stocked.size&&!returned.size)return;
-  dp.kho=kho;
-  dp[zone]=pens;
-  for(let i=chores.length-1;i>=0;i--)if(done.has(chores[i]))chores.splice(i,1);
+  // A missing or locked species must not leave unrelated slots idle.
+  // Only use spare slots, and only species with a positive target.
+  for(const g of goals){
+    if(!pens.some(p=>!p))break;
+    stock(g,true);
+  }
   for(const [id,n] of earned){
-    lib.noteEstateYield(dp,now,'animals',n);
+    L.noteEstateYield(dp,now,'animals',n);
     notes.push('cất vào kho '+herbName(id)+' ×'+n);
   }
   for(const [id,n] of returned)notes.push('trả '+herbName(id)+' ×'+n+' vào kho');
   for(const [id,n] of stocked)notes.push('thả nuôi '+herbName(id)+' ×'+n);
 }
 
-// Service the whole brewery together, in time order. At each opportunity,
-// the first feasible target chooses its ingredients before any lower row.
-function qiTendBrews(ctx,slot,dp,plan,elapsed,stock,notes){
-  const {run,content}=ctx,lib=tt.core.index,now=run.nam,jobs=dp.brew;
-  if(!Array.isArray(jobs)||!jobs.length||ctx.readOnly||run.ketThuc||
-     !Number.isFinite(now)||!Number.isFinite(elapsed)||elapsed<=0)return;
-  const recipes=content.brewRecipes,owner=run.nhanVat;
-  const goals=[];
-  for(const {id,count} of plan.goals.brew){
+// Target orders and per-vessel repeats share one clock and the same stocks.
+function qiTendBrews(ctx,dp,plan,elapsed,stores,notes){
+  const {run,content}=ctx,L=tt.core.index,now=run.nam,jobs=dp.brew;
+  if(!Array.isArray(jobs)||!jobs.length||!Number.isFinite(now)||!Number.isFinite(elapsed)||elapsed<=0)return;
+  const recipes=content.brewRecipes,targets=plan.goals?.brew||[],goals=[];
+  for(const {id,count} of targets){
     if(!(Number.isSafeInteger(count)&&count>0&&content.items.has(id)))continue;
     const r=[...recipes.values()].find(r=>r.output?.item===id);
     if(r&&r.inputs?.length===1&&r.inputs[0].kind==='linh_duoc'&&
@@ -1592,86 +1908,66 @@ function qiTendBrews(ctx,slot,dp,plan,elapsed,stock,notes){
        Number.isSafeInteger(r.output.count)&&r.output.count>0&&
        Number.isFinite(r.brew_years)&&r.brew_years>0)goals.push({id,count,r});
   }
-  const spent=new Map(),stored=new Map();
+  const spent=new Map(),stored=new Map(),first=now-elapsed;
   function collectReady(at){
     for(const [i,b] of jobs.entries()){
-      if(!b||!lib.brewReady(b,at))continue;
+      if(!b||!L.brewReady(b,at))continue;
       const out=recipes.get(b.recipe)?.output;
-      if(!out||!content.items.has(out.item)||!lib.khoConCho(dp,out.item))continue;
-      const n=dp.kho[out.item]??0;
-      if(!(Number.isSafeInteger(n)&&n>=0&&Number.isSafeInteger(out.count)&&out.count>0&&Number.isSafeInteger(n+out.count)))continue;
-      dp.kho[out.item]=n+out.count;
+      if(!out||!stores.put(out.item,out.count))continue;
       jobs[i]=null;
-      lib.noteEstateYield(dp,now,'brews',1);
+      L.noteEstateYield(dp,now,'brews',1);
       stored.set(out.item,(stored.get(out.item)||0)+out.count);
     }
   }
-  function start(i,r,at){
+  function start(i,r,at,herb){
     const end=at+r.brew_years;
     if(!(Number.isFinite(end)&&end>at))return false;
-    // Before this step ends, only pre-harvest stock can have been used.
-    const bag={};
-    for(const id of Object.keys(dp.kho)){
-      const have=qiBrewSupply(run,dp,id,slot),n=at<now?Math.min(have,stock.get(id)||0):have;
-      if(n>0&&Number.isSafeInteger(n)&&content.items.get(id)?.loai==='linh_duoc')bag[id]=n;
-    }
-    // Use the game's own price, tie breaks and matching logic. Its planner
-    // only reads the detached inventory. No pouch transfer is required.
-    const view={content,run:{...run,nhanVat:{...owner,tuiDo:bag}}};
-    const pick=lib.brewPlan(view,r);
-    if(!pick?.ok||!pick.take?.length)return false;
-    const take=new Map();
-    let total=0;
-    for(const [id,n] of pick.take){
-      const q=(take.get(id)||0)+n;
-      if(!Number.isSafeInteger(n)||n<=0||!(q<=bag[id]))return false;
-      take.set(id,q);total+=n;
-    }
-    if(total!==r.inputs[0].count)return false;
-    for(const [id,n] of take){
-      dp.kho[id]-=n;
-      if(!dp.kho[id])delete dp.kho[id];
-      stock.set(id,Math.max(0,(stock.get(id)||0)-n));
+    const parts=stores.ingredients(r,herb,at<now);
+    if(!parts||!stores.roomForDrink(r.output.item,jobs)||!stores.debit(parts))return false;
+    jobs[i]={recipe:r.id,readyAt:end};
+    for(const {id,n} of parts){
       const label=herbName(id)+' để làm '+herbName(r.output.item);
       spent.set(label,(spent.get(label)||0)+n);
     }
-    jobs[i]={recipe:r.id,readyAt:end};
     return true;
   }
   const from=Number.isFinite(plan.brewFrom)?plan.brewFrom:now;
-  let at=Math.min(now,Math.max(now-elapsed,from));
-  for(;;){
+  const covered=({id,count})=>{
+    let have=stores.total(id)+(run.nhanVat.tuiDo[id]||0);
+    for(const b of jobs)if(b){
+      const out=recipes.get(b.recipe)?.output;
+      if(out?.item===id)have+=out.count;
+    }
+    return have>=count;
+  };
+  for(let at=first;;){
     collectReady(at);
-    if(at>=from&&jobs.some(b=>!b)){
-      // Count active batches, including manual ones. Also reserve room
-      // for their outputs before promising a slot to another drink.
-      const expected={...dp.kho};
-      for(const b of jobs)if(b){
-        const out=recipes.get(b.recipe)?.output;
-        if(out)expected[out.item]=(expected[out.item]||0)+out.count;
+    if(!targets.length){
+      for(const [i,b] of jobs.entries()){
+        const v=plan.vessels[i];
+        if(b||!v||at<v.from)continue;
+        const r=recipes.get(v.recipe);
+        if(batchSize(L,content,i,r,v.herb))start(i,r,at,v.herb);
       }
-      const covered=({id,count})=>(expected[id]||0)+(owner.tuiDo[id]||0)>=count;
+    }else if(at>=from&&jobs.some(b=>!b)){
       function fill(extra){
         for(const goal of goals){
-          const {id,r}=goal;
           if(!extra&&covered(goal))continue;
-          if(!lib.khoConCho({...dp,kho:expected},id))continue;
           for(const [i,b] of jobs.entries()){
-            if(b||lib.brewVesselAt(i)!==r.vessel)continue;
-            if(!start(i,r,at))break;
-            expected[id]=(expected[id]||0)+r.output.count;
+            if(b||L.brewVesselAt(i)!==goal.r.vessel)continue;
+            if(!start(i,goal.r,at))break;
             if(!extra&&covered(goal))break;
           }
         }
       }
       fill(false);
-      // Once all positive targets are covered (including in-flight batches),
-      // keep spare vessels working on the first feasible drink in the list.
       if(goals.every(covered)&&jobs.some(b=>!b))fill(true);
     }
     if(at>=now)break;
     let next=now;
     for(const b of jobs)if(b&&b.readyAt>at&&b.readyAt<next)next=b.readyAt;
+    if(targets.length){if(from>at&&from<next)next=from}
+    else for(const v of plan.vessels)if(v&&v.from>at&&v.from<next)next=v.from;
     at=next;
   }
   for(const [label,n] of spent)notes.push('dùng '+n+' × '+label);
@@ -1685,9 +1981,9 @@ function setupCollection(handle) {
   if (!['advancePen','tendSeatField'].every(k=>hooks?.includes(k)))
     throw Error('Không thể tự động thu ở Sơn trang. Hãy thu thủ công.');
 
-  safe('saved orders',loadOrders);
+  safe('lệnh đã lưu',loadOrders);
   setupEstateUI(handle);
-  if(!estateUI||(!orders.size&&!gardens&&!stipends.size))return;
+  if(!estateUI)return;
   // One time step may cover years. The game advances nextAt for every
   // interval, but only displays three products. Remember this step only.
   const steps=new WeakMap();
@@ -1718,8 +2014,9 @@ function setupCollection(handle) {
   function plant(ctx,slot,dp,plan,ripe) {
     const lib=tt.core.index, beds=dp.linhDien, now=ctx.run.nam;
     if(!dp.tended)return [];
-    if(plan.cropMode==='stock')return plan.targets.length?qiPlantToStock(ctx,slot,dp,plan.targets,ripe):[];
+    if(plan.cropMode==='stock')return [];
     if(!plan.crops.length)return [];
+    const stores=qiCaveGroup(ctx,slot);
     const limit=lib.fieldBeds(dp);
     const wants=new Map(plan.crops.map(p=>[p.id,p.count]));
     const notes=[];
@@ -1727,7 +2024,9 @@ function setupCollection(handle) {
     for(const [id,target] of wants) {
       if(!lib.canSow(ctx.content.items.get(id)))continue;
       let n=0;
-      while(planted(dp,id)<target&&supply(ctx.run,dp,id)>=1) {
+      while(planted(dp,id)<target) {
+        const donor=stores.find(d=>supply(ctx.run,d.dp,id)>0);
+        if(!donor)break;
         let old;
         if(beds.length>=limit) {
           old=beds.find(b=>ripe.has(b)&&b.sownAt===now&&b.chinNam>now&&
@@ -1742,33 +2041,39 @@ function setupCollection(handle) {
           ripe.delete(old);
           Object.assign(old,next);
         }else beds.push(next);
-        if(--dp.kho[id]===0)delete dp.kho[id];
+        if(--donor.dp.kho[id]===0)delete donor.dp.kho[id];
         n++;
       }
       if(n)notes.push('gieo '+herbName(id)+' ×'+n);
     }
     return notes;
   }
-  const frames=new WeakMap();
+  const frames=new WeakMap(),opening=new WeakMap();
   function active(ctx,slot,dp) {
     if(!live||ctx?.readOnly||!ctx?.run||ctx.run.ketThuc||!orders.size||!dp?.kho)return;
-    const plan=orders.get(orderKey(ctx.run,slot,dp));
-    if(plan&&clanEstate(ctx,slot,dp,tt.core.index))return plan;
+    const plan=orders.get(orderKey(ctx.run,slot,dp))||qiWhole(ctx.run);
+    if(plan&&qiSeatEstate(ctx,slot,dp))return plan;
   }
   handle.patch(path,'tendSeatField',original=>function(ctx,slot,dp){
-    const frame=safe('manor schedule',()=>{
-      const plan=active(ctx,slot,dp);
-      if(!plan)return;
+    const frame=safe('lịch sản xuất',()=>{
+      if(!live||ctx.readOnly||!dp?.kho||ctx.run.ketThuc||(!orders.size&&!(dp.tended&&dp.truyenTong?.pham)))return;
       const now=ctx.run.nam;
+      // Snapshot every potential donor before its native field harvest.
+      const free=new Map();
+      if([...orders.values()].some(p=>p.zones.includes('brew'))){
+        for(const id of Object.keys(dp.kho))if(ctx.content.items.get(id)?.loai==='linh_duoc')
+          free.set(id,qiBrewSupply(ctx.run,dp,id,slot));
+        opening.set(dp,{free,now});
+      }
+      const plan=active(ctx,slot,dp);
+      if(!plan&&!(dp.tended&&dp.truyenTong?.pham))return;
       const ripe=new Set(dp.linhDien.filter(b=>b.chinNam<=now));
-      const stock=new Map(plan.vessels.filter(Boolean).map(v=>[v.herb,qiBrewSupply(ctx.run,dp,v.herb,slot)]));
-      if(plan.goals?.brew?.length)for(const id of Object.keys(dp.kho))stock.set(id,qiBrewSupply(ctx.run,dp,id,slot));
-      return {plan,ripe,stock,now,notes:[]};
+      return {plan,ripe,now,notes:[]};
     });
     const result=original.apply(this,arguments);
     if(frame){
       frames.set(dp,frame);
-      frame.notes=safe('planned crops',()=>plant(ctx,slot,dp,frame.plan,frame.ripe),[]);
+      if(frame.plan?.cropMode==='beds'&&!qiWhole(ctx.run))frame.notes=safe('kế hoạch trồng trọt',()=>plant(ctx,slot,dp,frame.plan,frame.ripe),[]);
     }
     return result;
   });
@@ -1779,106 +2084,36 @@ function setupCollection(handle) {
     const f=frames.get(dp);
     frames.delete(dp);
     const frame=f?.now===now&&f.plan===plan?f:null;
-    const notes=frame?.notes||[],stock=frame?.stock||new Map();
-    const enabled=plan.zones;
-    const valid=id=>id&&ctx.content.items.has(id)&&lib.khoConCho(dp,id);
-    function store(id,n) {
-      if(!valid(id)||!Number.isSafeInteger(n)||n<1)return false;
-      const old=dp.kho[id]??0;
-      if(!Number.isSafeInteger(old)||old<0||!Number.isSafeInteger(old+n))return false;
-      dp.kho[id]=old+n;
-      return true;
+    const notes=frame?.notes||[],enabled=plan.zones;
+    if(enabled.length){
+      const stores=qiProduction(ctx,slot,dp,opening);
+      const chores=lib.choresOf(ctx.run,dp);
+      for(const zone of ['pond','coop'])if(enabled.includes(zone))
+        qiTendPens(ctx,dp,plan,zone,units,chores,notes,stores);
+      if(enabled.includes('brew'))qiTendBrews(ctx,dp,plan,elapsed,stores,notes);
     }
-    // Only complete chores the game actually rolled for the current season.
-    // In the native action, grain and leaves each add one free nest product.
-    const chores=lib.choresOf(ctx.run,dp);
-    for(const zone of ['pond','coop'])if(enabled.includes(zone)){
-      if(plan.goals?.[zone]?.length){qiTendPens(ctx,slot,dp,plan,zone,units,chores,notes);continue}
-      const products=new Map();
-      for(const [index,pen] of (dp[zone]??[]).entries()){
-        if(!pen)continue;
-        const id=lib.penProduct(ctx,zone,pen.item);
-        if(!valid(id))continue;
-        let count=units(pen,now,lib);
-        const job=chores.findIndex(c=>c.target===index&&c.kind===(zone==='pond'?'leaves':'grain'));
-        if(job>=0&&pen.nest<3)count++;
-        if(!store(id,count))continue;
-        if(job>=0&&pen.nest<3)chores.splice(job,1);
-        pen.nest=0;
-        lib.noteEstateYield(dp,now,'animals',count);
-        products.set(id,(products.get(id)||0)+count);
-      }
-      for(const [id,n] of products)notes.push('cất vào kho '+herbName(id)+' ×'+n);
-    }
-    if(enabled.includes('brew')&&plan.goals?.brew?.length){
-      qiTendBrews(ctx,slot,dp,plan,elapsed,stock,notes);
-    }else if(enabled.includes('brew')) {
-      const recipes=ctx.content.brewRecipes;
-      const stored=new Map();
-      function deliver(r,n) {
-        const out=r?.output;
-        if(!out||!store(out.item,n*out.count))return false;
-        lib.noteEstateYield(dp,now,'brews',n);
-        stored.set(out.item,(stored.get(out.item)||0)+n*out.count);
-        return true;
-      }
-      const jobs=[];
-      for(const [i,b] of (dp.brew??[]).entries()){
-        let start=now-elapsed;
-        if(b){
-          if(!lib.brewReady(b,now)||!deliver(recipes.get(b.recipe),1))continue;
-          dp.brew[i]=null;
-          start=Math.max(start,b.readyAt);
-        }
-        const v=plan.vessels[i];
-        if(!v||now<v.from)continue;
-        const r=recipes.get(v.recipe),qty=batchSize(lib,ctx.content,i,r,v.herb);
-        if(qty)jobs.push({i,r,qty,id:v.herb,at:Math.max(start,v.from)});
-      }
-      // All vessels share the same inventory. Start each batch in time
-      // order, breaking ties by vessel number. Newly harvested herbs
-      // are available only at the end of this time step.
-      const spent=new Map();
-      while(jobs.length){
-        jobs.sort((a,b)=>a.at-b.at||a.i-b.i);
-        const job=jobs.shift(),{i,r,qty,id,at}=job;
-        const have=qiBrewSupply(ctx.run,dp,id,slot);
-        if(!Number.isSafeInteger(have)||have<qty||!valid(r.output.item))continue;
-        const old=Math.min(have,stock.get(id)||0);
-        if(old<qty&&at<now){job.at=now;jobs.push(job);continue}
-        const end=at+r.brew_years;
-        if(!(end>at))continue;
-        if(end<=now+1e-9){
-          if(!deliver(r,1))continue;
-          job.at=end;jobs.push(job);
-        }else dp.brew[i]={recipe:r.id,readyAt:end};
-        stock.set(id,Math.max(0,old-qty));
-        dp.kho[id]-=qty;
-        if(!dp.kho[id])delete dp.kho[id];
-        const usage=herbName(id)+' để làm '+herbName(r.output.item);
-        spent.set(usage,(spent.get(usage)||0)+qty);
-      }
-      for(const [usage,count] of spent)notes.push('dùng '+count+' × '+usage);
-      for(const [id,n] of stored)notes.push('cất vào kho '+herbName(id)+' ×'+n);
-    }
-    if(notes.length)lib.log(ctx,'Người nhà trong phủ · '+notes.join(', ')+'.','system',undefined,{group:'nha',slot});
+    if(notes.length)lib.log(ctx,(lib.seatOwnerAt?.(ctx,slot)?.st?.kind==='sect'?'Đệ tử tông môn · ':'Người nhà · ')+notes.join(', ')+'.','system',undefined,{group:'nha',slot});
   }
   // Run after estate production, harvest and seasonal jobs, including when
   // away from home. Re-entering the menu is never a collection trigger.
   handle.patch('core/kernel/modHooks','emitModEvent',original=>function(ctx,event,data){
     const result=original.apply(this,arguments);
-    if(event==='timePass'&&data?.years>0&&orders.size&&live&&!ctx.readOnly&&!ctx.run?.ketThuc)
-      safe('family collection',()=>{
+    if(event==='timePass'&&data?.years>0&&live&&!ctx.readOnly&&!ctx.run?.ketThuc)
+      safe('người nhà thu hoạch',()=>{
         const lib=tt.core.index;
+        if(!orders.size&&!lib.dongPhuCua(ctx).some(s=>{
+          const dp=lib.dongPhuTai(ctx,s);
+          return dp?.tended&&dp.truyenTong?.pham&&dp.linhDien.some(b=>b.chinNam<=ctx.run.nam);
+        }))return;
+        safe('gieo trồng chung',()=>qiBedOrders(ctx,frames));
         for(const slot of lib.dongPhuCua(ctx)) {
           const dp=lib.dongPhuTai(ctx,slot);
-          if(dp?.seatTier!==undefined)safe('manor delivery',()=>collect(ctx,slot,dp,data.years));
+          if(dp?.seatTier!==undefined)safe('cất sản vật',()=>collect(ctx,slot,dp,data.years));
         }
       });
     return result;
   });
-  collectionReady=true;
-  handle.log?.('Có thể giao người nhà chăm · Bật hoặc tắt riêng cho Ao, Chuồng và Ủ chế.');
+  handle.log?.('Chăm sóc Sơn trang · Có thể bật tắt riêng cho Ao, Chuồng và Ủ chế.');
 }
 // Card hints reflect recipe eligibility, regardless of current stock or
 // locks. The brewery's own matcher handles dual elements and excluded fish.
@@ -3196,7 +3431,7 @@ const qiNoticeId=p=>JSON.stringify([p.key,p.outcome||'held',p.at??p.due,p.itemId
 function qiReadState(run){
   const key=visitKey(run).replace('.visits.1.','.deliveryRead.1.');
   if(qiReadBook?.key!==key){
-    const ids=safe('load delivery notices',()=>JSON.parse(localStorage.getItem(key)));
+    const ids=safe('đọc thông báo giao hàng',()=>JSON.parse(localStorage.getItem(key)));
     qiReadBook={key,ids:new Set(Array.isArray(ids)?ids:[])};
   }
   return qiReadBook;
@@ -3215,7 +3450,7 @@ function qiAcknowledge(book,rows){
   for(const p of rows)book.ids.add(qiNoticeId(p));
   const current=qiHistory(run).concat(qiPackets(run).filter(p=>p.held));
   book.ids=new Set(current.map(qiNoticeId).filter(k=>book.ids.has(k)));
-  safe('save delivery notices',()=>localStorage.setItem(book.key,JSON.stringify([...book.ids])));
+  safe('lưu thông báo giao hàng',()=>localStorage.setItem(book.key,JSON.stringify([...book.ids])));
   updateDeliveryNotice();
 }
 function qiNoticeText(p){
@@ -3389,7 +3624,7 @@ function qiTransact(payload){
   if(!qiCourier)return qiReject('Hãy bật giao hàng trước.');
   const now=tt.state().run,prior=now?.modData?.[ID]?.serial;
   qiResult=undefined;
-  safe('delivery action',()=>tt.game.modAction(ID,'prepay',payload));
+  safe('lệnh giao hàng',()=>tt.game.modAction(ID,'prepay',payload));
   const after=tt.state().run;
   const applied=payload.refund?!qiPackets(after).some(p=>p.key===payload.refund):
     (after?.modData?.[ID]?.serial??0)===(prior??0)+1;
@@ -3398,7 +3633,7 @@ function qiTransact(payload){
 }
 const qiCheckout=q=>qiTransact(q),qiRefund=key=>qiTransact({refund:key});
 function setupDelivery(handle){
-  if(safe('delivery preference',()=>localStorage.getItem(qiDeliveryFlag))!=='1')return;
+  if(safe('thiết lập giao hàng',()=>localStorage.getItem(qiDeliveryFlag))!=='1')return;
   const hook='core/kernel/modHooks';
   if(!handle.patchable('core/').some(f=>f.path===hook&&f.names.includes('emitModEvent')))return;
   handle.addAction('prepay',(ctx,payload,data)=>{
@@ -3409,7 +3644,7 @@ function setupDelivery(handle){
   handle.patch(hook,'emitModEvent',original=>function(ctx,event,data){
     const result=original.apply(this,arguments);
     if(live&&event==='timePass'&&data?.years>0&&!ctx.readOnly&&!ctx.run?.ketThuc&&qiPackets(ctx.run).length)
-      safe('arrival',()=>qiSettle(ctx));
+      safe('nhận hàng',()=>qiSettle(ctx));
     return result;
   });
   qiCourier=true;
@@ -3512,7 +3747,7 @@ function setupStoreUI(handle) {
   handle.patch(path,'OrderPanel',original=>function(props){
     const tree=original.apply(this,arguments);
     if(!live||!tree||!props?.view?.order?.allowed)return tree;
-    return safe('shop delivery link',()=>{
+    return safe('nút giao hàng ở cửa hàng',()=>{
       const R=tt.React,body=tree.props.children,id=tree.props.side?.props?.it?.id;
       if(!id||!Array.isArray(body))return tree;
       // The native panel only renders its quantity and price block when
@@ -3533,7 +3768,7 @@ function setupStoreUI(handle) {
         style:{marginTop:5,minHeight:34,color:ready?'#145747':undefined},
         onClick:e=>{
           e.stopPropagation();
-          safe('delivery options',()=>qiOpenDelivery(id,qty,slot,encId));
+          safe('lựa chọn giao hàng',()=>qiOpenDelivery(id,qty,slot,encId));
         }
       },ready?'Trả trước và giao hàng…':'Tùy chọn giao hàng');
       const block=R.cloneElement(pick.props.children,{},...rows,button);
@@ -3550,7 +3785,7 @@ function setupStockUI(handle) {
   const path='hud/ui/TradeModal';
   if(!handle.patchable('hud/').some(f=>f.path===path&&f.names?.includes('TradeModal')))return;
   handle.patch(path,'TradeModal',original=>function(props,...args){
-    const next=safe('shop Buy delivery link',()=>{
+    const next=safe('nút giao hàng khi mua',()=>{
       const view=props.notice?.props?.view;
       if(!live||!view?.offers?.length||view.treasury||view.currency!=='linh_thach')return props;
       const active=tt.state().run?.active;
@@ -3565,7 +3800,7 @@ function setupStockUI(handle) {
           return amount;
         },
         detailActions(entry){
-          return safe('shop stock delivery',()=>{
+          return safe('giao hàng có sẵn',()=>{
             if(entry!==quoted?.entry||entry.lockedReason||entry.short||entry.priceInput)return null;
             const offer=view.offers.find(o=>String(o.index)===entry.key&&o.itemId===entry.item?.id);
             if(!offer||offer.currency!=='linh_thach'||offer.treasuryStones||offer.lockedReason||
@@ -3578,7 +3813,7 @@ function setupStockUI(handle) {
               style:{minHeight:34,color:ready?'#145747':undefined},
               onClick:e=>{
                 e.stopPropagation();
-                safe('shop stock checkout',()=>qiOpenStockDelivery(offer.itemId,qty,active.slot,view.encounterId,offer.index));
+                safe('thanh toán hàng có sẵn',()=>qiOpenStockDelivery(offer.itemId,qty,active.slot,view.encounterId,offer.index));
               }
             },ready?'Mua và giao hàng…':'Tùy chọn giao hàng');
           },null);
@@ -3725,7 +3960,7 @@ function setupHuntDrops(handle) {
   const path='hud/screens/HuntTargets';
   if (!handle.patchable('hud/').some(f=>f.path===path&&f.names?.includes('HuntChoice')))return;
   handle.patch(path,'HuntChoice',original=>function(props,...args){
-    const enriched=live && safe('hunt drops',()=>{
+    const enriched=live && safe('chiến lợi phẩm săn yêu',()=>{
       const R=tt.React, rows=props.children, last=Array.isArray(rows)&&rows[rows.length-1];
       const parts=last?.props?.children, summary=Array.isArray(parts)&&parts[parts.length-1];
       if(typeof summary!=='string'||!summary.includes(' · '))return;
@@ -3752,21 +3987,21 @@ function identify(cls,item) {
   return (cls ? cls+' ' : '')+'qi-item qi-id-'+encodeURIComponent(item.id);
 }
 function setupItems(handle) {
-  safe('tile markers',()=>handle.patch('hud/ui/itemTileLook','itemTileLook',base=>function(item,...args){
+  safe('dấu trên ô vật phẩm',()=>handle.patch('hud/ui/itemTileLook','itemTileLook',base=>function(item,...args){
     const look=base.call(this,item,...args);
-    return safe('tile ID',()=>({...look,className:identify(look.className,item)}),look);
+    return safe('mã ô vật phẩm',()=>({...look,className:identify(look.className,item)}),look);
   }));
-  safe('item names',()=>handle.patch('hud/ui/Item','phamClass',base=>function(item,...args){
+  safe('tên vật phẩm',()=>handle.patch('hud/ui/Item','phamClass',base=>function(item,...args){
     const cls=base.call(this,item,...args);
-    return safe('name ID',()=>identify(cls,item),cls);
+    return safe('mã tên',()=>identify(cls,item),cls);
   }));
   // Some material pickers consist solely of an icon, with no item tile.
   // Keep the icon itself and its loading/error handlers intact.
-  safe('small resources',()=>handle.patch('hud/ui/ItemIcon','ItemIcon',base=>function(props){
+  safe('nguyên liệu thu nhỏ',()=>handle.patch('hud/ui/ItemIcon','ItemIcon',base=>function(props){
     const icon=base.call(this,props);
     if(!live || !icon || !props.it?.id || props.size===undefined ||
        props.className?.includes('bnv-anh')) return icon;
-    return safe('resource icon',()=>{
+    return safe('biểu tượng nguyên liệu',()=>{
       const R=tt.React;
       // Tiny glyphs inside text can't fit two symbols. Use the full item
       // card for those, and decorate standalone picker icons from 32px.
@@ -3817,7 +4052,7 @@ function qiLayoutNumbers(nv,id){
   const active=km.activeLoadout??0;
   km.loadouts.forEach((layout,i)=>{
     const pieces=i===active?km.manh:layout?.pieces;
-    if(pieces?.some(p=>p.item===id))nums.push(String(i+1)+(i===active?' (đang dùng)':''));
+    if(pieces?.some(p=>p.item===id))nums.push(String(i+1)+(qiSetName(i)?' · '+qiSetName(i):'')+(i===active?' (đang dùng)':''));
   });
   return nums;
 }
@@ -3971,7 +4206,7 @@ function qiRegisterMarks(handle){
   // consume inventory, so its marks simply wait while a copy is equipped.
   handle.patch('core/character/item_lock','pruneItemLocks',base=>function(run,content,...args){
     const out=base.call(this,run,content,...args);
-    if(live&&run?.modData?.[ID]?.saleMarks)safe('sale mark cleanup',()=>{
+    if(live&&run?.modData?.[ID]?.saleMarks)safe('dọn dấu bán',()=>{
       const data=run.modData[ID],marks=data.saleMarks;
       const current=run.nhanVat.tuiDo,before=tt.state().run?.nhanVat?.tuiDo??{};
       for(const [id,qty] of Object.entries(marks)){
@@ -4081,6 +4316,147 @@ function qiSaleBadge(cell,n){
   const label='Đã đánh dấu bán ×'+n;
   if(tag.getAttribute('aria-label')!==label)tag.setAttribute('aria-label',label);
 }
+// A stack is unused only when that exact quality is unassigned everywhere.
+// The live grid supersedes its last saved snapshot. Plans still count when
+// the piece is in a storehouse and is missing from the character's bag.
+function qiUsedStacks(nv){
+  const used=new Set(Object.values(nv.trangBi||{})), km=nv.kinhMach;
+  if(nv.natal?.item)used.add(nv.natal.item);
+  const take=pieces=>{for(const p of pieces||[])if(p?.item)used.add(p.item)};
+  take(km?.manh);
+  km?.loadouts?.forEach((set,i)=>{if(i!==(km.activeLoadout??0))take(set?.pieces)});
+  return used;
+}
+function qiUnusedGroup(it){
+  return it?.loai==='cong_phap'?1:it?.loai==='phap_khi'||it?.loai==='dung_cu'?2:0;
+}
+function qiUnusedView(nv,mode,change){
+  const used=qiUsedStacks(nv);
+  return {mode,change,match:it=>!!(qiUnusedGroup(it)&mode)&&!!it.id&&!used.has(it.id)};
+}
+const qiUnusedEmpty='Không có đồ chưa dùng phù hợp. Hãy đổi hoặc xóa bộ lọc.';
+const qiUnusedOptions=[{value:1,label:'Công pháp'},{value:2,label:'Công cụ'}];
+function qiUnusedPicker(view){
+  const h=tt.React.createElement;
+  return h('div',{className:'qi-unused-options',role:'group','aria-label':'Chưa dùng'},
+    h('span',null,'Chưa dùng'),...qiUnusedOptions.map(o=>h('button',{key:o.value,type:'button',
+      className:'qi-sale-btn','aria-pressed':!!(view.mode&o.value),
+      onClick:()=>view.change(view.mode^o.value)},o.label)));
+}
+// Older grids contain the item cells directly. On 0.3.6 the native
+// Gradual component draws them in batches via a render callback.
+function qiPouchBatch(grid){
+  const Gradual=tt.src?.['hud/ui/hooks/useGradualCount']?.Gradual;
+  return tt.React.Children.toArray(grid.props.children).find(el=>
+    typeof el?.props?.children==='function'&&Number.isSafeInteger(el.props.total)&&
+    el.props.total>=0&&(!Gradual||el.type===Gradual));
+}
+function qiUnusedGrid(grid,view){
+  if(!view?.mode)return grid;
+  const R=tt.React,batch=qiPouchBatch(grid);
+  const filter=(cells,complete)=>{
+    const items=[];
+    // Keep original keys, events and slot numbers, including ring slots.
+    R.Children.forEach(cells,cell=>{if(view.match(cell?.props?.it))items.push(cell)});
+    if(items.length||!complete)return items;
+    return R.createElement('div',{className:'bnv-loc-rong hud-phu'},qiUnusedEmpty);
+  };
+  if(batch){
+    const {children:render,total}=batch.props;
+    return R.cloneElement(grid,{children:R.cloneElement(batch,{
+      children:count=>filter(render(count),count>=total)
+    })});
+  }
+  return R.cloneElement(grid,{children:filter(grid.props.children,true)});
+}
+let qiNativeUnused=false;
+function qiUnusedBar(row,view,source){
+  if(!qiNativeUnused||!view)return row;
+  const R=tt.React,kids=row.props.children;
+  if(!Array.isArray(kids))return row;
+  return R.cloneElement(row,{children:kids.map(el=>{
+    const p=el?.props;
+    if(!p?.value||!Array.isArray(p.items)||!Array.isArray(p.kinds))return el;
+    // Keep the user's normal filter options available even at zero matches.
+    const all=source||p.items;
+    return R.cloneElement(el,{items:all,kinds:source?tt.core.index.kindsPresent(all):p.kinds,qiUnused:view});
+  })});
+}
+function qiSetupUnusedBar(handle){
+  const path='hud/ui/ItemFilterBar',R=tt.React,L=tt.core.index;
+  const Filter=tt.src['hud/ui/FilterButton']?.FilterButton;
+  if(!Filter||!L.matchItemFilter||!L.kindsPresent||
+     !handle.patchable(path).some(f=>f.path===path&&f.names?.includes('ItemFilterBar')))return;
+  handle.patch(path,'ItemFilterBar',base=>function(props){
+    const tree=base.apply(this,arguments),v=props.qiUnused;
+    if(!live||!v||!tree)return tree;
+    return safe('chọn vật phẩm chưa dùng',()=>{
+      const kids=tree.props.children;
+      const old=kids.find(x=>Array.isArray(x?.props?.groups));
+      const group={key:'qi-unused',label:'Chưa dùng',options:qiUnusedOptions,
+        value:qiUnusedOptions.filter(x=>v.mode&x.value).map(x=>x.value),
+        onChange:values=>v.change(values.reduce((m,i)=>m|i,0))};
+      const count=props.items.filter(it=>(!v.mode||v.match(it))&&L.matchItemFilter(it,props.value)).length;
+      const picker={groups:[group,...(old?.props.groups||[])],
+        result:count+(count===1?' món phù hợp':' món phù hợp'),
+        onClear:()=>{v.change(0);old?.props.onClear?.()}};
+      if(old)return R.cloneElement(tree,{children:kids.map(x=>x===old?R.cloneElement(old,picker):x)});
+      // Sparse inventories can lack a native Filters button altogether.
+      return R.cloneElement(tree,{children:[...kids,R.createElement(Filter,{...picker,key:'qi-unused'})]});
+    },tree);
+  });
+  qiNativeUnused=true;
+}
+// QuickMove buttons close over the full unfiltered stock. Retain the
+// native subset (locks, merge, search, reserves) and intersect with ours.
+function qiLimitQuickMove(el,visible){
+  const R=tt.React;
+  if(!R.isValidElement(el))return el;
+  if(Array.isArray(el.props.ids))return R.cloneElement(el,{ids:el.props.ids.filter(id=>visible.has(id))});
+  if(el.type===R.Fragment)return R.cloneElement(el,{children:R.Children.map(el.props.children,
+    child=>qiLimitQuickMove(child,visible))});
+  return el;
+}
+function qiUnusedTab(tab,v){
+  if(tab.custom||!Array.isArray(tab.entries))return tab;
+  let next=tab;
+  if(v.mode){
+    const entries=tab.entries.filter(e=>v.match(e.item));
+    const ids=new Set(entries.map(e=>e.key));
+    next={...tab,entries,empty:qiUnusedEmpty};
+    if(tab.footerStart)next.footerStart=filter=>qiLimitQuickMove(tab.footerStart(filter,ids),ids);
+  }
+  if(qiNativeUnused)return next;
+  const R=tt.React,header=tab.header;
+  return {...next,header:filter=>R.createElement(R.Fragment,null,
+    typeof header==='function'?header(filter):header,qiUnusedPicker(v))};
+}
+function qiSetupUnusedStorage(handle){
+  const path='hud/ui/TradeModal',R=tt.React;
+  handle.patch(path,'TradeModal',base=>function(props,...args){
+    const [selected,set]=R.useState({});
+    const tabs=props.tabs,nv=tt.state()?.run?.nhanVat;
+    if(!live||!nv||!tabs?.some(t=>t.key==='kho')||!tabs.some(t=>t.key==='tui'))
+      return base.call(this,props,...args);
+    const view=key=>qiUnusedView(nv,selected[key]||0,mode=>set(prev=>({...prev,[key]:mode})));
+    // Reduce the actual tab entries before the native component resolves
+    // selection. A hidden item then has neither a detail action nor Enter.
+    const input=safe('đồ chưa dùng trong kho',()=>({...props,tabs:tabs.map(t=>qiUnusedTab(t,view(t.key)))}),props);
+    const tree=base.call(this,input,...args);
+    if(!tree||!qiNativeUnused||input===props)return tree;
+    return safe('lọc đồ chưa dùng trong kho',()=>{
+      const body=tree.props.children,rows=body?.props?.children;
+      if(!Array.isArray(rows))return tree;
+      const key=rows.find(x=>x?.props?.items?.some?.(t=>t.key==='kho'))?.props.value;
+      const tab=tabs.find(t=>t.key===key);
+      if(!tab||tab.custom)return tree;
+      const updated=rows.map(el=>el?.props?.className==='ui-trade-filters'?
+        qiUnusedBar(el,view(key),tab.entries.map(e=>e.item)):el);
+      return R.cloneElement(tree,{},R.cloneElement(body,{children:updated}));
+    },tree);
+  });
+}
+
 function qiSaleUI(handle){
   const R=tt.React,h=R.createElement,clone=R.cloneElement,L=tt.core.index;
   const Modal=tt.src['hud/ui/Modal'].Modal,Icon=tt.src['hud/ui/ItemIcon'].ItemIcon;
@@ -4093,7 +4469,7 @@ function qiSaleUI(handle){
   const marks=()=>qiSaleMarks(state());
   const classes=(el,cls)=>el?.props?.className?.split?.(' ').includes(cls);
   const glyph=()=>h('span',{className:'qi-sale-symbol','aria-hidden':true});
-  const toggle=(it,value)=>safe('mark stack',()=>qiMarkSale(it.id,value),false);
+  const toggle=(it,value)=>safe('đánh dấu cả chồng',()=>qiMarkSale(it.id,value),false);
   function MarkItem({it}){
     const [error,setError]=R.useState('');
     const pass=qiSaleStock(state().nhanVat,it),n=marks()[it.id]||0;
@@ -4138,30 +4514,47 @@ function qiSaleUI(handle){
     return h(R.Fragment,null,tool,next);
   }
   // Keep the native sort/filter and drag handlers intact outside mark mode.
-  function findPouch(el){
+  function findPouch(el,view){
     if(Array.isArray(el)){
-      const row=el.map(findPouch);
+      // Discard keeps a separate selection. Never hide marked stacks
+      // behind a changed filter before the player reviews the discard.
+      const grid=el.find(x=>classes(x,'bnv-tui')&&classes(x,'dang-don'));
+      if(grid){
+        // The native Clear selection action is enabled even when a marked
+        // slot is still outside the first batch. Keep the old direct check.
+        const bar=el.find(x=>classes(x,'bnv-don'));
+        if(bar?.props.children?.[1]?.props?.disabled===false||
+           R.Children.toArray(grid.props.children).some(x=>classes(x,'danh-dau')))
+          view={...view,discardMarked:true};
+      }
+      const row=el.map(x=>findPouch(x,view));
       return row.some((v,i)=>v!==el[i])?row:el;
     }
     if(!R.isValidElement(el))return el;
-    if(classes(el,'bnv-tui'))return h(Pouch,{key:'qi-pouch',grid:el});
+    if(classes(el,'bnv-loc-tui'))return view?.discardMarked?
+      clone(el,{},h('span',{className:'hud-phu'},'Bỏ chọn các món để đổi bộ lọc.')):qiUnusedBar(el,view);
+    if(classes(el,'bnv-tui')){
+      const pouch=h(Pouch,{key:'qi-pouch',grid:qiUnusedGrid(el,view)});
+      if(qiNativeUnused||!view||view.discardMarked)return pouch;
+      return h(R.Fragment,{key:'qi-legacy-pouch'},qiUnusedPicker(view),pouch);
+    }
     const props=el.props;
     if(props.pieces?.bag){
-      return clone(el,{pieces:{...props.pieces,bag:findPouch(props.pieces.bag)},original:findPouch(props.original)});
+      return clone(el,{pieces:{...props.pieces,bag:findPouch(props.pieces.bag,view)},original:findPouch(props.original,view)});
     }
-    if(!props.children||classes(el,'bnv-trai')||classes(el,'bnv-giua')||classes(el,'bnv-tieu-de-tui'))return el;
-    const children=findPouch(props.children);
+    if(!props.children||classes(el,'bnv-trai')||classes(el,'bnv-giua'))return el;
+    const children=findPouch(props.children,view);
     return children===props.children?el:clone(el,{children});
   }
   function Review({onClose,onSold}){
     const [limits,change]=R.useState(()=>new Map()),[error,show]=R.useState('');
     const busy=R.useRef(false);
-    const plan=safe('marked quote',()=>tt.game.read(ctx=>qiSalePlan(ctx,limits)));
+    const plan=safe('báo giá đồ đánh dấu',()=>tt.game.read(ctx=>qiSalePlan(ctx,limits)));
     const update=(id,n)=>{const cut=new Map(limits);cut.set(id,n);change(cut);show('')};
     const submit=()=>{
       if(!plan?.qty||busy.current)return;
       busy.current=true;
-      const res=safe('sell marked',()=>qiSubmitSale(plan,limits),{error:'Chưa thể bán. Hãy kiểm tra túi đồ.'});
+      const res=safe('bán đồ đánh dấu',()=>qiSubmitSale(plan,limits),{error:'Chưa thể bán. Hãy kiểm tra túi đồ.'});
       if(res.error){busy.current=false;show(res.error);return}
       onSold(res);
     };
@@ -4218,7 +4611,7 @@ function qiSaleUI(handle){
   }
   qiRegisterMarks(handle);
   handle.patch(itemPanel,'KhungVat',base=>function(props,...rest){
-    const next=safe('pouch mark button',()=>{
+    const next=safe('nút đánh dấu trong túi',()=>{
       const it=props?.children?.props?.it;
       if(!live||!it||!props.footer||props.className!=='bnv-vat-modal'||props.children.props.p)return props;
       return {...props,footer:h(R.Fragment,null,h(MarkItem,{it,key:it.id}),props.footer)};
@@ -4227,7 +4620,9 @@ function qiSaleUI(handle){
   });
   handle.patch(character,'BangNhanVat',base=>function(...args){
     const panel=base.apply(this,args);
-    return live&&panel?safe('pouch marking',()=>findPouch(panel),panel):panel;
+    const [mode,change]=R.useState(0);
+    return live&&panel?safe('đánh dấu trong túi',()=>findPouch(panel,
+      qiUnusedView(state().nhanVat,mode,change)),panel):panel;
   });
   handle.patch(trade,'TradeModal',base=>function(props,...args){
     const view=props.notice?.props?.view;
@@ -4259,7 +4654,7 @@ function qiHoldings(run){
     }
     add(nv.natal?.item,'Bản mệnh pháp bảo');
     stock(run.tongMon?.storage,'Tĩnh thất tông môn');
-    safe('home holdings',()=>read((ctx,L)=>{
+    safe('đồ cất ở nhà',()=>read((ctx,L)=>{
       for(const slot of L.dongPhuCua(ctx))stock(L.dongPhuTai(ctx,slot)?.kho,'Kho nhà');
     }));
   }
@@ -4334,7 +4729,7 @@ function decorateItems() {
          cell.parentElement.querySelector(':scope>.bnv-pham.qi-item')))) id=null;
     const tagOnTitle=small && cell.closest('.ui-card-media')?.parentElement?.querySelector('.ui-card-title .bnv-pham.qi-item');
     if(cell.hasAttribute('data-tui')||cell.hasAttribute('data-qi-copies'))qiCountCopies(cell,id);
-    const use=id && !tagOnTitle && safe('familiar needs',()=>tags.get(id));
+    const use=id && !tagOnTitle && safe('nhu cầu của ngự linh',()=>tags.get(id));
     applyBadge(cell,(!named||use?.craft)?use:null);
     if(cell.matches('.bnv-o,.bnv-tt-anh')||cell.hasAttribute('data-qi-sale')){
       const show=id&&marks[id]>0&&(cell.hasAttribute('data-tui')||cell.closest('.ui-trade:has(.qi-sell-marked)'));
@@ -4356,7 +4751,7 @@ function decorateItems() {
       }
       qiOwnedMark(cell,where);
     }
-    if(tile && !masks.has(id))masks.set(id,safe('brew icon',()=>qiVesselMask(id),0));
+    if(tile && !masks.has(id))masks.set(id,safe('biểu tượng ủ chế',()=>qiVesselMask(id),0));
     qiMarkVessels(cell,tile?masks.get(id):0);
   }
 }
@@ -4387,7 +4782,7 @@ function trialView(ctx,lib) {
     amount<cap && amount>cap-0.05 ? '>'+rounded(cap-0.1,1) : trialNumber.format(amount);
   const slow=lib.HE_SO_NGUNG_TRE_BE_QUAN ?? rules.HE_SO_NGUNG_TRE_BE_QUAN;
   const penalty=Number.isFinite(slow) ? ' giảm còn '+rounded(slow*100,1)+'%' : ' chậm lại';
-  const years=amount>0 ? safe('Trials duration',()=>{
+  const years=amount>0 ? safe('thời gian lịch luyện',()=>{
     const remain=lib.namLichLuyenCon ?? rules.namLichLuyenCon;
     if (!remain || !lib.tocDoTuLuyen) return;
     const site=tt.game.cultivationAtLocation ? tt.game.cultivationAtLocation() : lib.chuanBiBeQuan?.(ctx,{});
@@ -4500,11 +4895,11 @@ function pouchView() {
   const run = tt.state().run;
   const nv = run?.nhanVat;
   if (cached && cached.run === run) return cached;
-  const craft=live && safe('craft list',()=>forCrafts(targets(run)));
+  const craft=live && safe('danh sách luyện chế',()=>forCrafts(targets(run)));
   const list = live && (nv?.familiars?.length || craft) ? tt.core.index.bayTui(nv,tt.content) : [];
-  const pets = live && nv?.familiars?.length ? safe('familiar items',()=>makePetIndex(tt,run,true),new Map()) : new Map();
+  const pets = live && nv?.familiars?.length ? safe('đồ dùng cho ngự linh',()=>makePetIndex(tt,run,true),new Map()) : new Map();
   const tags=craft?{get(id){
-    const pet=safe('pet material',()=>pets.get(id)),detail=craft(id);
+    const pet=safe('nguyên liệu cho ngự linh',()=>pets.get(id)),detail=craft(id);
     if(!detail)return pet;
     return {tag:gear+(pet?' '+pet.tag:''),detail:[detail,pet?.detail].filter(Boolean).join('\n'),craft:true};
   }}:pets;
@@ -4512,14 +4907,61 @@ function pouchView() {
 }
 // The manifest describes the mod even when no script is running. The guide
 // uses its own data, so it does not depend on line breaks or markup there.
-const qiSummary='So sánh động phủ, lên kế hoạch sản xuất và quản lý kho gia tộc. Hỗ trợ luyện chế, mua bán và chiến đấu. Không thể Tỉ thí PvP khi bật mod này.';
+const qiSummary='So sánh động phủ, lên kế hoạch sản xuất và quản lý ngân khố tông môn, gia tộc. Hỗ trợ luyện chế và chiến đấu.';
 const qiFeatures=[
+  ['Vật phẩm','Tìm công pháp và công cụ chưa dùng',
+    'Túi đồ hoặc Kho đồ → Bộ lọc → Chưa dùng','Chọn Công pháp, Công cụ hoặc cả hai. Công cụ gồm cả pháp khí và dụng cụ luyện chế. Túi đồ tính cả các ô nhẫn. Nhấn “Xóa bộ lọc” để đặt lại.',
+    'Thế nào là chưa dùng?','Bộ lọc ẩn trang bị, pháp bảo bản mệnh và mọi món trong bộ kinh mạch đang dùng hoặc đã lưu. Từng phẩm chất được xét riêng. Nếu một món đang dùng, cả chồng cùng phẩm chất sẽ ẩn đi. Đồ đã khóa vẫn giữ nguyên khóa.'],
+  ['Bình cảnh','Nhắc về Đạo chướng',
+    'Túi đồ → Dùng','Đọc cảnh báo trước khi dùng vật phẩm phá bình cảnh. Khi bật Tự động lưu, lần cuối ngươi xác nhận dùng thủ công sẽ có bản lưu “Trước khi dùng đan”. Phá bình cảnh trong Bế quan sẽ hỏi riêng.',
+    'Cấu hình → Chung → Tự động lưu → Tìm các năm trước','Xem các bản lưu gần đây của kiếp này. Xuất những bản muốn giữ trước khi khôi phục.'],
+  ['Tự động lưu','Lịch sử trên thiết bị',
+    'Cấu hình → Chung → Tự động lưu','Giữ năm bản lưu gần nhất trên thiết bị này. Chọn khoảng cách giữa các lần lưu hoặc tắt tự động lưu. Mở Bế quan hay Đột phá còn tạo một bản riêng cho từng màn hình.',
+    'Khôi phục hoặc xuất','Khi ngươi xác nhận, trò chơi sẽ sao lưu trước rồi thay thế tiến trình ở ô hiện tại. Xuất tệp .vkt để lưu ngoài trò chơi. Không áp dụng cho chế độ Tuyệt Mệnh.'],
+  ['Bế quan','Quỹ trận nhãn',
+    'Bế quan → Tự nạp thêm','Chọn thời gian. Khi nhập định, Quiet Insight chỉ nạp phần linh thạch còn thiếu cho các trận bàn đã lắp và Tụ linh. Khi luyện hóa chỉ trả phí duy trì. Đổi kế hoạch hoặc hủy đều không mất phí.',
+    'Nguồn chi trả','Tại trụ sở, lần bế quan này dùng túi đồ hoặc ngân khố đã chọn. Chọn Tắt để bỏ qua nạp quỹ. Nếu thiếu linh thạch, rút ngắn thời gian, đổi nguồn hoặc chọn Tắt. Quản lý quỹ thủ công tại Trận nhãn.'],
+  ['Bế quan','Đan dược và công pháp',
+    'Bế quan → Trước khi bế quan','Xem các loại đan phù hợp với cảnh giới và thời gian đã chọn. Nút Chọn dùng chức năng chọn đan của trò chơi. Có thể chỉnh số lượng trong mục Đan tu luyện trước khi nhập định.',
+    'Kinh mạch → Bộ','Nếu có bộ nhanh hơn, trò chơi sẽ hỏi trước khi nhập định. Chọn Thôi để xem lại các bộ hoặc Tiếp tục để giữ bộ đang dùng. Mở Công pháp để so sánh tốc độ trước khi dùng đan. Đột phá so sánh riêng phần cộng từ công pháp.'],
+  ['Động phủ','Gieo trồng và kho dùng chung',
+    'Sơn trang → Linh điền','Bật “Dùng chung kế hoạch cho mọi động phủ”. Bật chăm sóc ở từng nơi muốn gieo trồng. Kế hoạch riêng vẫn được giữ lại. Đặt mức dự trữ một lần, rồi nhấn “Trồng vào luống trống” hoặc để thời gian trôi tiếp.',
+    'Kho đồ → Liên kết','Lắp Truyền tống trận ở Trận nhãn của cả hai động phủ. Chỉ có cổng tông môn thì chưa đủ. Chọn “Tại đây” để xem riêng động phủ này. Mở danh sách linh điền để xem các kho đã nối. Tĩnh thất tông môn vẫn tách riêng.'],
   ['Sơn trang','Ưu tiên sản xuất',
-    'Sơn trang → Mức dự trữ','Sắp xếp theo phẩm, tên, số lượng còn thiếu hoặc hiện có. Nhấn “Đặt thứ tự ưu tiên” để lưu. Vật phẩm bị ẩn vẫn giữ nguyên vị trí.'],
+    'Sơn trang → Mức dự trữ','Sắp xếp theo phẩm, tên, số còn thiếu hoặc số lượng. Nhấn “Đặt thứ tự ưu tiên” để lưu. Các món đang ẩn giữ nguyên thứ hạng.',
+    'Ao, Chuồng và Ủ chế','Bật chăm sóc ở từng mục. Khi thời gian trôi tiếp, mọi ô đã có sản vật đều được thu dù đã đủ mức dự trữ. Ưu tiên nguyên liệu trong kho tại đây rồi mới đến kho liên kết. Đồ dư chuyển sang kho liên kết còn chỗ. Nhấn “Thu tất cả” để tự thu vào túi.',
+    'Ô trống ở ao và chuồng','Chọn con giống cho ô trống. Chọn “Cả hai” để tìm ở kho tại đây trước, rồi kho liên kết, cuối cùng là túi đồ. Chọn “Kho liên kết” để không dùng đồ trong túi. Đặt mức dự trữ lớn hơn 0 để tự động thả giống.'],
+  ['Kho đồ','Nhập số lượng chính xác',
+    'Kho đồ → Trong kho hoặc Trong túi','Chọn một chồng, nhấn vào số giữa − và + rồi nhập số lượng muốn chuyển. Nhấn Lấy hoặc Cất để xác nhận. Cũng có thể nhập số lượng trong mục Phủ đệ.',
+    'Giới hạn','Nhập số nguyên từ 1 đến số lượng dùng được. “Tối đa” vẫn chừa phần dự trữ. Nhấn Enter để nhập xong hoặc Esc để trả về số cũ.'],
   ['Kho đồ','Dự trữ nguyên liệu',
-    'Kho đồ → Trong kho','Bật “Giữ lại 1 nguyên liệu mỗi loại”. Khi lấy đồ, luyện chế hoặc ủ, trong kho sẽ còn lại một đơn vị mỗi loại. Người nhà vẫn có thể dùng hạt giống cuối cùng để gieo trồng.'],
-  ['Gia tộc','Rút linh thạch và cống nạp',
-    'Gia vụ → Kho','Vào cuối kỳ, “Tự rút (không bị trách)” sẽ rút phần còn lại trong hạn mức nếu ngươi đang ở phủ đệ hoặc một chi nhánh đang hoạt động.',
+    'Kho đồ → Trong kho','Bật “Giữ lại 1 nguyên liệu mỗi loại”. Khi lấy, luyện chế hay ủ chế đều chừa lại một phần. Gieo trồng có thể dùng cây giống cuối cùng.'],
+  ['Gia tộc','Phân công nhân sự',
+    'Gia vụ → Người','“Hiện tại” chỉ người đang giữ chức đã chọn. “Đã bổ nhiệm” chỉ người đang giữ chức khác. Bổ nhiệm vào chức mới sẽ bỏ trống chức cũ. Chi nhánh và nhiệm vụ tạm thời hiện riêng.'],
+  ['Nhân sự','Gặp người tham gia nghị sự',
+    'Vào thẳng','Nhân sự mở ngay danh sách nếu lựa chọn còn lại chỉ là rời đi. Các lựa chọn đặc biệt vẫn hiện.',
+    'Gặp người bỏ phiếu','Mở Tín nhiệm rồi nhấn vào người có thể gặp để trò chuyện, tặng quà hoặc luận đạo. Quay lại Tín nhiệm để cập nhật danh sách. Người vắng mặt vẫn được tính.'],
+  ['Tông môn và gia tộc','Ý nghĩa từng chỉ số',
+    'Sự vụ → Uy danh hoặc Danh vọng','Nhấn vào chỉ số để xem thay đổi tỉ lệ ngoại giao, ngưỡng Chiêu hàng và cơ hội nhận quà hằng năm từ mỗi trấn đủ điều kiện. Cột mục tiêu cho thấy kết quả nếu chỉ số ổn định ở mức mục tiêu hiện tại.',
+    'Chỉ số khác','Nhấn vào thẻ để xem ảnh hưởng đến thực lực cơ bản, lòng trung của chư hầu, dự trữ ngân khố hay phòng thủ. Bên dưới là nguồn gốc chỉ số và thay đổi một lần.'],
+  ['Bậc','Nâng bậc gia tộc và tông môn',
+    'Sự vụ → Bậc','Xem chính xác các chỉ số, số kỳ nghị sự liên tiếp, cảnh giới, địa điểm và chi phí ngân khố. “Mọi bậc” liệt kê từng lần nâng bậc cùng quyền lợi. Khi sẵn sàng, chọn “Nâng bậc” trên màn hình chính.',
+    'Sự vụ → Danh hiệu','Xem điều kiện của từng danh hiệu và mức tăng mục tiêu Danh vọng hoặc Uy danh. Không cần danh hiệu để nâng bậc.'],
+  ['Tín nhiệm','Nghị sự tông môn và gia tộc',
+    'Ai được tính?','Nhấn Tín nhiệm trong Tông vụ hoặc Gia vụ. Người bỏ phiếu được xếp theo thiện cảm tăng dần. Nhấn tên để gặp hoặc nút thông tin để xem giới hạn và thay đổi chính sách. Được quá nửa ủng hộ sẽ ngăn trưởng lão mưu phản. Nếu đã có âm mưu, vẫn cần xử lý.',
+    'Đóng góp','Xem trước số người ủng hộ trước khi nộp linh thạch. Với người quen, trò chuyện và tặng quà chỉ tăng thiện cảm đến 40. Cần cách khác để vượt ngưỡng bỏ phiếu.'],
+  ['Phủ đệ','Chuyển đồ trong kho',
+    'Kho liên kết','Mở Kho đồ ở động phủ rồi chọn Phủ đệ để chuyển đồ về gia tộc. Kiểm tra nguồn, số lượng và chỗ trống trước khi gửi.',
+    'Quyền sở hữu','Phủ đệ gia tộc nhận các món đã chọn. Ngân khố thế lực và các nâng cấp đã trả tiền vẫn giữ nguyên tại chỗ.'],
+  ['Chưởng môn','Bế quan và bảo vệ động phủ',
+    'Âm mưu của trưởng lão','Bế quan kết thúc sớm nếu trưởng lão mưu phản. Hãy xử lý âm mưu trước khi bế quan lại. Nếu bỏ mặc đến kỳ nghị sự tiếp theo, ngươi vẫn có thể mất chức.',
+    'Bị phế truất','Đồ hoàn trả ưu tiên đưa về phủ đệ gia tộc. Kiểm tra túi đồ để tìm phần dư. Giành lại cùng tông môn và mở lại động phủ để khôi phục các công trình đã mua, cây đang trồng và mẻ đang ủ. Cả hai tính năng mặc định bật trong Mod → Quiet Insight.'],
+  ['Tông môn và gia tộc','Tự chọn phẩm ở xưởng',
+    'Kinh doanh → Xưởng','Khi làm Gia chủ hoặc Chưởng môn, bật “Tự chọn phẩm” ở từng xưởng muốn quản lý. Xưởng chọn phẩm có lãi cao nhất ngay và xét lại mỗi năm, kể cả khi bế quan.',
+    'Lãi và lỗ','Ước tính đã tính nguyên liệu, nhu cầu thị trường, phí hộ tống và rủi ro của thương đội. Nếu không có phẩm nào có lãi, xưởng nghỉ và xét lại vào năm sau. Thiếu người quản lý hoặc có người nhiếp chính thì tạm dừng đổi phẩm.',
+    'Chọn thủ công','Nhấn vào một phẩm hoặc Nghỉ để tắt tự chọn phẩm cho xưởng đó. Cũng có thể tắt công tắc để giữ phẩm hiện tại. Lựa chọn lưu trên thiết bị này theo nhân vật và nhiệm kỳ.'],
+  ['Tông môn và gia tộc','Rút quỹ và cống nạp',
+    'Tông môn → Kho hoặc Gia tộc → Kho','Khi đứng đầu, bật “Tự rút (không bị trách)” riêng cho từng ngân khố. Cuối kỳ, nếu ở trụ sở hoặc chi nhánh đang hoạt động, ngươi sẽ rút phần còn được phép mà không bị trách. Rút thủ công cũng tính vào hạn mức.',
     'Gia vụ → Ngoại giao','Nhấn “Mức cống ⓘ” để so sánh khoản cống nạp, mức thay đổi lòng trung và mục tiêu.'],
   ['Luyện chế','Theo dõi bí phương',
     'Luyện chế → Chọn bí phương','Nhấn “Theo dõi bí phương” để xem còn thiếu nguyên liệu nào. Khi ở nhà, ngươi có thể dùng nguyên liệu từ túi đồ, kho hoặc cả hai.'],
@@ -4529,8 +4971,13 @@ const qiFeatures=[
   ['Bản đồ','Hạng động phủ và hoạt động',
     'Thêm → Bản đồ → Địa điểm','Nhấn ✓ để chọn hoặc ✕ để loại một mức sao, hoạt động hay sự kiện. Nhấn lần nữa để bỏ điều kiện đó. “Tất cả” và “Bất kỳ” chỉ áp dụng cho hoạt động và sự kiện đã chọn. Điều kiện loại luôn có hiệu lực. Nhấn vào kết quả để tìm trên bản đồ. Chọn “Xóa bộ lọc” để hiện lại mọi địa điểm.',
     'Bản đồ → Thông tin địa điểm','Nhấn vào nơi đã ghé thăm để xem hạng động phủ. Khi chuyển nhà, ngươi có thể so sánh hai nơi sau khi tính cả hiệu quả của trận pháp tụ linh đang hoạt động.'],
-  ['Chiến đấu','Tốc độ ×10 và ×20',
-    'Chiến đấu → Tự động','Tiếp tục nhấn vào số chỉ tốc độ sau mức ×5 để tăng tốc hoạt ảnh và thao tác tự động.']
+  ['Nhân vật','Đặt tên các bộ',
+    'Nhân vật → Kinh mạch · Túi đồ → Đổi tên','Nhập tên cho từng bộ đã mở khóa rồi nhấn “Lưu tên”. Để trống để chỉ hiện số. Tên đi theo nhân vật khi xuất hoặc nhập bản lưu.',
+    'Tên cũng hiện ở','Bế quan, Đột phá, ghi chú bảo vệ vật phẩm và xem trước trận đấu. Đổi tên không chuyển bộ, di chuyển vật phẩm hay tốn thời gian.'],
+  ['Chiến đấu','Bộ kinh mạch và tốc độ trận đấu',
+    'Trước trận → Kinh mạch','Nhấn vào bộ đang dùng để so sánh với các bộ đã lưu. Chọn một bộ đầy đủ để dùng ngay trong trận mà không mất lượt. Sau trận vẫn giữ bộ đó. Tắt tự động đánh nhanh nếu muốn xem xét từng trận.',
+    'Ẩn chiêu thức','Chiêu thức ẩn vẫn được trang bị. Bảng so sánh đánh dấu các chiêu đã ẩn vì chế độ tự động vẫn có thể dùng chúng. Thay đổi trong mục Tự động của trò chơi.',
+    'Chiến đấu → Tự động','Nhấn số tốc độ để chuyển từ ×5 qua ×10, ×20, ×40, ×80 rồi về ×1. Tốc độ áp dụng cho hoạt ảnh và hành động tự động. Thiết bị này ghi nhớ lựa chọn cho các trận sau.']
 ];
 function qiFeatureList(doc){
   const list=doc.createElement('ul');
@@ -4591,12 +5038,108 @@ function qiReserveMaterial(id){
 function qiReserveCount(run,dp,id,slot=run?.viTri){
   return qiKeepOne(run,dp,slot)&&qiReserveMaterial(id)?1:0;
 }
+// Storage uses the same trade panel and stepper as shops. Mark only the
+// quantity of the selected storage stack. Let the game handle every move.
+function qiSetupStorageInput(handle){
+  const trade='hud/ui/TradeModal',stepper='hud/ui/Stepper';
+  const can=(path,name)=>handle.patchable(path).some(p=>p.path===path&&p.names?.includes(name));
+  if(!can(trade,'TradeModal')||!can(stepper,'Stepper'))return;
+  const R=tt.React,h=R.createElement,clone=R.cloneElement;
+  function Amount({value,max,onChange,invalid,edit,label}){
+    const prior=R.useRef(value),first=R.useRef(false);
+    return h('input',{className:'qi-store-count',type:'text',inputMode:'numeric',pattern:'[0-9]*',
+      autoComplete:'off',enterKeyHint:'done',spellCheck:false,
+      'aria-label':label+' · Số lượng từ 1 đến '+max,'aria-invalid':invalid!==null,
+      value:invalid??String(value),style:{width:'clamp(3.1em, '+(String(max).length+1.5)+'ch, 8em)'},
+      onFocus:e=>{prior.current=value;first.current=true;e.currentTarget.select()},
+      onClick:e=>{if(first.current)e.currentTarget.select();first.current=false},
+      onChange:e=>{
+        first.current=false;
+        const s=e.currentTarget.value,n=Number(s);
+        if(!/^[0-9]+$/.test(s)||!Number.isSafeInteger(n)||n<1||n>max){edit(s);return}
+        onChange(n);
+      },
+      onKeyDown:e=>{
+        e.stopPropagation();
+        if(e.nativeEvent.isComposing)return;
+        if(e.key==='Escape'){
+          e.preventDefault();onChange(Math.min(max,prior.current));e.currentTarget.blur();
+        }else if(e.key==='Enter'){
+          e.preventDefault();
+          if(invalid===null)e.currentTarget.blur();else e.currentTarget.select();
+        }
+      }});
+  }
+  handle.patch(stepper,'Stepper',base=>function(props){
+    const row=base.apply(this,arguments);
+    if(!props.qiQuantity)return row;
+    return safe('ô nhập số lượng trong kho',()=>{
+      const parts=row?.props?.children;
+      if(!Array.isArray(parts)||row.props.className!=='bo-dem'||parts[2]?.type!=='b')return row;
+      const input=h(Amount,{...props.qiQuantity,value:props.value,max:props.max,onChange:props.onChange});
+      return clone(row,{},...parts.map((part,i)=>{
+        if(i===2)return input;
+        // Both end buttons can repair a mistyped amount, even if the
+        // game's last valid selection was already at that endpoint.
+        if(props.qiQuantity.invalid!==null&&(i===0||i===4)&&part?.type==='button')
+          return clone(part,{disabled:false});
+        return part;
+      }));
+    },row);
+  });
+  handle.patch(trade,'TradeModal',base=>function(props){
+    const tree=base.apply(this,arguments);
+    const [draft,setDraft]=R.useState(null);
+    if(!live||!tree||!props.tabs?.some(t=>t.key==='kho')||!props.tabs.some(t=>t.key==='tui'))return tree;
+    return safe('số lượng trong kho',()=>{
+      const body=tree.props.children,rows=body?.props?.children;
+      if(!Array.isArray(rows))return tree;
+      const tabKey=rows.find(r=>r?.props?.items?.some?.(t=>t.key==='kho'))?.props.value;
+      const tab=props.tabs.find(t=>t.key===tabKey);
+      const content=rows.find(r=>r?.props?.className==='ui-trade-content has-selection');
+      const grid=content?.props.children[0]?.props.children;
+      const entry=tab?.entries.find(e=>e.key===grid?.props?.selectedKey);
+      const key=entry&&!entry.lockedReason&&!entry.short&&entry.maxQty>1?
+        JSON.stringify([tab.key,entry.key,entry.maxQty]):null;
+      if(draft&&draft.key!==key)setDraft(null);
+      if(!key)return tree;
+      const invalid=draft?.key===key?draft.text:null;
+      const edit=text=>setDraft({key,text});
+      const replace=(el,old,next)=>clone(el,{children:el.props.children.map(x=>x===old?next:x)});
+      function walk(el){
+        if(Array.isArray(el)){
+          const out=el.map(walk);
+          return out.some((c,i)=>c!==el[i])?out:el;
+        }
+        if(!R.isValidElement(el))return el;
+        const p=el.props;
+        if(el===grid)return invalid===null?el:clone(el,{onConfirmSelection:()=>{}});
+        if(p.className==='ui-trade-quantity'){
+          const step=p.children.find(c=>c?.props?.min===1&&c.props.max===entry.maxQty);
+          if(!step||!Number.isSafeInteger(entry.maxQty)||typeof step.props.onChange!=='function')return el;
+          const next=clone(step,{key,edges:'Tối đa',qiQuantity:{invalid,edit,label:tab.actionLabel},
+            onChange:n=>{setDraft(null);step.props.onChange(n)}});
+          return replace(el,step,next);
+        }
+        if(invalid!==null&&p.className==='ui-trade-detail-actions'){
+          const button=p.children[0];
+          return clone(el,{},clone(button,{disabled:true,onClick:undefined}),...p.children.slice(1),
+            h('span',{className:'qi-count-error',role:'status'},'Nhập 1–'+entry.maxQty));
+        }
+        const children=walk(p.children);
+        return children===p.children?el:clone(el,{children});
+      }
+      return clone(tree,{},clone(body,{children:walk(rows),...(invalid!==null?{onEnter:()=>{}}:{})}));
+    },tree);
+  });
+}
+
 function qiSetupReserve(handle){
   const core='core/progress/dong_phu',panel='hud/screens/ManDongPhu';
   const can=(path,name)=>handle.patchable(path).some(p=>p.path===path&&p.names?.includes(name));
   if(!can(core,'layKho')||!can(panel,'StorageModal'))return;
   const R=tt.React,h=R.createElement,clone=R.cloneElement,L=tt.core.index;
-  safe('storehouse preferences',()=>{
+  safe('thiết lập kho',()=>{
     const data=JSON.parse(localStorage.getItem(qiReservePref)||'[]');
     if(Array.isArray(data))qiReserves=new Set(data.filter(x=>typeof x==='string'));
   });
@@ -4616,7 +5159,7 @@ function qiSetupReserve(handle){
     const [error,report]=R.useState('');
     const [,refresh]=R.useReducer(x=>x+1,0);
     if(!ready||!base||!props?.store||!props.run)return base;
-    return safe('storehouse switch',()=>{
+    return safe('công tắc kho',()=>{
       const {run,store}=props,slot=run.viTri,dp=L.dongPhuTai({run,content:tt.content},slot);
       // The sect Quiet Room shares this modal but has its own inventory.
       if(!dp||dp.kho!==store)return base;
@@ -4637,7 +5180,7 @@ function qiSetupReserve(handle){
           h('input',{type:'checkbox',checked:enabled,onChange:e=>change(e.target.checked)}),
           h('b',{className:'ui-toggle-gat','aria-hidden':true}),h('span',null,'Giữ lại 1 nguyên liệu mỗi loại')),
         error&&h('small',{role:'alert',className:'chu-do'},error),
-        enabled&&h('small',null,'Khi lấy đồ, luyện chế hay ủ chế, mỗi loại nguyên liệu sẽ còn lại 1 trong kho. Người nhà vẫn có thể gieo hạt giống cuối cùng.'));
+        enabled&&h('small',null,'Khi lấy, luyện chế hoặc ủ chế đều chừa lại một phần. Gieo trồng có thể dùng cây giống cuối cùng.'));
       const header=filter=>h(R.Fragment,null,typeof tab.header==='function'?tab.header(filter):tab.header,control);
       const next={...tab,header};
       if(enabled){
@@ -4682,7 +5225,7 @@ function qiTributeQuotes(v,clan){
   });
 }
 function QiTributeTip({v,clan,id}){
-  const h=tt.React.createElement,quotes=safe('tribute amounts',()=>qiTributeQuotes(v,clan),null);
+  const h=tt.React.createElement,quotes=safe('mức cống',()=>qiTributeQuotes(v,clan),null);
   return h('div',{className:'qi-tribute-tip',id},
     h('b',null,'Cống của chư hầu · '+v.name),
     h('div',null,'Mức cống hằng năm càng cao, kho nhà càng thu được nhiều linh thạch nhưng mục tiêu lòng trung càng thấp.'),
@@ -4712,13 +5255,93 @@ function QiTributeHelp({v,clan}){
       h('circle',{cx:9,cy:5.8,r:1,fill:'currentColor'}),
       h('path',{d:'M9 9v3.4',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round'})));
 }
+// Read roles by person ID. Two retainers can share a name. Keep the game's
+// candidate order, selection handlers, restrictions and stat chips intact.
+function qiSetupHousehold(handle){
+  const R=tt.React,h=R.createElement,views=new WeakMap();
+  function patch(screen,name,decorate){
+    const path='hud/screens/admin/'+screen;
+    if(!handle.patchable('hud/').some(m=>m.path===path&&m.names.includes(name)))return;
+    handle.patch(path,name,base=>function(props){
+      const tree=base.apply(this,arguments);
+      if(!live||!tree)return tree;
+      return safe('gia vụ '+name,()=>decorate(tree,props),tree);
+    });
+  }
+  patch('AdminPeople','AdminPeople',(tree,{view})=>{
+    if(view?.duty)views.set(view.duty,view);
+    return tree;
+  });
+  function markers(view,person,office,branch){
+    const run=tt.state().run,id=person.id,badges=[];
+    const add=(role,text)=>badges.push(h('span',{key:badges.length,className:'qi-job','data-role':role},text));
+    const held=view.offices?.find(o=>o.holder?.id===id);
+    const role=held?.name||person.holds;
+    if(role){
+      const current=office&&(office.holder?.id===id||held?.id===office.id);
+      add(current?'current':'assigned',(current?'Hiện tại · ':'Đã bổ nhiệm · ')+role);
+    }
+    for(const b of view.branches?.rows||[])if(b.keeper?.id===id){
+      const current=branch&&branch.index===b.index;
+      add(current?'current':'assigned',(current?'Hiện tại · ':'')+'Chi nhánh · '+b.name);
+    }
+    const job=run.errands?.find(j=>j.npc===id);
+    if(job)add('duty',({training:'Huấn luyện',reclaim:'Thu hồi hàng',envoy:'Đi sứ',plot:'Đang làm nhiệm vụ'})[job.kind]||'Đang đi việc');
+    const task=run.attendantJobs?.find(j=>j.npc===id);
+    if(task)add('duty',({sell:'Đang bán hàng',buy:'Đang mua hàng',store:'Đang giao hàng'})[task.kind]||'Đang làm nhiệm vụ');
+    for(const st of Object.values(run.admin||{})){
+      if(st.guardInvite?.npc===id&&st.guardInvite.until>=run.nam)add('duty','Đang canh gác');
+      if(st.craftOrders?.some(j=>j.npc===id))add('duty','Đang luyện chế');
+    }
+    if(!badges.length)return null;
+    return h('span',{className:'qi-jobs'},...badges);
+  }
+  function list(tree,props,candidates){
+    const view=props.view||views.get(props.duty);
+    if(!view||!candidates?.length)return tree;
+    const byId=new Map(candidates.map(p=>[String(p.id),p]));
+    function walk(el){
+      if(Array.isArray(el))return el.map(walk);
+      if(!R.isValidElement(el))return el;
+      const {className,children}=el.props;
+      if(className==='ql-dong'&&el.key!=null&&byId.has(String(el.key))){
+        const p=byId.get(String(el.key)),jobs=markers(view,p,props.o,props.b);
+        if(!jobs||!Array.isArray(children))return el;
+        const parts=children.map(part=>{
+          if(part?.props?.className!=='chinh')return part;
+          let line=part.props.children;
+          // Office subtitles already mention the post in small text.
+          if(p.holds&&line?.props?.p?.id===p.id)line=R.cloneElement(line,{extra:undefined});
+          return R.cloneElement(part,{},line,jobs);
+        });
+        return R.cloneElement(el,{children:parts});
+      }
+      if(!children||typeof children!=='object')return el;
+      return R.cloneElement(el,{children:walk(children)});
+    }
+    return walk(tree);
+  }
+  patch('AdminPeople','Office',(tree,p)=>list(tree,p,p.o?.options));
+  patch('AdminHoldings','BranchLine',(tree,p)=>list(tree,p,p.b?.candidates));
+  patch('AdminDuty','ErrandBlock',(tree,p)=>p.open?list(tree,p,p.duty?.errand?.people):tree);
+  patch('AdminDuty','GuardBlock',(tree,p)=>p.open?list(tree,p,p.duty?.guard?.options):tree);
+  patch('AdminDuty','AttendantBlock',(tree,p)=>{
+    const view=views.get(p.duty),parts=tree.props.children;
+    if(!view||!Array.isArray(parts)||!parts[0]?.props?.title||!p.person)return tree;
+    const jobs=markers(view,p.person);
+    if(!jobs)return tree;
+    const title=h(R.Fragment,null,parts[0].props.title,jobs);
+    return R.cloneElement(tree,{},R.cloneElement(parts[0],{title}),...parts.slice(1));
+  });
+}
+
 function qiSetupTribute(handle){
   const path='hud/screens/admin/AdminDiplomacy';
   if(!tt.src['hud/ui/Tip']?.useTip||!handle.patchable('hud/').some(f=>f.path===path&&f.names?.includes('VassalLine')))return;
   handle.patch(path,'VassalLine',base=>function(props,...args){
     const row=base.call(this,props,...args);
     if(!live||!props?.v||!row)return row;
-    return safe('tribute help',()=>{
+    return safe('hướng dẫn cống nạp',()=>{
       const R=tt.React,h=R.createElement,cols=row.props.children;
       const body=Array.isArray(cols)&&cols.find(c=>c?.props?.className==='chinh');
       const parts=body?.props?.children;
@@ -4734,12 +5357,12 @@ function qiSetupTribute(handle){
 function qiBrewSupply(run,dp,id,slot=run.viTri){
   return Math.max(0,supply(run,dp,id)-qiReserveCount(run,dp,id,slot));
 }
-function qiIngredientStock(run,dp){
+function qiIngredientStock(run,dp,slot=run.viTri){
   const raw=dp.kho||{};
-  if(!qiKeepOne(run,dp))return raw;
+  if(!qiKeepOne(run,dp,slot))return raw;
   const free={};
   for(const [id,n] of Object.entries(raw)){
-    const count=n-qiReserveCount(run,dp,id);
+    const count=n-qiReserveCount(run,dp,id,slot);
     if(Number.isSafeInteger(count)&&count>0)free[id]=count;
   }
   return free;
@@ -4779,12 +5402,15 @@ function qiSetupManors(handle){
         if(el)el.replaceChildren(starBadge(el.ownerDocument,view));
       }}));
   }
-  for(const name of ['FoundDialog','MoveManorDialog']){
-    const path='hud/screens/admin/'+name,move=name==='MoveManorDialog';
+  // The new relocation dialog is shared by manors and sects.
+  const shared=handle.patchable('hud/screens/admin/MoveSeatDialog').some(f=>f.names.includes('MoveSeatDialog'));
+  for(const name of ['FoundDialog',shared?'MoveSeatDialog':'MoveManorDialog']){
+    const path='hud/screens/admin/'+name,move=name!=='FoundDialog';
     if(!handle.patchable(path).some(f=>f.path===path&&f.names.includes(name)))continue;
     handle.patch(path,name,base=>function(props,...rest){
       const modal=base.call(this,props,...rest);
       if(!live||!modal||(!move&&props?.route!=='manor'))return modal;
+      if(move&&shared&&tt.state().run?.active?.waiting?.kind!=='move_manor')return modal;
       return safe('xem trước phủ đệ',()=>{
         const body=modal.props.children,run=tt.state().run;
         if(!R.isValidElement(body)||body.props.className!=='fd-body'||!run)return modal;
@@ -5146,19 +5772,1894 @@ function qiStartPlaceFilters(){
     last=run;
     if(!run||run.ketThuc||run.realmTrip||qiLife!==visitKey(run)){
       qiPlaces=null;
-      safe('map filter reset',qiRefreshPlaces);
+      safe('đặt lại bộ lọc bản đồ',qiRefreshPlaces);
     }else if(qiFiltering()||qiOpenPanels){
       clearTimeout(qiPendingMap);
-      qiPendingMap=setTimeout(()=>safe('map filter refresh',qiRefreshPlaces),80);
+      qiPendingMap=setTimeout(()=>safe('cập nhật bộ lọc bản đồ',qiRefreshPlaces),80);
     }else qiPlaces=null;
   });
   tt.hud.subscribe((state,prev)=>{
     if(state.mapView?.nodeLimit!==prev?.mapView?.nodeLimit&&qiFiltering())
-      safe('map match limit',qiFilterRows);
+      safe('giới hạn kết quả bản đồ',qiFilterRows);
+  });
+}
+
+// Use the live seclusion form, including collapsed sections. Never assume a
+// pill is selected just because it is in the pouch. Keep the native form
+// responsible for all selections, limits, warnings and starting meditation.
+function qiRetreatInputs(rows,items) {
+  const choices=new Map();
+  let clock,at;
+  function visit(el,key,index){
+    if(Array.isArray(el)){for(const x of el)visit(x,key,index);return}
+    const p=el?.props;
+    if(!p)return;
+    if(Array.isArray(p.milestones)&&typeof p.stepAt==='function'){
+      clock=p;at=index;return;
+    }
+    if(typeof el.key==='string'&&items.has(el.key))key=el.key;
+    if(key&&typeof p.onChange==='function'){
+      const opt=choices.get(key)||{};
+      if(typeof p.checked==='boolean')opt.check=p;
+      if(Number.isFinite(p.value)&&Number.isFinite(p.max))opt.count=p;
+      choices.set(key,opt);
+    }
+    visit(p.children,key,index);
+  }
+  rows.forEach((el,i)=>visit(el,null,i));
+  return {clock,at,choices};
+}
+function qiRetreatYears(ctx,L,inputs) {
+  const years=inputs.clock.value;
+  const candidates=L.sitItemsDung||tt.core['progress/be_quan']?.sitItemsDung;
+  if(!L.sitItemPlan||!candidates)return years;
+  // Refinement occupies the beginning of the session. Pills start only
+  // after the last item that actually fits. Use the native packing order.
+  const sitItems={};
+  for(const [id,opt] of inputs.choices){
+    if(opt.check?.checked&&!opt.check.disabled&&L.sitRefineOf?.(ctx.content.items.get(id)))
+      sitItems[id]=opt.count?.value??1;
+  }
+  if(!Object.keys(sitItems).length)return years;
+  const available=candidates(ctx,0).filter(it=>sitItems[it.id]);
+  const portion=L.sitItemPlan(ctx,{sitItems:available},{sitItems,nextMinorRealm:!!inputs.clock.dim},years);
+  return Math.max(0,years-portion.years);
+}
+// Missing stock must still be visible. Index the base catalogue, then
+// augment it with the exact eligible grades shown by the game's controls.
+function qiRetreatShelf(ctx,L) {
+  const nv=ctx.run.nhanVat,r=nv.canhGioi,base=id=>L.baseItemId(id);
+  const pills=new Map(),aids=new Map();
+  const include=(it,held)=>{
+    const id=it?.id;
+    if(!id||(!held&&base(id)!==id))return;
+    const use=it.tu_luyen;
+    const relief=it.dung?.find(e=>e.pha_binh_canh?.canh_gioi===r)?.pha_binh_canh;
+    const speed=use?.toc_do>0&&use.nam>0&&(use.canh_gioi==null||use.canh_gioi===r);
+    if(!speed&&!relief)return;
+    const map=speed?pills:aids,key=base(id);
+    const family=map.get(key)||{key,grades:[]};
+    const item={id,name:it.ten,stock:held?nv.tuiDo[id]:0,rate:speed?use.toc_do:relief.phan,span:use?.nam};
+    if(held)family.grades.push(item);
+    else family.standard=item;
+    map.set(key,family);
+  };
+  for(const it of ctx.content.items.values())include(it,false);
+  for(const id of L.danTuLuyenDung(ctx))include(ctx.content.items.get(id),true);
+  for(const id of L.breakItemsDung(ctx))include(ctx.content.items.get(id),true);
+  const canBreak=typeof L.binhCanhThreshold==='function'&&L.binhCanhThreshold(nv)!==undefined&&!L.peakBottleneckCleared?.(nv);
+  const factor=L.danSpeedFactor(L.rawCultivationSpeed(nv,ctx.content));
+  return {realm:L.canhGioi(r).ten,pills:[...pills.values()],aids:canBreak?[...aids.values()]:[],factor,limit:L.SO_DAN_BE_QUAN||2};
+}
+// The active saved slot can lag behind the live board until the next
+// switch. Compare the live board to each native preview, including the
+// surviving pieces of incomplete presets. Never apply a switch to preview.
+function qiCompareSets(ctx,L,score){
+  const nv=ctx.run.nhanVat,content=ctx.content,active=L.activeLoadout?.(nv)??0;
+  const row=(n,i,skipped=0)=>{
+    const board=L.tinhKinhMach(n,content),value=score(n,board);
+    return {set:i+1,value,skipped,discord:board.diemNghich||0};
+  };
+  const current=row(nv,active),others=[];
+  if(typeof L.previewLoadout==='function'){
+    (L.loadoutsOf?.(nv)||[]).forEach((set,i)=>{
+      if(i===active||!set?.pieces?.length)return;
+      const option=safe('xem trước bộ '+(i+1)+'',()=>{
+        const v=L.previewLoadout(nv,content,i);
+        if(!v?.ok||!v.pieces?.length)return {set:i+1,reason:v?.reason||'Không có món nào dùng được'};
+        const other={...nv,kinhMach:{...nv.kinhMach,manh:v.pieces,activeLoadout:i}};
+        const entry=row(other,i,v.skipped?.length||0);
+        if(Number.isFinite(entry.value))return entry;
+      });
+      others.push(option||{set:i+1,reason:'Không thể xem trước'});
+    });
+  }
+  let best=current;
+  for(const s of others){
+    if(s.value>best.value+1e-8||(best!==current&&Math.abs(s.value-best.value)<1e-8&&s.skipped<best.skipped))best=s;
+  }
+  return {current,others,best:best===current?null:best};
+}
+// Names belong to the slot, not the equipped pieces. The engine may replace
+// entire slot records during a switch, so keep our data under this mod's ID.
+function qiCleanSetName(value){
+  return typeof value==='string'?value.slice(0,24).replace(/[\uD800-\uDFFF]/gu,'')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'')
+    .trim().replace(/\s+/g,' '):'';
+}
+function qiSetName(index,run=tt.state()?.run){
+  const names=run?.modData?.[ID]?.setNames;
+  return Array.isArray(names)?qiCleanSetName(names[index]):'';
+}
+function qiSetLabel(number,run){
+  const name=qiSetName(number-1,run);
+  return 'Bộ '+number+(name?' · '+name:'');
+}
+function qiEditSetNames(refresh){
+  const run=tt.state()?.run,L=tt.core.index;
+  if(!live||!run||run.ketThuc)return;
+  const slots=L.loadoutsOf(run.nhanVat),active=L.activeLoadout(run.nhanVat);
+  const original=slots.map((_,i)=>qiSetName(i,run));
+  qiModal('Đổi tên bộ',(root,dialog)=>{
+    dialog.classList.add('qi-set-dialog');
+    root.className='qi-set-form';
+    const fields=original.map((name,i)=>{
+      const row=qiNode(root,'label','qi-set-field');
+      const title=qiNode(row,'span','', 'Bộ '+(i+1));
+      if(i===active)qiNode(title,'small','','Đang dùng');
+      const input=qiNode(row,'input');
+      input.type='text';input.maxLength=24;input.autocomplete='off';input.spellcheck=false;
+      input.value=name;input.placeholder='Bộ '+(i+1);input.dir='auto';
+      input.setAttribute('aria-label','Tên bộ '+(i+1));
+      input.enterKeyHint=i+1===slots.length?'done':'next';
+      input.onkeydown=e=>{
+        if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;
+        e.preventDefault();
+        if(i+1<slots.length)fields[i+1].focus();else save.click();
+      };
+      return input;
+    });
+    const help=qiNode(root,'div','qi-set-help','Để trống tên để chỉ hiện số bộ. Tên được lưu cùng nhân vật này.');
+    help.setAttribute('role','status');
+    const buttons=qiNode(root,'div','qi-set-actions');
+    qiButton(buttons,'Hủy',()=>dialog.close(),'qi-set-cancel');
+    const save=qiButton(buttons,'Lưu tên',()=>{
+      if(!dialog.open||save.disabled)return;
+      const next=fields.map(f=>qiCleanSetName(f.value));
+      if(next.every((name,i)=>name===original[i])){dialog.close();return}
+      if(!live||tt.state().run!==run){
+        help.textContent='Trạng thái trò chơi đã thay đổi. Đóng cửa sổ này rồi mở lại mục Đổi tên để thử lại.';
+        return;
+      }
+      save.disabled=true;
+      const ok=safe('đổi tên bộ',()=>{
+        tt.game.modAction(ID,'set_names',{names:next});
+        const now=tt.state().run;
+        return !!now&&next.every((name,i)=>qiSetName(i,now)===name);
+      },false);
+      if(ok){dialog.close();refresh(k=>k+1);return}
+      save.disabled=false;
+      help.textContent='Không lưu được tên. Đóng cửa sổ này rồi thử lại.';
+    },'qi-set-save');
+  });
+}
+function qiSetupSetNames(handle){
+  const path='hud/screens/character/LoadoutSwitch',R=tt.React,L=tt.core.index,h=R.createElement;
+  if(!handle.patchable(path).some(el=>el.path===path&&el.names?.includes('LoadoutSwitch'))||
+     !L.loadoutsOf||!L.activeLoadout||typeof handle.addAction!=='function')return;
+  handle.addAction('set_names',(ctx,change,data)=>{
+    if(!live||ctx.readOnly||!ctx.run||ctx.run.ketThuc||!Array.isArray(change?.names))return 'khong_tick';
+    const slots=L.loadoutsOf(ctx.run.nhanVat);
+    if(change.names.length!==slots.length||!slots.every((_,i)=>typeof change.names[i]==='string'))return 'khong_tick';
+    const next={...data.data()},names=change.names.map(qiCleanSetName);
+    if(names.some(Boolean))next.setNames=names;
+    else delete next.setNames;
+    data.setData(Object.keys(next).length?next:undefined);
+    return 'khong_tick';
+  });
+  handle.patch(path,'LoadoutSwitch',original=>{
+    // React.memo components expose their original render function in type.
+    const render=typeof original==='function'?original:original?.type;
+    if(typeof render!=='function')return props=>h(original,props);
+    return function(props){
+      const [,refresh]=R.useState(0);
+      const ready=R.useSyncExternalStore(watchEstate,()=>live);
+      const group=render.apply(this,arguments);
+      if(!ready||!group||typeof tt.game.modAction!=='function')return group;
+      return safe('tên bộ',()=>{
+        const run=tt.state()?.run,parts=group.props?.children,slots=parts?.[0];
+        if(!run||run.ketThuc||run.nhanVat!==props.nv||group.props.className!=='km-bo'||
+          !Array.isArray(slots)||slots.length!==L.loadoutsOf(props.nv).length||
+          !slots.every(el=>el?.props?.children?.type==='button'))return group;
+        const named=slots.some((_,i)=>qiSetName(i,run));
+        const buttons=slots.map((item,i)=>{
+          const name=qiSetName(i,run),button=item.props.children;
+          if(!name)return item;
+          const label=button.props['aria-label']+' · '+name;
+          const b=R.cloneElement(button,{'aria-label':label},
+            h('span',{className:'qi-set-index'},button.props.children),
+            h('bdi',{className:'qi-set-caption'},name));
+          return R.cloneElement(item,{tip:typeof item.props.tip==='string'?name+' · '+item.props.tip:item.props.tip},b);
+        });
+        const next=R.cloneElement(group,{className:'km-bo qi-set-switch'+(named?' qi-has-names':'')},
+          buttons,...parts.slice(1));
+        const rename=h('button',{type:'button',className:'km-dan-nut qi-set-rename',
+          'aria-label':'Đổi tên bộ','aria-haspopup':'dialog',onKeyDown:e=>e.stopPropagation(),
+          onClick:e=>{e.stopPropagation();safe('sửa tên bộ',()=>qiEditSetNames(refresh))}},'Đổi tên');
+        return h(R.Fragment,null,next,rename);
+      },group);
+    };
+  });
+}
+
+function qiSetCaution(s){
+  return (s.skipped?' · '+s.skipped+' món bị bỏ qua':'')+(s.discord?' · '+s.discord+' Điểm nghịch':'');
+}
+function qiSetDetails(sets,format){
+  const h=tt.React.createElement;
+  return [sets.current,...sets.others].map(s=>h('div',{key:s.set},
+    qiSetLabel(s.set)+(s===sets.current?' (đang dùng)':'')+' · '+(s.reason||format(s.value)+qiSetCaution(s))));
+}
+function qiRetreatTech(ctx,L) {
+  const nv=ctx.run.nhanVat,content=ctx.content,layout=L.tinhKinhMach(nv,content);
+  const all=layout.manh.filter(p=>p?.item?.loai==='cong_phap');
+  const on=all.filter(p=>p.thong),off=all.filter(p=>!p.thong);
+  const active=L.activeLoadout?.(nv)??0;
+  const factor=layout.coCongPhapThong?1+L.techniqueSpeedBonus(layout.biDong.toc_do):
+    tt.core['balance/cultivation']?.NO_TECHNIQUE_SPEED??.5;
+  const sets=safe('seclusion sets',()=>qiCompareSets(ctx,L,n=>L.tocDoTuLuyen(n,content)));
+  const best=sets?.best,speed=sets?.current.value;
+  const gain=best&&speed>0?(best.value/speed-1)*100:0;
+  const faster=best&&qiSetLabel(best.set)+(speed>0?' tu luyện nhanh hơn '+(gain<.1?'<0.1':rounded(gain,1))+'%':' có tốc độ tu luyện cao hơn')+' khi chưa dùng đan'+qiSetCaution(best);
+  const full=safe('cultivation limit',()=>L.retreatTargetGain?.(ctx,{untilExhausted:true,autoBreak:[]})===0,false);
+  const names=rows=>rows.map(p=>p.item.ten).join(', ');
+  const learn=all.filter(p=>L.masteryOf?.(nv,p.item.id)<1);
+  return {set:active+1,total:all.length,n:on.length,on:names(on),off:names(off),factor,sets,faster,full,learning:names(learn)};
+}
+
+// Breakthrough uses the game's Techniques source. It includes mastery,
+// realm scaling, the item bonus cap and difficulty. This line is separate
+// from the total chance, which depends on the rest of the player's choices.
+function qiBreakthroughSets(ctx,L){
+  if(typeof L.nguonTiLe!=='function'||typeof L.previewLoadout!=='function')return;
+  const sets=qiCompareSets(ctx,L,nv=>{
+    const view={...ctx,run:{...ctx.run,nhanVat:nv},readOnly:true,readCache:new Map()};
+    const lines=L.nguonTiLe(view,{dan:[],thieuDot:0});
+    return lines?.find(x=>x.ma==='cong_phap')?.gt??0;
+  });
+  const {current,best,others}=sets;
+  if(!others.length)return;
+  const h=tt.React.createElement,pct=v=>'+'+rounded(v*100,2)+'%';
+  return h('section',{className:'qi-prep','aria-label':'Công pháp hỗ trợ đột phá',key:'qi-break-sets'},
+    h('details',{className:'qi-prep-tech','data-ready':!best},
+      h('summary',null,h('b',{className:'qi-prep-mark','aria-hidden':true},best?'!':'•'),
+        h('span',null,h('strong',null,'Công pháp · '+qiSetLabel(current.set)+' · '+pct(current.value)),
+          best&&h('b',{className:'qi-prep-better'},qiSetLabel(best.set)+' cộng '+pct(best.value)+qiSetCaution(best)))),
+      h('div',{className:'qi-prep-notes'},...qiSetDetails(sets,pct),
+        h('div',null,'Chỉ so sánh phần cộng từ công pháp. Sau khi đổi bộ trong Kinh mạch, hãy xem lại tổng tỉ lệ thành công.'))));
+}
+function qiSetupBreakthroughSets(handle){
+  const path='hud/screens/ManDotPha',R=tt.React;
+  if(!handle.patchable(path).some(f=>f.path===path&&f.names?.includes('KhungDotPha')))return;
+  handle.patch(path,'KhungDotPha',base=>function(){
+    const cache=R.useRef(null),panel=base.apply(this,arguments);
+    if(!live||!panel)return panel;
+    return safe('breakthrough sets',()=>{
+      const box=panel.props.children,parts=box?.props.children;
+      if(!Array.isArray(parts))return panel;
+      const body=parts.find(x=>x?.props?.className==='hud-popup-than'),rows=body?.props.children;
+      if(!Array.isArray(rows))return panel;
+      const at=rows.findIndex(x=>x?.props?.id==='chance'||(Array.isArray(x?.props?.rows)&&Number.isFinite(x.props.total)&&x.props.totalLabel));
+      if(at<0)return panel;
+      const card=read((ctx,L)=>{
+        if(cache.current?.run!==ctx.run||cache.current?.content!==ctx.content)
+          cache.current={run:ctx.run,content:ctx.content,node:qiBreakthroughSets(ctx,L)};
+        return cache.current.node;
+      });
+      if(!card)return panel;
+      const next=rows.slice();
+      next.splice(at+1,0,card);
+      const modified=R.cloneElement(body,{},...next);
+      return R.cloneElement(panel,{},R.cloneElement(box,{},...parts.map(x=>x===body?modified:x)));
+    },panel);
+  });
+}
+function qiRetreatCard(ctx,L,input,shelf,tech) {
+  const h=tt.React.createElement,choice=id=>input.choices.get(id),checked=it=>!!choice(it.id)?.check?.checked;
+  const years=qiRetreatYears(ctx,L,input),total=input.clock.value;
+  const pct=x=>rounded(x*100,1)+'%';
+  const span=y=>Number.isInteger(y)?y+' năm':duration(y);
+  const selected=shelf.pills.flatMap(f=>f.grades.filter(checked));
+  const score=d=>d.rate*Math.min(years,d.span*d.stock);
+  const rank=(a,b)=>score(b)-score(a)||b.rate-a.rate||b.span-a.span;
+  const best=f=>f.grades.slice().sort(rank)[0]||f.standard;
+  // Keep the rows in place as a player taps them. Prefer an existing
+  // selection to a new suggestion if another mod adds more pill types.
+  const list=shelf.pills.filter(best).sort((a,b)=>
+    (b.standard||best(b)).rate-(a.standard||best(a)).rate);
+  if(list.length>shelf.limit){
+    list.sort((a,b)=>Number(b.grades.some(checked))-Number(a.grades.some(checked)));
+    list.length=shelf.limit;
+  }
+  // Missing pill controls must not hide the independent set comparison.
+  const known=shelf.pills.every(f=>f.grades.every(it=>choice(it.id)?.check));
+  const mark=(ok,partial)=>h('b',{'aria-hidden':true,className:'qi-prep-mark'},ok?'✓':partial?'!':'○');
+  const pillRow=f=>{
+    const picked=f.grades.filter(checked),rec=best(f);
+    const it=picked[0]||rec,ctrl=choice(it.id),holding=it.stock;
+    const need=L.pillsTaken(it.span,Number.MAX_SAFE_INTEGER,years);
+    const cap=picked.length?Math.min(holding,ctrl.count?.value??1):0;
+    const used=Math.min(need,cap),full=used>=need,possible=Math.min(need,holding);
+    const cover=span(Math.min(years,used*it.span));
+    let text,act;
+    if(!holding)text='Chưa có · Cần '+need;
+    else if(!used)text='Chưa chọn · '+holding+' trong túi · Cần '+need;
+    else if(full)text=used+'/'+need+' viên · Đủ cả đợt';
+    else text=used+'/'+need+' viên đã chọn · Đủ cho '+cover;
+    if(holding&&holding<need)text+=' · Thiếu '+(need-holding);
+    if(!picked.length&&holding&&selected.length<shelf.limit&&!ctrl.check.disabled)
+      act=h('button',{type:'button','aria-label':'Chọn '+it.name,onClick:()=>ctrl.check.onChange(true)},'Chọn');
+    else if(used&&used<possible&&ctrl.count&&!ctrl.count.disabled)
+      act=h('button',{type:'button','aria-label':'Đặt số lượng '+it.name+' là '+possible,onClick:()=>ctrl.count.onChange(possible)},'Chọn '+possible);
+    const note=picked.length>1?'Đã chọn nhiều phẩm · Kiểm tra lại mục Đan tu luyện':
+      picked.length&&it.id!==rec.id&&score(rec)>score(it)?'Có loại dùng được lâu hơn hoặc giúp tu nhanh hơn · '+rec.name:'';
+    return h('div',{key:f.key,className:'qi-prep-row','data-ready':full&&!note,'data-pill':it.id},
+      mark(full&&!note,!!used||!holding),
+      h('div',null,h('div',{className:'qi-prep-name'},h('strong',null,it.name),
+        h('span',null,'+'+pct(it.rate*shelf.factor)+' · '+span(it.span))),
+        h('div',{className:'qi-prep-state','aria-live':'polite'},text),note&&h('div',null,note)),act);
+  };
+  const ok=tech&&tech.n&&tech.n===tech.total&&!tech.faster;
+  const technique=tech?h('details',{className:'qi-prep-tech','data-ready':!!ok},
+    h('summary',null,mark(ok,true),h('span',null,
+      h('strong',null,'Công pháp · '+qiSetLabel(tech.set)),
+      h('span',{className:'qi-prep-state'},tech.n?tech.n+'/'+tech.total+' đã nối · '+times(tech.factor)+' tốc độ tu luyện':
+        (tech.total?'Chưa nối công pháp nào':'Chưa trang bị công pháp')+' · '+times(tech.factor)+' · Kiểm tra Kinh mạch'),
+      tech.faster&&h('b',{className:'qi-prep-better'},tech.faster))),
+    h('div',{className:'qi-prep-notes'},
+      tech.sets?.others.length>0&&h('div',null,h('b',null,'Tốc độ tu luyện khi chưa dùng đan'),...qiSetDetails(tech.sets,times)),
+      tech.on&&h('div',null,h('b',null,'Đã nối · '),tech.on),
+      tech.off&&h('div',null,h('b',null,'Chưa nối · '),tech.off),
+      tech.learning?h('div',null,h('b',null,'Đang học · '),tech.learning):
+      tech.total>0&&typeof L.masteryOf==='function'&&h('div',null,'Đã tinh thông mọi công pháp đang trang bị.'),
+      !tech.n?h('div',null,'Nối một công pháp trong Kinh mạch để không bị giảm tốc độ tu luyện.'):
+      tech.factor<=1&&h('div',null,'Các công pháp đã nối không tăng tốc độ tu luyện.'),
+      tech.faster&&h('div',null,'Vào Kinh mạch đổi bộ trước khi bế quan.'),
+      tech.sets?.best?.skipped>0&&h('div',null,'Kết quả đã trừ các mảnh sẽ bị bỏ qua khi đổi bộ.'))):
+    h('div',{className:'qi-prep-notes'},'Kiểm tra công pháp trong Kinh mạch.');
+  const aids=shelf.aids.flatMap(f=>f.grades.length?f.grades:[f.standard]).filter(Boolean).sort((a,b)=>b.rate-a.rate);
+  const enabled=aids.filter(checked);
+  const aid=aids.length>0&&h('details',{className:'qi-prep-aid'},
+    h('summary',null,h('span',null,'Bình cảnh · ',enabled.length?enabled.map(a=>a.name).join(', ')+' đã chọn':
+      (aids.find(a=>a.stock)||aids[0]).name+(aids.some(a=>a.stock)?' trong túi':' còn thiếu'))),
+    h('div',{className:'qi-prep-notes'},...aids.map(a=>h('div',{key:a.id},a.name+' · '+pct(a.rate)+' · '+
+      (a.stock?a.stock+' trong túi'+(checked(a)?' · Đã chọn':' · Chưa chọn'):'Chưa có'))),
+      h('div',null,aids.some(a=>a.stock)?'Không bắt buộc. Chọn riêng từng vật trong mục Phá bình cảnh để tự dùng khi cần.':'Không bắt buộc. Mang theo một trong các vật này để mở mục Phá bình cảnh khi chuẩn bị bế quan.')));
+  return h('section',{className:'qi-prep','aria-label':'Trước khi bế quan',key:'qi-prep'},
+    h('div',{className:'qi-prep-heading'},h('strong',null,'Trước khi bế quan'),h('span',null,shelf.realm+' · '+span(total))),
+    years<total-1e-9&&h('div',{className:'qi-prep-time'},years>1e-9?span(years)+' có thể dùng đan sau khi luyện hóa':'Luyện hóa chiếm trọn đợt bế quan này. Không cần dùng đan.'),
+    ...(years>1e-9&&known?list.map(pillRow):[]),
+    years>1e-9&&!known&&h('div',{className:'qi-prep-notes'},'Kiểm tra lựa chọn trong mục Đan tu luyện bên dưới.'),
+    technique,tech?.full&&tech.faster&&h('div',{className:'qi-prep-notes'},'Tu vi đã đầy. Chỉ tăng tốc độ tu luyện sẽ không tăng tỉ lệ đột phá.'),
+    years>1e-9&&aid);
+}
+// A bottleneck item is distinct from a pill used in the realm breakthrough
+// roll. Read the actual effect on this grade, including raw ingredients.
+function qiBarrier(it){
+  return it?.dung?.find(x=>x.pha_binh_canh)?.pha_binh_canh;
+}
+function qiBarrierInfo(nv,content,effect){
+  const L=tt.core.index,id=L.activeObstacle(nv),name=id&&L.gateObstacle(nv,content)?.ten;
+  const obstacle=name||'đạo chướng của ngươi';
+  if(!effect)return id?'Tự dùng vật phá bình cảnh có thể khiến '+obstacle+' tan mất mà ngươi không được chọn ngộ.':
+    'Tự dùng vật phá bình cảnh có thể khiến đạo chướng tan mất trước khi ngươi được chọn ngộ.';
+  const target=L.binhCanhThreshold(nv);
+  const done=target>0&&effect.canh_gioi===nv.canhGioi&&(nv.binhCanh??0)+target*effect.phan+1e-9>=target;
+  if(id&&done)return 'Có thể mất cơ hội chọn ngộ\nLiều này sẽ phá bình cảnh. Ngươi sẽ không được chọn ngộ từ '+obstacle+'. Muốn giữ cơ hội, chọn Thôi rồi phá đạo chướng trước.';
+  if(id)return 'Chỉ phá một phần bình cảnh\nSau khi dùng liều này, '+obstacle+' vẫn còn. Hãy phá đạo chướng trước khi qua ải để được chọn ngộ.';
+  return 'Chưa gặp đạo chướng\nNếu gặp đạo chướng, hãy phá chướng trước khi qua ải để được chọn ngộ.';
+}
+function qiSetupPillWarning(handle){
+  const path='hud/dialogs/confirmUseItem';
+  if(!handle.patchable(path).some(x=>x.path===path&&x.names?.includes('confirmUseItem')))return;
+  handle.patch(path,'confirmUseItem',base=>function(nv,content,it,...rest){
+    const effect=live&&qiBarrier(it);
+    if(!effect)return base.apply(this,arguments);
+    const start=tt.state().run;
+    const advice=safe('Dao Obstacle',()=>qiBarrierInfo(nv,content,effect),
+      'Kiểm tra đạo chướng trước. Nếu phá bình cảnh ngay, ngươi có thể mất cơ hội chọn ngộ.');
+    const hint=qiSaveHistory?.pillHint()||'Hãy lưu trước để còn có thể quay lại.';
+    // Only the dialog receives a copy. Preserve the game's effects,
+    // checks, quantity and original Use / Never mind controls.
+    const shown={...it,mo_ta:[advice,hint,it.mo_ta].filter(Boolean).join('\n\n')};
+    const pending=base.call(this,nv,content,shown,...rest);
+    requestAnimationFrame(()=>{
+      const note=document.querySelector('.hud-man-hoi .hud-popup-than > p:first-child, .hud-man-hoi .hud-xac-nhan > p:first-of-type');
+      if(note?.textContent?.startsWith(advice.split('\n')[0]))note.classList.add('qi-pill-confirm');
+    });
+    return pending.then(async count=>{
+      if(!count||!qiSaveHistory)return count;
+      return await qiSaveHistory.beforePill(start)?count:null;
+    });
+  });
+}
+function qiGuardRetreat(rows,card,guard){
+  const {warn,better}=card;
+  if(!warn&&!better){guard.current=null;return}
+  const R=tt.React,idx=rows.findIndex(row=>Array.isArray(row?.props?.children)&&row.props.children[0]?.props?.variant==='primary');
+  if(idx<0)return;
+  const buttons=rows[idx].props.children.slice(),accept=buttons[0],submit=accept.props.onClick;
+  const start=tt.state().run,key=card.risk;
+  if(typeof submit!=='function'||accept.props.disabled)return;
+  if(guard.current?.run!==start||guard.current.key!==key)guard.current={run:start,key,asking:false,ok:false};
+  const state=guard.current;
+  const onClick=async()=>{
+    if(state.asking||guard.current!==state||tt.state().run!==start)return;
+    if(!state.ok){
+      state.asking=true;
+      try{
+        const title=warn?(better?'Xem lại lựa chọn bế quan':'Tự dùng vật phá bình cảnh?'):'Có bộ giúp tu luyện nhanh hơn';
+        const text=[better,warn&&warn+' Để tự quyết định, hãy hủy và bỏ chọn các vật trong mục Phá bình cảnh.'].filter(Boolean).join('\n\n');
+        if(!await mod.ui.confirm({title,text,ok:'Tiếp tục'}))return;
+      }catch{return}finally{state.asking=false}
+      if(guard.current!==state||tt.state().run!==start)return;
+      state.ok=true;
+    }
+    // The native button still handles the lifespan warning and any
+    // second tap. The original plan and payer are passed through unchanged.
+    return submit();
+  };
+  buttons[0]=R.cloneElement(accept,{onClick});
+  rows[idx]=R.cloneElement(rows[idx],{},...buttons);
+  if(warn)rows.splice(idx,0,R.createElement('p',{key:'qi-obstacle',role:'note',className:'chu-do qi-obstacle'},warn));
+  if(better)rows.splice(idx,0,R.createElement('p',{key:'qi-faster',role:'note',className:'chu-do qi-faster'},card.alert));
+}
+
+function qiSetupRetreat(handle){
+  const path='hud/screens/ManBeQuan',R=tt.React;
+  if(!handle.patchable(path).some(f=>f.path===path&&f.names?.includes('KhungBeQuan')))return;
+  const bridge=safe('automatic funding',()=>qiSetupAutoFund(handle));
+  handle.patch(path,'KhungBeQuan',base=>function(){
+    const cache=R.useRef(null),ready=R.useSyncExternalStore(watchEstate,()=>live);
+    const [pay,choose]=R.useState(null),guard=R.useRef(null);
+    const q=ready&&bridge&&safe('sitting rates',()=>read((ctx,L)=>qiFundInfo(ctx,L,'sit')));
+    const source=q&&(pay?.site===q.site&&(pay.source==='off'||q.choose)?pay.source:q.source);
+    const frame=q?.extra?{q,source}:null;
+    let panel;
+    if(bridge)bridge.current=frame;
+    try{panel=base.apply(this,arguments)}
+    finally{if(bridge)bridge.current=null}
+    if(!ready||!panel)return panel;
+    return safe('seclusion form',()=>{
+      const box=panel.props.children,parts=box?.props.children;
+      if(!Array.isArray(parts))return panel;
+      const body=parts.find(x=>x?.props?.className==='hud-popup-than'),rows=body?.props.children;
+      if(!Array.isArray(rows))return panel;
+      const card=read((ctx,L)=>{
+        const input=qiRetreatInputs(rows,ctx.content.items);
+        if(!(input.clock?.value>0))return;
+        const nv=ctx.run.nhanVat;
+        if(cache.current?.nv!==nv||cache.current?.content!==ctx.content){
+          cache.current={nv,content:ctx.content,shelf:safe('pill inventory',()=>qiRetreatShelf(ctx,L),
+            {realm:'Bế quan',pills:[],aids:[],limit:0}),tech:safe('technique check',()=>qiRetreatTech(ctx,L))};
+        }
+        const {shelf,tech}=cache.current;
+        const selected=[...input.choices].filter(([id,opt])=>opt.check?.checked&&qiBarrier(ctx.content.items.get(id))).map(([id])=>id);
+        const sitting=qiRetreatYears(ctx,L,input)>1e-9;
+        const warn=selected.length>0&&sitting&&safe('automatic bottleneck reminder',
+          ()=>qiBarrierInfo(nv,ctx.content),'Tự phá bình cảnh có thể khiến ngươi mất cơ hội chọn ngộ từ đạo chướng.');
+        const alert=sitting&&tech?.faster&&tech.faster+'.';
+        const better=alert&&[alert,tech.full?'Tu vi đã đầy. Chỉ tăng tốc độ tu luyện sẽ không tăng tỉ lệ đột phá.':'',
+          'Chọn Thôi, thoát Bế quan rồi vào Kinh mạch để đổi bộ. Chọn Tiếp tục sẽ giữ '+qiSetLabel(tech.set)+'.'].filter(Boolean).join(' ');
+        return {at:input.at,node:safe('seclusion details',()=>qiRetreatCard(ctx,L,input,shelf,tech)),warn,alert,better,
+          risk:JSON.stringify([selected,input.clock.value,better,warn])};
+      });
+      if(!card)return panel;
+      const next=rows.slice(),plan=frame?.plan;
+      const notice=safe('sect reminder',()=>read(ctx=>qiCouncilNote(ctx)));
+      if(notice)next.splice(card.at+1,0,notice);
+      if(card.node)next.splice(card.at+1,0,card.node);
+      if(plan){
+        const at=next.findIndex(row=>Array.isArray(row?.props?.children)&&row.props.children[0]?.props?.variant==='primary');
+        if(plan.short&&at>=0){
+          const buttons=next[at].props.children.slice();
+          buttons[0]=R.cloneElement(buttons[0],{disabled:true});
+          next[at]=R.cloneElement(next[at],{children:buttons});
+        }
+        next.splice(card.at+1,0,R.createElement(QiSittingCost,{key:'qi-auto',plan,choose}));
+        frame.shown=plan;
+      }
+      safe('seclusion reminder',()=>qiGuardRetreat(next,card,guard));
+      const modified=R.cloneElement(body,{},...next);
+      return R.cloneElement(panel,{},R.cloneElement(box,{},...parts.map(x=>x===body?modified:x)));
+    },panel);
+  });
+}
+
+// Always resolve actual storehouses from this run. A treasury, public gate or
+// Quiet Room alone never qualifies. The native cave list follows changes of
+// leadership and HQ moves and includes personal, clan and sect holdings.
+function qiAllCaves(ctx){
+  if(!ctx?.run||ctx.run.ketThuc)return [];
+  if(!ctx.world)ctx={...tt.game.env,...ctx};
+  const L=tt.core.index,run=ctx.run,rows=[],seen=new Set();
+  for(const slot of new Set(L.dongPhuCua(ctx))){
+    const dp=L.dongPhuTai(ctx,slot);
+    if(!dp?.kho||!Array.isArray(dp.linhDien)||seen.has(dp)||seen.has(dp.kho))continue;
+    if(ctx.world?.hasSlot&&!ctx.world.hasSlot(slot))continue;
+    seen.add(dp);seen.add(dp.kho);
+    const name=safe('cave name',()=>L.tenNoi(ctx,run,slot))||run.noiChon?.[slot]?.tenMoi||ctx.world?.info?.(slot)?.ten||slot;
+    rows.push({slot,dp,name});
+  }
+  return rows;
+}
+// Storage depends on the installed private network, not whether the hero
+// could travel right now. Native transmission arrays have no annual upkeep.
+// Both endpoints must be in range. A third owned site can relay a link.
+function qiCaveGroup(ctx,slot){
+  if(!ctx?.run)return [];
+  if(!ctx.world)ctx={...tt.game.env,...ctx};
+  const all=qiAllCaves(ctx),home=all.find(c=>c.slot===slot);
+  if(!home)return [];
+  if(all.length<2||!ctx.world)return [home];
+  const L=tt.core.index,W=ctx.world,T=tt.core['world/teleport'];
+  const ranks=T?.TELEPORT_RANKS||['hoang','huyen','dia'];
+  const rank=c=>safe('transmission access',()=>{
+    // An installed cave array is mandatory at both endpoints and every
+    // relay. A headquarters gate can never replace or upgrade a cave disk.
+    const s=c.slot,level=ranks.indexOf(c.dp.truyenTong?.pham);
+    if(level<0||level>2)return -1;
+    if(W.slot(s).an||L.conDong?.(ctx,ctx.run,s)>0||L.siegeAt?.(ctx,s)||
+       T?.seatGateHooks?.blocked?.(ctx,s)||T?.__modPrivate?.hostileArray?.(ctx,s))return -1;
+    return level;
+  },-1);
+  const first=rank(home);
+  if(first<0)return [home];
+  const group=[home],power=new Map([[home,first]]);
+  for(const c of all)if(c!==home){
+    const level=rank(c);
+    if(level>=0)power.set(c,level);
+  }
+  function connected(a,b){
+    const level=Math.min(power.get(a),power.get(b));
+    if(level===2)return true;
+    if(level===1)return W.tho(a.slot)===W.tho(b.slot);
+    return level===0&&W.distance(a.slot,b.slot)<=400;
+  }
+  const pending=new Set(power.keys());pending.delete(home);
+  for(const src of group){
+    for(const dst of pending)if(safe('transmission range',()=>connected(src,dst),false)){
+      group.push(dst);pending.delete(dst);
+    }
+    if(!pending.size)break;
+  }
+  return group;
+}
+
+// The combined store is a view only. Every move targets real cave stacks
+// through the game's transfer functions. No references are shared in saves.
+function qiStorageGroup(ctx){
+  const {run}=ctx,slot=run.viTri;
+  const group=qiCaveGroup(ctx,slot);
+  if(!group||group.length<2||group[0].slot!==slot)return;
+  const stores=new Set(),slots=new Set();
+  for(const x of group){
+    if(!x.dp?.kho||stores.has(x.dp.kho)||slots.has(x.slot)||
+       tt.core.index.dongPhuTai(ctx,x.slot)!==x.dp)return;
+    stores.add(x.dp.kho);slots.add(x.slot);
+  }
+  return group;
+}
+function qiStorageKey(run,group){
+  return JSON.stringify(group.map(x=>[x.slot,qiReserveKey(run,x.dp,x.slot)]));
+}
+function qiStoreTarget(group,id){
+  const L=tt.core.index;
+  return group.find(x=>x.dp.kho[id]>0)||group.find(x=>L.khoConCho(x.dp,id));
+}
+function qiStorageFree(run,x,id){
+  const n=x.dp.kho[id]||0;
+  return n>0?Math.max(0,n-qiReserveCount(run,x.dp,id,x.slot)):0;
+}
+function qiPouchLoose(ctx,id){
+  const nv=ctx.run.nhanVat;
+  return (nv.tuiDo[id]||0)-Object.values(nv.trangBi||{}).filter(k=>k===id).length-
+    nv.kinhMach.manh.filter(x=>x.item===id).length;
+}
+function qiStorageMove(ctx,q){
+  const {run,content}=ctx,L=tt.core.index,nv=run.nhanVat,wait=run.active?.waiting;
+  const stale='Kho đã thay đổi. Kiểm tra lại các động phủ liên kết.';
+  if(wait?.kind!=='kho_do'||wait.data?.store==='sect'||run.dev?.infinite)return stale;
+  const group=qiStorageGroup(ctx);
+  if(!group||qiStorageKey(run,group)!==q.key)return stale;
+  const storing=q.dir==='in',bulk=q.qty===undefined;
+  if((!storing&&q.dir!=='out')||!Array.isArray(q.ids)||(!bulk&&
+    (q.ids.length!==1||!Number.isSafeInteger(q.qty)||q.qty<1)))return stale;
+  const skip=storing&&bulk?new Set(L.loadoutItemIds(nv)):null;
+  let moved=0,blocked=0,why;
+  function move(id){
+    if(typeof id!=='string'||!content.items.has(id)||L.isItemLocked(nv,id)||skip?.has(id))return 'Vật phẩm được bảo vệ.';
+    if(storing){
+      const source=qiPouchLoose(ctx,id),n=bulk?source:q.qty;
+      if(!Number.isSafeInteger(n)||n<1||n>source)return stale;
+      const target=qiStoreTarget(group,id);
+      if(!target)return 'Kho liên kết đã đầy.';
+      if(L.vatSeMat(nv,content,id,n)?.ids?.length)return 'Lấy hết đồ trong vật chứa ra trước.';
+      if(!Number.isSafeInteger((target.dp.kho[id]||0)+n))return stale;
+      return L.depositToStorage(ctx,target.dp.kho,L.khoSucChua(target.dp),id,n);
+    }
+    const available=group.map(x=>qiStorageFree(run,x,id));
+    const count=available.reduce((a,b)=>a+b,0);
+    let n=bulk?count:q.qty;
+    if(!Number.isSafeInteger(n)||n<1||n>count||!Number.isSafeInteger((nv.tuiDo[id]||0)+n))return stale;
+    if(!L.conCho(nv,content,id))return 'Túi đã đầy.';
+    for(let i=0;n>0&&i<group.length;i++){
+      const part=Math.min(n,available[i]);
+      if(!part)continue;
+      const error=L.withdrawFromStorage(ctx,group[i].dp.kho,id,part);
+      if(error)return error;
+      n-=part;
+    }
+  }
+  for(const id of new Set(q.ids)){
+    const problem=move(id);
+    if(problem){blocked++;why??=problem}else moved++;
+  }
+  return blocked?(moved?moved+' đã chuyển · '+blocked+' bỏ qua':why):'';
+}
+function qiSetupSharedStorage(handle){
+  const path='hud/screens/ManDongPhu',R=tt.React,h=R.createElement,L=tt.core.index;
+  if(!handle.patchable(path).some(f=>f.path===path&&f.names?.includes('StorageModal'))||
+     !['depositToStorage','withdrawFromStorage','loadoutItemIds','isItemLocked','vatSeMat',
+       'khoSucChua','khoConCho','conCho'].every(k=>typeof L[k]==='function'))return;
+  let result;
+  handle.addAction('linked_storage',(ctx,q)=>{
+    if(live&&q&&!ctx.readOnly&&ctx.run&&!ctx.run.ketThuc)result=qiStorageMove(ctx,q);
+    return 'khong_tick';
+  });
+  handle.patch(path,'StorageModal',base=>function(props,...args){
+    const ready=R.useSyncExternalStore(watchEstate,()=>live);
+    const [here,setHere]=R.useState(false),[message,report]=R.useState('');
+    const run=props?.run;
+    const view=ready&&run&&props.store&&safe('linked storage',()=>{
+      const ctx={...tt.game.env,run,content:tt.content};
+      if(run.dev?.infinite||L.dongPhuTai(ctx,run.viTri)?.kho!==props.store)return;
+      const group=qiStorageGroup(ctx);
+      if(!group)return;
+      const key=qiStorageKey(run,group);
+      if(here)return {group,key};
+      const store={},free={};
+      let capacity=0,used=0;
+      for(const x of group){
+        capacity+=L.khoSucChua(x.dp);
+        used+=Object.keys(x.dp.kho).length;
+        for(const [id,n] of Object.entries(x.dp.kho)){
+          store[id]=(store[id]||0)+n;
+          free[id]=(free[id]||0)+qiStorageFree(run,x,id);
+        }
+      }
+      function send(dir,ids,qty){
+        result=undefined;
+        safe('linked transfer',()=>tt.game.modAction(ID,'linked_storage',{key,dir,ids,qty}));
+        report(result??'Kiểm tra túi và kho trước khi thử lại.');
+      }
+      const combined={...props,store,capacity,extra:null,intro:null,
+        hasRoom:id=>!!qiStoreTarget(group,id),
+        onStore:(id,n)=>send('in',[id],n),onTake:(id,n)=>send('out',[id],n),
+        onMoveAll:(dir,ids)=>send(dir,ids)};
+      return {group,key,combined,free,used,capacity};
+    });
+    const panel=base.call(this,view?.combined||props,...args);
+    if(!view||!panel)return panel;
+    return safe('linked storage controls',()=>{
+      const {group,free,capacity,used}=view;
+      const pick=(local,label)=>h('button',{type:'button','aria-pressed':here===local,
+        onClick:()=>{setHere(local);report('')}},label);
+      const notice=h('div',{className:'qi-shared'},
+        h('div',{role:'group','aria-label':'Xem kho đồ'},pick(false,'Liên kết · '+group.length),pick(true,'Tại đây')),
+        h('details',null,h('summary',null,here?'Kho tại đây':used+' / '+capacity+' ô'),
+          h('div',{className:'qi-shared-sites'},
+            ...group.map((x,i)=>h('div',{key:x.slot},(i?'':'Tại đây · ')+x.name+' · '+
+              Object.keys(x.dp.kho).length+' / '+L.khoSucChua(x.dp)+(qiKeepOne(run,x.dp,x.slot)?' · Giữ 1':''))),
+            h('div',null,'Ưu tiên lấy đồ tại đây. Khi cất, gộp vào chồng có sẵn rồi mới dùng ô trống đầu tiên. Chọn Tại đây để nâng cấp hoặc đặt lượng giữ lại.'))),
+        message&&h('small',{role:'status'},message));
+      if(here)return R.cloneElement(panel,{notice,intro:null});
+      const tabs=panel.props.tabs.map(tab=>{
+        const take=tab.key==='kho',blocked=new Set();
+        const entries=tab.entries.map(e=>{
+          const id=e.key,limit=take?free[id]:e.maxQty;
+          const reason=e.locked?'Vật phẩm đã khóa':e.lockedReason||(!limit?'Giữ lại trong kho':undefined);
+          if(reason)blocked.add(id);
+          const dest=take?null:qiStoreTarget(group,id);
+          const lines=take?group.filter(x=>x.dp.kho[id]>0).map(x=>x.name+' ×'+x.dp.kho[id]+
+            (qiReserveCount(run,x.dp,id,x.slot)?' · Giữ lại 1':'')):dest?['Cất tại '+dest.name]:[];
+          return {...e,maxQty:limit,lockedReason:reason,qiLocations:lines};
+        });
+        function filterButtons(el){
+          if(!R.isValidElement(el))return el;
+          if(Array.isArray(el.props.ids))return R.cloneElement(el,{ids:el.props.ids.filter(id=>!blocked.has(id))});
+          if(el.type===R.Fragment)return R.cloneElement(el,{},R.Children.map(el.props.children,filterButtons));
+          return el;
+        }
+        return {...tab,entries,maxLabel:'Tối đa',footerStart:tab.footerStart&&((filter)=>filterButtons(tab.footerStart(filter)))};
+      });
+      const renderInfo=e=>h(R.Fragment,null,e.qiLocations?.length>0&&
+        h('div',{className:'qi-shared-detail'},e.qiLocations.join(' • ')),panel.props.renderInfo(e));
+      return R.cloneElement(panel,{tabs,notice,headerActions:null,renderInfo});
+    },panel);
+  });
+}
+
+// One order per character. Local targets remain available as a separate plan.
+// Storage access, unlike target accounting, always depends on a live route.
+function qiWholeKey(r){
+  return JSON.stringify(['fields',r.banDo,r.seed,r.kiep,r.xuatPhat,r.namBatDau]);
+}
+function qiWhole(r){
+  const plan=orders.get(qiWholeKey(r));
+  return plan?.unified?plan:null;
+}
+function qiTends(r,{slot,dp}){
+  return dp.seatTier!==undefined?!!dp.tended:!!orders.get(orderKey(r,slot,dp))?.personal;
+}
+function qiFieldSwitch(run,rows,checked){
+  const key=qiWholeKey(run),changes={unified:checked,started:true};
+  if(checked&&!orders.get(key)?.started){
+    // Combining an identical target twice would double the requested total.
+    const counts=new Map(),rank=new Set();
+    for(const {slot,dp} of rows){
+      const k=orderKey(run,slot,dp),plan=orders.get(k);
+      for(const id of qiPriority(k))rank.add(id);
+      if(plan?.cropMode!=='stock')continue;
+      for(const {id,count} of plan.targets)counts.set(id,Math.max(count,counts.get(id)||0));
+    }
+    changes.targets=Array.from(counts,([id,count])=>({id,count}));
+    changes.priority=[...rank];
+  }
+  editOrder(key,changes);
+}
+function qiFieldView(run,rows){
+  const kho={},linhDien=[];
+  for(const {dp} of rows){
+    for(const [id,n] of Object.entries(dp.kho))if(n>0)kho[id]=(kho[id]||0)+n;
+    linhDien.push(...dp.linhDien);
+  }
+  return {kho,linhDien,tended:rows.some(row=>qiTends(run,row)),locations:rows};
+}
+function qiBedOrders(ctx,frames,manualSlot){
+  const L=tt.core.index,r=ctx.run,now=r.nam,unit=qiCropYield();
+  if(!live||ctx.readOnly||r.ketThuc||r.realmTrip||unit<2||!Number.isFinite(now))return 0;
+  const shared=qiWhole(r),manual=!!manualSlot;
+  const rows=qiAllCaves(ctx);
+  if(!rows.length||manual&&!rows.some(c=>c.slot===manualSlot))return 0;
+  const entries=rows.map(c=>{
+    const {slot,dp}=c,local=orders.get(orderKey(r,slot,dp));
+    const plan=shared||local,limit=L.fieldBeds(dp),tend=qiTends(r,c);
+    const active=tend&&(!!shared||!manual||slot===manualSlot);
+    const goals=plan?.cropMode==='stock'?plan.targets.filter(t=>L.canSow(ctx.content.items.get(t.id))):[];
+    return {...c,limit,active,goals,kho:{...dp.kho},beds:dp.linhDien.slice(),renewed:[],changes:0,harvest:0,spent:0};
+  });
+  if(!entries.some(c=>c.active))return 0;
+  const bySlot=new Map(entries.map(c=>[c.slot,c]));
+  const peers=c=>c.peers??(c.peers=qiCaveGroup(ctx,c.slot).map(x=>bySlot.get(x.slot)).filter(Boolean));
+  const canStore=(c,id)=>L.khoConCho({...c.dp,kho:c.kho},id);
+  function add(c,id,n){
+    const next=(c.kho[id]||0)+n;
+    if(next<0||!Number.isSafeInteger(next))throw Error('Số hạt giống không hợp lệ');
+    if(next)c.kho[id]=next;else delete c.kho[id];
+    c.spent++;
+  }
+  function crop(c,id){
+    const years=L.sowYears(ctx,id)/(1+bedBonus(ctx,c.slot)/100);
+    if(!(Number.isFinite(years)&&years>0))throw Error('Thời điểm gieo trồng không hợp lệ');
+    return {item:id,sownAt:now,chinNam:now+years,arrayGrowth:true};
+  }
+  // The game already collected and renewed seat crops. Identify only those
+  // renewals, never a newly hand-planted or immature bed. For private caves
+  // the optional local switch supplies the harvest step on the same clock.
+  if(!manual)for(const c of entries)if(c.active){
+    const frame=frames.get(c.dp),ids=new Set(c.goals.map(x=>x.id));
+    for(let i=0;i<c.beds.length;i++){
+      let b=c.beds[i],renewed=frame?.now===now&&frame.ripe.has(b)&&b.sownAt===now&&b.chinNam>now;
+      const id=b.item;
+      if(!renewed&&b.chinNam<=now&&ctx.content.items.has(id)&&
+         (c.dp.seatTier===undefined||(frame?.now===now&&frame.ripe.has(b)&&!canStore(c,id)))){
+        // A full local store can overflow only into a linked store with room.
+        const dest=peers(c).find(d=>canStore(d,id));
+        if(!dest)continue;
+        b=c.beds[i]=crop(c,id);add(dest,id,unit-1);
+        c.harvest+=unit;renewed=true;
+      }
+      if(!renewed||!ids.size||r.nhanVat.lockedItems?.includes(id))continue;
+      const home=peers(c).find(d=>canStore(d,id));
+      if(!home)continue;
+      if(ids.has(id)){add(home,id,1);c.beds[i]=null;c.changes++}
+      else c.renewed.push(i);
+    }
+  }
+  let plantedNow=0;
+  function fill(group,targets,extra){
+    if(!targets.length)return;
+    const stock=new Map(targets.map(({id})=>[id,r.nhanVat.tuiDo[id]||0]));
+    for(const c of group){
+      for(const [id,n] of Object.entries(c.kho))if(stock.has(id))stock.set(id,stock.get(id)+n);
+      for(const b of c.beds)if(b&&stock.has(b.item))stock.set(b.item,stock.get(b.item)+unit);
+    }
+    const gap=t=>t.count-stock.get(t.id);
+    const available=group.filter(c=>c.active&&Number.isSafeInteger(c.limit)&&c.limit>0&&c.beds.length<=c.limit);
+    function sow(t,surplus){
+      const id=t.id;if(r.nhanVat.lockedItems?.includes(id))return;
+      // Fill vacant beds before replacing any successfully renewed surplus.
+      // Prefer local seed, then use an authorized link. Never touch the pouch.
+      for(const reassign of [false,true])for(const local of [true,false])for(const c of available){
+        for(;;){
+          if(!surplus&&gap(t)<=0)return;
+          let i=c.beds.indexOf(null);
+          if(i<0&&c.beds.length<c.limit)i=c.beds.length;
+          if(i<0&&!reassign)break;
+          if(i<0&&!c.renewed.length)break;
+          const donor=local?c:peers(c).find(d=>d!==c&&d.kho[id]>0);
+          if(!donor||!Number.isSafeInteger(donor.kho[id])||donor.kho[id]<1)break;
+          if(i<0){
+            i=c.renewed[0];
+            const old=c.beds[i].item,dest=peers(c).find(d=>canStore(d,old));
+            if(!dest)break;
+            add(dest,old,1);c.renewed.shift();
+          }
+          add(donor,id,-1);
+          c.beds[i]=crop(c,id);c.changes++;plantedNow++;
+          stock.set(id,stock.get(id)+unit-(shared||donor===c?1:0));
+        }
+      }
+    }
+    for(const t of targets)if(gap(t)>0)sow(t,false);
+    if(extra&&targets.every(t=>gap(t)<=0))for(const t of targets)sow(t,true);
+  }
+  if(shared)fill(entries,entries[0].goals,shared.extraBeds===true);
+  else for(const c of entries)if(c.active)fill([c],c.goals,true);
+  // All checks and calculations complete before any physical store changes.
+  for(const c of entries){
+    if(c.spent)c.dp.kho=c.kho;
+    if(c.changes||c.harvest)c.dp.linhDien=c.beds.filter(Boolean);
+    if(c.harvest)L.noteEstateYield(c.dp,now,'herbs',c.harvest);
+  }
+  const harvested=entries.reduce((n,c)=>n+c.harvest,0);
+  if(!manual&&(harvested||plantedNow)){
+    const msg=[harvested?'đã thu '+harvested+' linh dược':'',plantedNow?'đã trồng '+plantedNow+' luống':''].filter(Boolean).join(', ');
+    L.log(ctx,'Linh điền · '+msg+'.','system',undefined,{group:'nha',slot:entries.find(c=>c.active).slot});
+  }
+  return plantedNow;
+}
+
+function QiFieldPlan({run,dp,place}){
+  const R=tt.React,h=R.createElement,L=tt.core.index;
+  const [,refresh]=R.useReducer(i=>i+1,0),[error,fail]=R.useState(''),[note,write]=R.useState('');
+  R.useEffect(()=>{write('')},[run.nam]);
+  const ctx={...tt.game.env,run,content:tt.content},slot=run.viTri;
+  const rows=qiAllCaves(ctx),local=rows.find(c=>c.slot===slot&&c.dp===dp);
+  if(!local)return null;
+  const shared=qiWhole(run),key=shared?qiWholeKey(run):place;
+  const plan=shared||orders.get(place)||blankPlan(),fields=shared?rows:[local];
+  const route=qiCaveGroup(ctx,slot),group=new Set(route.map(c=>c.slot));
+  const view=shared?qiFieldView(run,fields):{...dp,tended:qiTends(run,local),donors:route.slice(1)};
+  const current=rows.filter(c=>c.slot===slot).concat(rows.filter(c=>c.slot!==slot));
+  const empty=c=>Math.max(0,L.fieldBeds(c.dp)-c.dp.linhDien.length);
+  const free=fields.reduce((n,c)=>n+(qiTends(run,c)?empty(c):0),0);
+  const beds=rows.reduce((n,c)=>n+L.fieldBeds(c.dp),0),busy=rows.reduce((n,c)=>n+c.dp.linhDien.length,0);
+  function save(fn){
+    try{fn();fail('');write('');refresh();return true}
+    catch{fail('Không lưu được. Vẫn dùng thiết lập cũ.');return false}
+  }
+  const change=updates=>save(()=>editOrder(key,updates));
+  function toggle(label,on,fn,cls){
+    return h('label',{className:'qi-cave-check ui-toggle '+cls+(on?' bat':'')},
+      h('input',{type:'checkbox',checked:!!on,onChange:e=>save(()=>fn(e.target.checked))}),
+      h('b',{className:'ui-toggle-gat','aria-hidden':true}),h('span',null,label));
+  }
+  function plant(){
+    let count=0,reason='';
+    tt.game.actKinhMach(next=>{
+      const r=next.run;
+      if(!live||r.viTri!==slot||r.active?.waiting?.kind!=='linh_dien'||
+         orderKey(r,slot,L.dongPhuTai(next,slot)||{})!==place||qiWhole(r)!==shared||
+         (orders.get(key)||null)!==plan||r.ketThuc||next.readOnly)return reason='Linh điền đã thay đổi. Hãy mở lại.';
+      count=qiBedOrders(next,null,slot);
+    });
+    const met=shared&&!plan.extraBeds&&plan.targets.every(t=>qiStock(run,view,t.id).projected>=t.count);
+    write(reason||(count?'Đã trồng '+count+(count===1?' luống.':' luống.'):met?'Linh dược đang trồng và trong kho đã đủ mọi mục tiêu.':'Chưa trồng được luống nào. Kiểm tra vật phẩm bị khóa, hạt giống trong kho và liên kết truyền tống.'));
+  }
+  return h('div',{className:'qi-field-plan'},
+    h('div',{className:'qi-cave-plan'},
+      dp.seatTier===undefined&&toggle('Tự chăm sóc linh điền này',qiTends(run,local),personal=>editOrder(place,{personal}),'qi-personal'),
+      toggle('Dùng chung kế hoạch cho mọi động phủ',!!shared,v=>qiFieldSwitch(run,current,v),'qi-unified'),
+      h('details',{className:'qi-cave-sites'},h('summary',null,rows.length+(rows.length===1?' động phủ':' động phủ')+' · '+busy+'/'+beds+' luống đã trồng'),
+        current.map(c=>h('div',{key:c.slot},
+          h('b',null,c.name+(c.slot===slot?' · Tại đây':'')),
+          h('span',null,c.dp.linhDien.length+'/'+L.fieldBeds(c.dp)+' luống · '+(qiTends(run,c)?'Tự chăm sóc':'Thủ công') +(!c.dp.truyenTong?.pham?' · Chưa đặt trận':c.slot===slot?' · Đã đặt trận':group.has(c.slot)?' · Đã liên kết':' · Kho riêng')))),
+        h('small',null,'Bật chăm sóc ở từng linh điền. Linh điền riêng sẽ tự thu hoạch và trồng lại khi bật. Muốn dùng chung kho, cả hai động phủ phải đặt Truyền tống trận trong Trận nhãn. Chỉ có cổng tông môn thì chưa đủ.')),
+      shared?h('small',null,'Tính cả đồ trong mọi kho và cây đang trồng. Chỉ linh điền đã bật chăm sóc mới tự trồng. Muốn dùng chung hạt giống, hai đầu đều phải đặt trận.'):
+        orders.get(qiWholeKey(run))?.started?h('small',null,'Đang dùng mục tiêu riêng. Bật lại để khôi phục kế hoạch chung.'):
+        h('small',null,'Kế hoạch riêng vẫn được lưu. Lần đầu dùng chung, mỗi loại linh dược sẽ lấy mục tiêu cao nhất trong các kế hoạch.'),
+      shared&&toggle('Trồng kín luống trống sau khi đủ mục tiêu',!!plan.extraBeds,extraBeds=>editOrder(key,{extraBeds}),'qi-spare'),
+      !!(plan.targets.length&&plan.cropMode==='stock'&&tt.game.actKinhMach)&&h('div',{className:'qi-cave-fill'},
+        h('button',{type:'button',disabled:!free,onClick:plant},'Trồng vào luống trống'),h('small',null,free+' luống trống')),
+      note&&h('small',{role:'status'},note),error&&h('small',{role:'alert',className:'chu-do'},error)),
+    h(QiStockTable,{key,zone:'field',place:key,run,dp:view,plan,change}));
+}
+
+// Use the same cave, upkeep and meditation preview as the game. A fully
+// depleted fund disables the disks, so ask what they would do on a copy.
+function qiFundView(ctx,L,dp,balance){
+  const r=ctx.run,slot=r.viTri;
+  let view=ctx;
+  if(balance!==dp.formationFund){
+    const funded={...dp,formationFund:balance},copy={...r},home=r.noiChon[slot];
+    if(home?.dongPhu===dp){
+      copy.noiChon={...r.noiChon,[slot]:{...home,dongPhu:funded}};
+    }else{
+      const pair=Object.entries(r.admin||{}).find(([,st])=>st.seatCave===dp);
+      if(!pair)return;
+      const [id,st]=pair;
+      copy.admin={...r.admin,[id]:{...st,seatCave:funded}};
+    }
+    view={...ctx,run:copy};
+    if(L.dongPhuTai(view,slot)!==funded)return;
+  }
+  return view;
+}
+function qiFundPreview(ctx,L,dp){
+  const wait=ctx.run.active?.waiting,view=qiFundView(ctx,L,dp,dp.formationFund||1);
+  if(!view)return;
+  return L.chuanBiBeQuan(view,wait?.kind==='be_quan'?wait.data??{}:{});
+}
+function qiFundInfo(ctx,L,surface){
+  const r=ctx.run,slot=r.viTri,enc=r.active,wait=enc?.waiting;
+  if(!live||!slot||r.ketThuc||r.tran||!enc||enc.done)return;
+  if(surface==='vein'?(enc.id!=='ev.linh_mach_tong_mon'||wait||enc.slot!==slot):
+     wait?.kind!==(surface==='sit'?'be_quan':'tran_nhan'))return;
+  const dp=L.dongPhuTai(ctx,slot);
+  if(!dp?.formations?.some(id=>ctx.content.items.get(id)?.tran_phap?.kieu==='tu_linh'))return;
+  const preview=qiFundPreview(ctx,L,dp);
+  if(!preview)return;
+  const gathering=preview.tuLinh;
+  if(gathering&&gathering.source!=='fund')return;
+  const fund=dp.formationFund??0,keep=L.caveUpkeep(ctx,dp),extra=gathering?.perYear??0,rate=keep+extra;
+  if(![fund,keep,extra,rate].every(n=>Number.isFinite(n)&&n>=0))return;
+  const admin=tt.core['admin/seat_cave'],pay=(L.cavePayView||admin.cavePayView)(r);
+  const source=pay?.source||'pocket',pocket=Math.floor(r.nhanVat.linhThach||0);
+  const funds={pocket},names={pocket:'Túi'};
+  if(pay){
+    funds.treasury=Math.floor(pay.treasury);
+    names.treasury=pay.clan?'Kho nhà':'Kho tông';
+  }
+  if(!Number.isFinite(funds[source]))return;
+  const site=qiReserveKey(r,dp,slot);
+  const key=JSON.stringify([site,slot,enc.id,surface,r.nam,r.nhanVat.canhGioi,dp.formations,
+    fund,keep,extra,source,pay?.clan,funds.pocket,funds.treasury]);
+  return {site,key,slot,keep,extra,rate,fund,funds,names,source,max:preview.namToiDa,
+    choose:!!pay&&surface==='sit'&&typeof (L.setCavePaySource||admin?.setCavePaySource)==='function'};
+}
+function qiFundNeed(q,span){
+  const amount=Math.max(0,Math.ceil(q.keep*span.total+q.extra*span.sitting-q.fund));
+  return Number.isSafeInteger(amount)?amount:null;
+}
+// Recheck the site and the selected payer on the live transaction. Use the
+// native treasury ledger. A one-off payer choice leaves the cave default alone.
+function qiFundSpend(surface,quote,span,source,amount){
+  const L=tt.core.index,stale='Thông tin trận đã thay đổi. Xem lại số linh thạch cần nạp.';
+  let done=false;
+  tt.game.actKinhMach(ctx=>{
+    const q=qiFundInfo(ctx,L,surface);
+    if(ctx.readOnly||!q||q.key!==quote.key||!(q.extra>0)||!Number.isSafeInteger(amount)||
+       amount<=0||amount!==qiFundNeed(q,span)||!(q.funds[source]>=amount))return stale;
+    const err=qiFundDeposit(ctx,L,q,source,amount);
+    done=!err;
+    return err||undefined;
+  });
+  return done;
+}
+function qiFundDeposit(ctx,L,q,source,amount){
+    const stale='Nguồn trả đã thay đổi. Kiểm tra lại quỹ trận nhãn.';
+    const swap=source!==q.source,set=L.setCavePaySource||tt.core['admin/seat_cave']?.setCavePaySource;
+    if(swap&&(!q.choose||set(ctx,source)))return stale;
+    try{
+      const treasury=(L.seatPayTreasury||tt.core['progress/seat_cave'].seatPayTreasury)(ctx,q.slot);
+      if(!!treasury!==(source==='treasury')||(treasury&&!(treasury.balance>=amount)))return stale;
+      const err=(L.fundFormations||tt.core['progress/formation'].fundFormations)(ctx,amount);
+      if(err)return err;
+      return null;
+    }finally{
+      if(swap)set(ctx,q.source);
+    }
+}
+function QiFundCard({surface}){
+  const R=tt.React,h=R.createElement;
+  const [review,setReview]=R.useState(null),[message,setMessage]=R.useState(null);
+  const pending=R.useRef(null);
+  const q=safe('array rates',()=>read((ctx,L)=>qiFundInfo(ctx,L,surface)));
+  const key=q?.key;
+  // Changing a payer or balance voids the review even if the
+  // original value is subsequently selected again.
+  R.useEffect(()=>{
+    if(pending.current&&pending.current.key!==key){
+      pending.current=null;
+      setReview(null);
+    }
+  },[key]);
+  if(!q)return null;
+  return safe('array coverage',()=>{
+    const num=n=>n.toLocaleString('vi-VN',{maximumFractionDigits:4});
+    const wrap=(...rows)=>h('section',{className:'qi-fund','data-surface':surface,'aria-label':'Quỹ trận nhãn'},...rows);
+    if(!q.extra)return wrap(h('strong',null,'Tụ linh'),h('div',null,'Không tăng linh khí tại đây. Chỉ tính phí nuôi trận thông thường.'));
+    const plans=[100,200].map(y=>({id:String(y),label:y+' năm',total:y,sitting:y}));
+    const active=review?.key===key?review:null;
+    const span=active&&plans.find(x=>x.id===active.id);
+    const cover=Math.floor(q.fund/q.rate*10+1e-9)/10;
+    const title=h('div',{className:'qi-fund-title'},h('strong',null,surface==='eye'?'Tụ linh':'Quỹ trận nhãn'),
+      h('b',null,cover===0&&q.fund>0?'<0,1 năm ngồi tu':num(cover)+' năm ngồi tu'));
+    if(surface==='vein')return wrap(title,h('div',{className:'qi-fund-rates'},'Chọn thời gian trong Bế quan. Quỹ sẽ tự nạp khi bắt đầu.'));
+    const rates=h('div',{className:'qi-fund-rates'},num(q.fund)+' trong quỹ · ',h('span',null,num(q.keep)+' nuôi trận + '),h('span',null,num(q.extra)+' ngồi tu mỗi năm'));
+    const button=(props,...kids)=>h('button',{type:'button',...props},...kids);
+    const clear=()=>{pending.current=null;setReview(null);setMessage(null)};
+    const pick=(id,source)=>{const next={key,id,source};pending.current=next;setReview(next);setMessage(null)};
+    if(!span){
+      const choices=plans.map(plan=>{
+        const amount=qiFundNeed(q,plan);
+        return button({key:plan.id,'data-qi-years':plan.id,disabled:!amount,
+          onClick:()=>pick(plan.id,q.source)},h('strong',null,plan.label),
+          h('span',null,amount===null?'Không khả dụng':amount?'+'+num(amount):'Đã đủ'));
+      });
+      return wrap(title,rates,h('div',{className:'qi-fund-row'},...choices),
+        message?.site===q.site&&message.fund===q.fund&&h('div',{role:'status',className:'qi-fund-status'},message.text));
+    }
+    const amount=qiFundNeed(q,span),source=active.source,available=q.funds[source];
+    const confirm=()=>{
+      if(pending.current!==active||!amount||!(available>=amount))return;
+      clear();
+      const ok=safe('array deposit',()=>qiFundSpend(surface,q,span,source,amount),false);
+      setMessage({site:q.site,fund:q.fund+(ok?amount:0),text:ok?'Đã nạp '+num(amount)+' từ '+q.names[source]+'.':'Quỹ đã thay đổi. Kiểm tra lại số lượng.'});
+    };
+    const label=span.label+' ngồi tu';
+    return wrap(title,
+      h('div',{className:'qi-fund-cost'},'Nạp ',h('strong',null,num(amount)),' linh thạch cho '+label+'?'),
+      h('div',{className:'qi-fund-balance'},q.names[source]+' · '+num(available)+' hiện có',
+        available<amount&&h('strong',null,' · '+num(amount-available)+' còn thiếu')),
+      h('div',{className:'qi-fund-row'},
+        button({className:'qi-fund-confirm',disabled:!amount||!(available>=amount),onClick:confirm},'Xác nhận'),
+        button({className:'qi-fund-cancel',onClick:clear},'Hủy')));
+  },null);
+}
+function qiSetupFund(handle){
+  const path='hud/screens/ManDongPhu',R=tt.React;
+  if(!handle.patchable(path).some(p=>p.path===path&&p.names?.includes('TranNhan')))return;
+  handle.patch(path,'TranNhan',base=>function(){
+    const panel=base.apply(this,arguments);
+    const ready=R.useSyncExternalStore(watchEstate,()=>live);
+    if(!ready||!panel)return panel;
+    return safe('array eye',()=>{
+      const rows=panel.props.children;
+      if(!Array.isArray(rows))return panel;
+      const i=rows.findIndex(c=>c?.type==='fieldset');
+      if(i<0)return panel;
+      const next=rows.slice();
+      const field=rows[i];
+      next[i]=R.cloneElement(field,{className:(field.props.className||'')+' qi-eye-native'});
+      next.splice(i+1,0,R.createElement(QiFundCard,{key:'qi-fund',surface:'eye'}));
+      return R.cloneElement(panel,{children:next});
+    },panel);
+  });
+}
+
+// Preview an active array on a copy. Use the game's full form calculation,
+// including pill counts, item packing, dynamic end conditions and warnings.
+// No game state is changed by rendering, editing, or dismissing this form.
+function qiSittingPlan(ctx,L,game,q,choice,source){
+  if(!q?.extra||!choice||!Array.isArray(choice.dan)||!(q.max>0))return;
+  if(source!=='off'&&!Number.isFinite(q.funds[source]))return;
+  const cave=L.dongPhuTai(ctx,q.slot);
+  const view=qiFundView(ctx,L,cave,Math.max(q.fund,Math.ceil(q.max*q.rate)));
+  if(!view)return;
+  const result=(game.prepareSeclusion||game.chuanBiBeQuan).call({read:fn=>fn({...view,readOnly:true,readCache:new Map()})},choice);
+  const cb=result?.cb,total=result?.years,refine=result?.sitItems?.years??0;
+  if(cb?.tuLinh?.source!=='fund'||cb.tuLinh.perYear!==q.extra||
+     !Number.isFinite(total)||total<0||!Number.isFinite(refine)||refine<0||refine>total+1e-9)return;
+  const sitting=Math.max(0,total-refine),amount=qiFundNeed(q,{total,sitting});
+  if(amount===null)return;
+  const B=tt.core['progress/be_quan'],rent=B.retreatRent(cb,total),merit=B.retreatMerit(cb,total);
+  const short=source==='off'?0:Math.max(0,amount+(source==='pocket'?rent:0)-q.funds[source]);
+  const blocked=!!cb.chan||total<=0||rent>q.funds.pocket||merit>(ctx.run.nhanVat.congHien??0);
+  // Only the meditation portion is left when the game finishes refining.
+  const years=Math.max(0,(q.fund+amount-q.keep*refine)/q.rate);
+  const preview={...result,cb:{...cb,tuLinh:{...cb.tuLinh,years}}};
+  return {q,source,amount,total,refine,sitting,short,blocked,preview};
+}
+function QiSittingCost({plan,choose}){
+  const h=tt.React.createElement,{q,source,sitting,refine,amount,short}=plan;
+  const num=n=>n.toLocaleString('vi-VN',{maximumFractionDigits:3});
+  const off=source==='off',sources=q.choose?['pocket','treasury']:['pocket'];
+  const label=off?'Tắt':!amount?'Đã đủ':num(amount)+' linh thạch';
+  const summary=off?'Chỉ dùng số tiền có sẵn trong quỹ trận nhãn.':!amount?'Quỹ trận nhãn đã đủ cho đợt này.':
+    short?q.names[source]+' còn thiếu '+num(short)+' linh thạch. Hãy rút ngắn thời gian hoặc đổi nguồn trả.':
+    'Trích từ '+q.names[source]+' khi bắt đầu · '+num(q.fund)+' trong quỹ trận nhãn';
+  return h('section',{className:'qi-fund','data-surface':'sit','aria-label':'Quỹ trận nhãn'},
+    h('div',{className:'qi-fund-title'},h('strong',null,'Tự nạp thêm'),
+      h('b',{'aria-live':'polite','data-qi-debit':off?0:amount},label)),
+    h('div',{className:short?'chu-do':'qi-fund-rates'},summary),
+    !off&&refine>0&&h('div',null,num(refine)+' năm luyện hóa · '+num(sitting)+' năm ngồi tu'),
+    (off||amount>0)&&h('div',{className:'qi-fund-row','aria-label':'Nguồn trả cho đợt này'},
+      ...[...sources,'off'].map(s=>h('button',{type:'button',key:s,'data-qi-pay':s,
+        'aria-pressed':s===source,onClick:()=>choose({site:q.site,source:s})},q.names[s]||'Tắt'))));
+}
+// Only issue a quote for the native Seclusion screen. The original game
+// instance continues to handle all real actions, including the lifespan prompt.
+function qiSetupAutoFund(handle){
+  const has=(path,name)=>handle.patchable(path).some(x=>x.path===path&&x.names?.includes(name));
+  const api='hud/context',encounter='core/encounter/encounter';
+  if(!has(api,'useGameInstance')||!has(encounter,'resumeEncounterSteps'))return;
+  const tickets=new WeakMap(),bridge={current:null};
+  handle.patch(api,'useGameInstance',base=>function(){
+    const game=base.apply(this,arguments),frame=bridge.current;
+    if(!frame)return game;
+    if(frame.facade)return frame.facade;
+    const quote=choice=>{
+      const plan=safe('session quote',()=>read((ctx,L)=>qiSittingPlan(ctx,L,game,frame.q,choice,frame.source)));
+      frame.choice=choice;
+      frame.plan=plan;
+      return plan&&plan.source!=='off'?plan.preview:(game.prepareSeclusion||game.chuanBiBeQuan).call(game,choice);
+    };
+    // Bind the price to the submitted choice only, never to a tentative
+    // render. An abandoned render cannot change who pays on the open form.
+    const start=(choice,...args)=>{
+      const plan=frame.shown;
+      if(plan&&choice===frame.choice&&plan.source!=='off'){
+        tickets.set(choice,{key:plan.q.key,amount:plan.amount,source:plan.source,game});
+      }
+      return (game.enterSeclusionAsync||game.nhapDinhAsync).call(game,choice,...args);
+    };
+    frame.facade=new Proxy(game,{get(target,key){
+      if(key==='prepareSeclusion'||key==='chuanBiBeQuan')return quote;
+      if(key==='enterSeclusionAsync'||key==='nhapDinhAsync')return start;
+      const value=target[key];
+      return typeof value==='function'?value.bind(target):value;
+    }});
+    return frame.facade;
+  });
+  // The final choice object is forwarded unchanged by nhapDinhAsync.
+  // A null choice is cancellation. No other encounter or resumed session
+  // carries a ticket. Spending and entering use one native transaction.
+  handle.patch(encounter,'resumeEncounterSteps',base=>function*(ctx,choice,...rest){
+    const ticket=choice&&tickets.get(choice);
+    if(ticket&&live&&ctx.run.active?.waiting?.kind==='be_quan'){
+      tickets.delete(choice);
+      const {key,amount,source,game}=ticket,L=tt.core.index;
+      const plan=safe('session check',()=>{
+        const q=qiFundInfo(ctx,L,'sit');
+        if(ctx.readOnly||!q||q.key!==key)return;
+        return qiSittingPlan(ctx,L,game,q,choice,source);
+      });
+      if(!plan||plan.amount!==amount||plan.blocked||plan.short||
+         (amount>0&&qiFundDeposit(ctx,L,plan.q,source,amount))){
+        ctx.run.thongBao='Quỹ trận nhãn đã thay đổi. Xem lại trước khi bế quan.';
+        return;
+      }
+    }
+    return yield*base.call(this,ctx,choice,...rest);
+  });
+  return bridge;
+}
+
+// Sect Spirit Vein is an encounter. Its private peak choice also opens
+// Seclusion for a sect head. Keep the native list and choice numbers intact.
+function qiSetupVein(handle){
+  const path='hud/RunPanels',R=tt.React;
+  if(!handle.patchable(path).some(p=>p.path===path&&p.names?.includes('EncounterPanel')))return;
+  handle.patch(path,'EncounterPanel',original=>function(){
+    const panel=original.apply(this,arguments);
+    const ready=R.useSyncExternalStore(watchEstate,()=>live);
+    if(!ready||!panel)return panel;
+    return safe('sect spirit vein',()=>{
+      const run=tt.state().run,enc=run?.active;
+      if(enc?.id!=='ev.linh_mach_tong_mon'||enc.waiting||enc.done||enc.slot!==run.viTri||
+         run.ketThuc||run.tran||!tt.core.index.dongPhuTai({run,content:tt.content},run.viTri))return panel;
+      const rows=panel.props.children;
+      if(!Array.isArray(rows))return panel;
+      const at=rows.findIndex(row=>row?.type===R.Fragment&&Array.isArray(row.props.children)&&
+        row.props.children.some(child=>child?.type==='p'));
+      if(at<0)return panel;
+      const body=rows[at],parts=body.props.children.slice(),next=rows.slice();
+      const card=R.createElement('div',{key:'qi-vein-'+enc.slot,className:'qi-vein-slot',
+        style:{minWidth:0,maxHeight:'36dvh',overflowY:'auto',flex:'0 1 auto'}},
+        R.createElement(QiFundCard,{run,surface:'vein'}));
+      parts.splice(parts.findIndex(el=>el?.type==='p')+1,0,card);
+      next[at]=R.cloneElement(body,{children:parts});
+      return R.cloneElement(panel,{children:next});
+    },panel);
+  });
+}
+
+// Promotion and titles occupy the same part of the Affairs screen, but use
+// different clocks. Read the active faction's own rule, never its seat rank.
+function qiRankName(s){return String(s||'').replace(/(^|\s)\S/g,c=>c.toUpperCase())}
+function qiRankNumber(n){return Math.floor(n).toLocaleString('vi-VN')}
+function qiRankScore(n,need){
+  // A rounded 69.999 must never look like a passing 70.
+  return n<need && Number(n.toFixed(2))>=need?'dưới '+need:rounded(n,2);
+}
+function qiRankData(v){
+  return read((ctx,L)=>{
+    const k=v.key,st=ctx.run.admin?.[k],clan=v.kind==='clan';
+    if(!st||st.kind!==v.kind||st.role!==v.role)return;
+    const A=tt.core['balance/admin'],up=tt.core['admin/ascend'],info=L.infoOf(ctx,k);
+    if(!info||!A?.ASCEND_RULES||!up?.ascendRule||!L.tierLadder||!L.TIER_HEAD_FLOOR)return;
+    const ladder=L.tierLadder(info),pos=ladder.indexOf(info.tier);
+    if(pos<0||ladder.length<2||!Array.isArray(v.stats))return;
+    const label=stat=>v.stats.find(s=>s.stat===stat)?.label||stat;
+    const name=id=>qiRankName(L.tierName(id));
+    const levels=ladder.map((id,i)=>{
+      const rule=i?A.ASCEND_RULES[ladder[i-1]]:null;
+      if(i&&rule?.to!==id)throw Error('Không nhận ra lộ trình nâng bậc');
+      const floor=L.TIER_HEAD_FLOOR[id];
+      // The first two clan tiers share an estate upgrade table.
+      const seatTier=({hao_toc:0,tieu_gia_toc:0,gia_toc:1,the_gia:2,mon_phai:0,tong_mon:1,dai_tong_mon:2})[id];
+      const beds=seatTier==null?null:L.fieldBeds?.({seatTier,fieldLevel:999});
+      return {id,name:name(id),rule,realm:rule?L.canhGioi(floor).ten:'',floor,
+        cost:rule?up.ascendCost(ctx,k,rule):0,
+        limits:[(clan?A.BRANCH_CAP:tt.core['balance/trade']?.SECT_BRANCH_CAP)?.[id],
+          A.HOLDING_CAP?.[id],A.HOLDING_TIER_MULT?.[id],A.GOODS_CAP?.[id],
+          beds,clan?A.CLAN_GOODS_PHAM?.[id]:tt.core['balance/sect']?.PHAM_TANG?.[id],
+          clan?null:A.ERRAND_MAX?.[id],clan?null:A.BASE_INCOME?.[i],clan?null:A.UPKEEP?.[i]]};
+    });
+    const now=levels[pos],next=levels[pos+1],rule=up.ascendRule(ctx,k);
+    if(rule?.to!==next?.id)return;
+    const stats=Object.entries(rule?.min||{}).map(([id,need])=>{
+      const value=st[id],goal=v.stats.find(s=>s.stat===id)?.goal;
+      return {id,need,value,goal,label:label(id),pass:value>=need};
+    });
+    const head=st.role==='head',player=ctx.run.nhanVat.canhGioi;
+    const realmOK=!rule||player>=next.floor||(next.id==='dai_tong_mon'&&
+      (up.realmOk?.(ctx,k,next.id)??up.ascendLines(ctx,k,{...st,role:'head'}).at(-2)?.ok));
+    const where=L.placeBlock(ctx,k,st),block=rule?up.ascendTierBlock(ctx,k,st):null;
+    const ready=!!(v.tierUp&&!v.lock&&!block&&rule&&head),hold=rule?.hold||0;
+    const passed=Math.min(hold,st.ascendStreak||0),term=L.termYears(ctx);
+    const data={clan,head,now,next,levels,pos,stats,passed,hold,term,ready,realmOK,where,block,
+      balance:st.treasury,location:clan?'phủ đệ':'trụ sở tông môn',lock:v.lock,
+      here:!where,player:L.canhGioi(player).ten,stat:label('prestige'),label,
+      timing:v.council?.next,bonus:A.ASCEND_PRESTIGE,year:v.year,
+      done:v.titles?.done||[],steps:v.titles?.steps||[],v};
+    // Retain native earned-title lore, award year and reward in the guide.
+    data.titleInfo=row=>qiRankTitle(row,data,ctx,L,st);
+    data.tips=id=>qiRankTips(data,st,id);
+    return data;
+  });
+}
+function qiRankTips(d,st,id){
+  const tips=[],works=d.v.works||[],F=tt.core['admin/focus'];
+  const sign=n=>n>0?'+'+n:String(n);
+  for(const w of works){
+    const bonus=w.stats?.find(s=>s.stat===id)?.amount||0;
+    const f=w.focus?.current,choices=F?.focusTable?.(st,w.id)||{};
+    const current=choices[f]?.stat?.[id]||0;
+    const pick=w.focus?.options?.find(o=>choices[o.id]?.stat?.[id]>current&&!o.block);
+    const gain=pick?(choices[pick.id].stat[id]-current)*(w.level-1):0;
+    const canGrow=w.level<w.max&&!st.works?.[w.id]?.building;
+    const extra=canGrow?bonus+(pick?choices[pick.id].stat[id]:current):0;
+    if(!gain&&extra<=0)continue;
+    let instruction='Kho đồ → '+w.name;
+    if(gain)instruction+=' → '+pick.name;
+    if(extra)instruction+=(gain?', rồi nâng lên':' →')+' cấp '+(w.level+1);
+    tips.push(instruction+' ('+sign(gain+extra)+' '+d.label(id)+(f&&pick?', thay cho '+Lname(w,f):'')+').');
+  }
+  function Lname(w,f){return w.focus.options.find(o=>o.id===f)?.name||f}
+  // Compare policy chips with the current choice. Include real trade-offs.
+  const options=[];
+  for(const p of d.v.policies||[]){
+    const value=(o,s)=>o?.chips?.find(c=>c.kind==='stat'&&c.stat===s)?.value||0;
+    const base=p.levels[p.level];
+    for(const o of p.levels){
+      const diff=s=>value(o,s)-value(base,s),gain=diff(id);
+      if(gain<=0)continue;
+      const effect=[id,...['power','defense','prestige'].filter(s=>id!==s&&diff(s))].map(s=>sign(diff(s))+' '+d.label(s));
+      const rate=o.chips.find(c=>c.kind==='upkeep')?.value??1,old=base.chips.find(c=>c.kind==='upkeep')?.value??1;
+      if(rate!==old)effect.push('phí duy trì ×'+rounded(rate));
+      options.push({gain,loss:effect.length,line:'Chính sách → '+p.name+' → '+o.name+' ('+effect.join(', ')+').'});
+    }
+  }
+  options.sort((a,b)=>a.loss-b.loss||b.gain-a.gain);
+  if(options.length)tips.splice(1,0,options[0].line);
+  if(!tips.length||id==='prestige')tips.push(id==='prestige'?'Nhận thêm danh hiệu để nâng mục tiêu '+d.stat+'.':
+    d.clan&&id==='power'?'Rèn luyện tộc nhân và giúp họ đạt Kết Đan.':'Mở '+d.label(id)+' trong màn Sự vụ để xem các nguồn cộng và trừ điểm.');
+  return tips.slice(0,3);
+}
+function qiRankTitle(row,d,ctx,L,st){
+  const def=ctx.content.factionTitles.get(row.id),[feat,w,focus]=(def?.moc?.dem||'').split(':');
+  const n=def?.moc?.n??row.n,bonus=def?.uy_danh??row.uyDanh;
+  let task,unit='',hint='';
+  if(feat==='nam_huong'){
+    const b=w==='shop'?'Tiệm':L.workName(ctx,d.v.key,w);
+    const pick=L.focusName(w,focus),state=st.works?.[w],current=state?.focus;
+    task='Giữ '+b+' → '+pick+' trong '+n+' năm liên tiếp.';
+    unit=' năm';
+    if(focus==='auction_house'&&d.now.id!=='the_gia')hint='Mở khi đạt bậc Thế gia.';
+    else if(!(state?.level>=2))hint='Nâng '+b+' lên cấp 2 để chọn hướng.';
+    else if(state.refocus)hint='Đang đổi hướng.';
+    else if(current===focus)hint='Đang áp dụng · Còn '+Math.max(0,n-row.value)+' năm theo hướng này.';
+    else hint=current?'Hướng hiện tại · '+L.focusName(w,current):'Chọn hướng này trong Kho đồ.';
+  }else if(feat==='len_canh'){
+    const realm={ket_dan:3,nguyen_anh:4,hoa_than:5}[w];
+    if(realm)task='Có '+n+' '+(d.clan?(n===1?'tộc nhân':'tộc nhân'):(n===1?'môn nhân':'môn nhân'))+' đột phá lên '+L.canhGioi(realm).ten+'.';
+    hint='Không tính lần đột phá của ngươi và những người vốn đã đạt cảnh giới này.';
+  }else if(feat==='san_pham'){
+    task=w==='field'?'Sản xuất '+n+' viên đan với Linh điền cấp 2 trở lên → '+L.focusName('field','herb')+'.':
+      w==='alchemy'?'Cử người đến Đan đường và sản xuất '+n+' viên đan.':'Cử người đến Khí đường và sản xuất '+n+' pháp khí.';
+    hint='Tính sản phẩm của thế lực, kể cả đã bán. Không tính đồ ngươi tự luyện chế.';
+  }else{
+    task={
+      dai_hoi_nhat:'Giúp tông môn giành ngôi đầu Vạn Tông Đại Hội trong '+n+' năm khác nhau.',
+      giu_nui:'Giữ vững sơn môn qua '+n+' lần bị vây núi.',
+      thang_chien:'Thắng '+n+' cuộc chiến, dù là bên công hay bên thủ.',
+      chu_hau:'Có cùng lúc '+n+' chư hầu còn tồn tại.',
+      doi:'Có cùng lúc '+n+' thế hệ tộc nhân còn sống. Không tính ngươi.',
+      nam_tai_vi:'Đứng đầu tổng cộng '+n+' năm.',
+      tham_hiem_tang:'Vượt tổng cộng '+n+' tầng trong các chuyến thám hiểm tông môn đã hoàn thành.'
+    }[feat];
+    if(feat==='nam_tai_vi')unit=' năm';
+    if(feat==='chu_hau'||feat==='doi')hint='Chỉ ghi nhận mức cao nhất từng đạt.';
+    if(feat==='dai_hoi_nhat')hint='Lấy năm dự đại hội đầu tiên được ghi nhận làm mốc. Các lần thắng sau không cần liên tiếp.';
+  }
+  return {task:task||def?.mo_ta||row.desc,bonus,hint,unit};
+}
+function qiRankStatus(d){
+  if(!d.next)return 'Đã đạt bậc cao nhất';
+  if(!d.head)return 'Chỉ người đứng đầu mới có thể nâng bậc';
+  if(d.ready)return 'Đã đủ điều kiện · Chọn Nâng bậc';
+  const s=d.stats.find(s=>!s.pass);
+  if(s)return s.label+' '+qiRankScore(s.value,s.need)+' / '+s.need+' · '+d.passed+'/'+d.hold+' kỳ';
+  if(d.passed<d.hold)return 'Đã đủ điểm · '+d.passed+'/'+d.hold+' kỳ'+(d.timing?' · Kiểm tra tiếp vào năm '+d.timing:'');
+  if(!d.realmOK)return 'Cần đạt '+d.next.realm+(d.next.id==='dai_tong_mon'?' (người đứng đầu hoặc lão tổ)':'');
+  if(d.balance<d.next.cost)return 'Kho còn thiếu '+qiRankNumber(Math.ceil(d.next.cost-d.balance))+' linh thạch';
+  return d.lock?.text||d.block||'Kiểm tra điều kiện mở đại điển';
+}
+function qiRankPath(d){
+  return d.now.name+(d.next?' → '+d.next.name:'');
+}
+function qiRankOpen(d,first){
+  qiModal(d.v.name,(host,dialog)=>{
+    dialog.classList.add('qi-ranks');
+    const node=qiNode,btn=qiButton,fmt=qiRankNumber;
+    const nav=node(host,'div','qi-r-tabs'),body=node(host,'div','qi-r-body');
+    const buttons=[],items=d.done.length+d.steps.length;
+    let earned=!d.steps.length;
+    function title(t){node(body,'div','qi-r-heading',t)}
+    function note(t){node(body,'div','qi-r-note',t)}
+    function pair(box,label,value,cls=''){
+      const row=node(box,'div','qi-r-pair '+cls);
+      node(row,'span','',label);node(row,'b','',value);return row;
+    }
+    function check(label,ok,value){
+      pair(body,(ok?'✓ ':'○ ')+label,value,ok?'met':'missing');
+    }
+    function benefitLine(i,changes){
+      const l=d.levels[i],prev=d.levels[i-1],rows=[];
+      const labels=['Số chi nhánh tối đa','Số sản nghiệp cơ bản','Thu nhập từ sản nghiệp','Sức chứa hàng hóa','Số luống tối đa','Phẩm đan tối đa','Việc tìm vật','Thu nhập cơ bản mỗi năm','Bổng lộc cơ bản mỗi năm'];
+      l.limits.forEach((n,j)=>{
+        if(!Number.isFinite(n))return;
+        const before=prev?.limits[j],show=v=>j===2?'×'+v:v;
+        if(changes&&n===before)return;
+        rows.push([labels[j],changes&&Number.isFinite(before)?show(before)+' → '+show(n):show(n)]);
+      });
+      const panel=node(body,'div','qi-r-benefits');
+      for(const [a,b] of rows)pair(panel,a,b);
+      if(['gia_toc','tong_mon'].includes(l.id))note('Mở lễ hội khi có '+(d.clan?'Tổ miếu':'Chính điện')+' từ cấp 1 trở lên.');
+      if((changes||!d.next&&i===d.pos)&&l.limits[4]>prev?.limits[4])note('Muốn thêm luống, cần mua tại '+(d.clan?'phủ đệ.':'động phủ tông môn.'));
+      if(l.id==='the_gia')note('Tiệm cấp 2 có thể chọn hướng Đấu giá hành.');
+      if(l.id==='dai_tong_mon'||l.id==='the_gia')note('Lễ hội đấu giá nay mở phiên đại đấu giá.');
+    }
+    function overview(){
+      const head=node(body,'div','qi-r-lead');
+      node(head,'div','qi-r-count','Bậc '+(d.pos+1)+'/'+d.levels.length);
+      node(head,'b','',qiRankPath(d));
+      if(!d.next){
+        note('Đã đạt bậc cao nhất. Các danh hiệu còn lại vẫn có thể nâng mục tiêu '+d.stat+'.');
+        title('Lợi ích hiện tại');benefitLine(d.pos,false);
+        note('Mỗi chi nhánh đang hoạt động thêm một ô sản nghiệp.'+(d.clan?'':' Thu nhập và bổng lộc tính bằng linh thạch, chưa cộng trừ các hiệu ứng.'));return;
+      }
+      if(!d.head)note('Ngươi là lão tổ. Chỉ người đứng đầu mới có thể tích lũy các kỳ đạt chuẩn liên tiếp và mở đại điển.');
+      if(d.ready)note('Đã đủ điều kiện. Đóng hướng dẫn, chọn Nâng bậc rồi chọn Mở đại điển.');
+      else if(d.head&&d.lock?.text)note(d.lock.text);
+      title('Điều kiện khi kết thúc mỗi kỳ nghị sự');
+      for(const s of d.stats){
+        const box=node(body,'div','qi-r-stat '+(s.pass?'met':'missing'));
+        pair(box,(s.pass?'✓ ':'○ ')+s.label,qiRankScore(s.value,s.need)+' / '+s.need);
+        const track=node(box,'div','qi-r-track');
+        node(track,'i').style.width=Math.max(0,Math.min(100,100*s.value/s.need))+'%';
+        if(Number.isFinite(s.goal)){
+          const msg=s.goal<=s.need&&!s.pass?' · Nên đặt trên '+s.need:s.goal<s.need?' · Có nguy cơ không đạt':'';
+          node(box,'small','','Mục tiêu '+rounded(s.goal)+msg);
+        }
+      }
+      if(d.clan)note('Nhân đinh đo sức mạnh gia tộc trên thang 100 điểm, có tính cả tộc nhân đã được rèn luyện.');
+      else note(d.label('power')+' phản ánh sức mạnh tông môn và chịu ảnh hưởng của công trình, chính sách cùng những người giữ chức.');
+      check('Số kỳ liên tiếp',d.passed>=d.hold,d.passed+' / '+d.hold);
+      if(d.timing&&d.head&&d.passed<d.hold){
+        const dates=Array.from({length:d.hold-d.passed},(_,i)=>d.timing+i*d.term);
+        note('Kiểm tra tiếp vào năm '+d.timing+'. '+(dates.length>1?'Có thể đủ điều kiện vào năm '+dates.at(-1)+' nếu mọi lần kiểm tra đều đạt và mỗi kỳ vẫn kéo dài '+d.term+' năm.':'Chỉ cần đạt thêm một kỳ.'));
+      }
+      note('Nếu bất kỳ chỉ số nào không đạt khi kiểm tra, chuỗi sẽ tính lại từ đầu. Các chỉ số này cũng phải đạt khi mở đại điển.');
+      const weak=d.stats.filter(s=>!s.pass||s.goal<s.need);
+      if(weak.length){
+        title('Cách tăng điểm');
+        note('Mỗi năm, các chỉ số dần tiến về mục tiêu. Khi kiểm tra, trò chơi dùng điểm chưa làm tròn. Có thể kết hợp các cách dưới đây.');
+        for(const s of weak){
+          const line=node(body,'div','qi-r-help');
+          node(line,'b','',s.label+' · '+(s.goal<=s.need?'Nâng mục tiêu lên trên '+s.need:'Giữ mục tiêu trên '+s.need));
+          for(const t of d.tips(s.id))node(line,'div','',t);
+        }
+      }
+      title('Điều kiện mở đại điển');
+      check('Đứng đầu '+(d.clan?'gia tộc':'tông môn'),d.head,d.head?'Ngươi':'Bắt buộc');
+      check('Cảnh giới',d.realmOK,d.next.realm+' trở lên');
+      note('Ngươi · '+d.player+(d.next.id==='dai_tong_mon'?'. Lão tổ đang tại vị cũng có thể đáp ứng yêu cầu cảnh giới này.':''));
+      check('Kho',d.balance>=d.next.cost,fmt(d.balance)+' / '+fmt(d.next.cost));
+      check('Vị trí',d.here,d.here?'Đúng nơi':'Quay về');
+      note('Bắt đầu tại '+d.location+' hoặc một chi nhánh đang hoạt động.'+(d.clan?' Chi phí thay đổi theo số người trong nhà.':''));
+      
+      if(!d.ready&&d.block&&d.head&&d.here&&d.passed>=d.hold&&d.realmOK&&d.balance>=d.next.cost&&!weak.length)note(d.block);
+      note('Khi đủ điều kiện, chọn Nâng bậc → Mở đại điển. Đại điển kéo dài một năm và tiêu tốn '+fmt(d.next.cost)+' linh thạch từ kho.');
+      title('Thay đổi ở bậc '+(d.pos+2)+' · '+d.next.name);
+      benefitLine(d.pos+1,true);
+      if(!d.clan)note('Thu nhập và bổng lộc tính bằng linh thạch, chưa cộng trừ các hiệu ứng.');
+      if(d.bonus)note('Khi nâng bậc, nhận ngay '+d.bonus+' '+d.stat+', tối đa 100 điểm.');
+    }
+    function all(){
+      note('Phải đồng thời đạt mọi chỉ số khi kết thúc các kỳ nghị sự liên tiếp. Chỉ người đứng đầu mới có thể nâng bậc. Không bắt buộc có danh hiệu.');
+      d.levels.forEach((l,i)=>{
+        const box=node(body,'div','qi-r-level'+(d.pos===i?' current':''));
+        node(box,'b','',(i+1)+' · '+l.name);
+        node(box,'span','',d.pos===i?'Hiện tại':i===d.pos+1?'Kế tiếp':i<d.pos?'Trước đó':'Về sau');
+        if(l.rule){
+          const a=Object.entries(l.rule.min).map(([id,n])=>d.label(id)+' '+n).join(' · ');
+          node(body,'div','qi-r-req',a+' trong '+l.rule.hold+' kỳ liên tiếp');
+          note(l.realm+(l.id==='dai_tong_mon'?' (người đứng đầu hoặc lão tổ tại vị)':' trở lên')+' · '+fmt(l.cost)+' linh thạch từ kho · 1 năm');
+        }
+        benefitLine(i,false);
+      });
+      note('Mỗi chi nhánh đang hoạt động thêm một ô sản nghiệp. Mua thêm luống ở phủ đệ hoặc động phủ tông môn.'+(d.clan?' Chi phí đại điển tính theo số người hiện có trong nhà.':' Thu nhập và bổng lộc tính bằng linh thạch, chưa cộng trừ các hiệu ứng.'));
+      if(d.bonus)note('Mỗi lần nâng bậc được thêm '+d.bonus+' '+d.stat+', tối đa 100 điểm.');
+    }
+    function titles(){
+      note('Danh hiệu không bắt buộc. Mỗi danh hiệu nâng mục tiêu '+d.stat+'. Điểm thực tế dần tiến về mục tiêu đó mỗi năm.');
+      const controls=node(body,'div','qi-r-tabs');
+      for(const [label,flag,n] of [['Đang thực hiện',false,d.steps.length],['Đã đạt',true,d.done.length]]){
+        const b=btn(controls,label+' ('+n+')',()=>{earned=flag;paint(2)},'qi-r-tab');
+        b.setAttribute('aria-pressed',String(earned===flag));
+      }
+      if(!earned&&d.steps.length)note('Mỗi công trình chỉ được tính một hướng tại một thời điểm. Đổi hướng sẽ tính lại thời gian chưa hoàn tất. Danh hiệu đã đạt vẫn được giữ. Trò chơi kiểm tra mỗi năm một lần.');
+      const list=earned?d.done:[...d.steps].sort((a,b)=>b.value/b.n-a.value/a.n);
+      if(!list.length)note(earned?'Chưa đạt danh hiệu nào.':'Đã đạt mọi danh hiệu.');
+      for(const r of list){
+        const detail=safe('title condition',()=>d.titleInfo(r),{});
+        const row=node(body,'div','qi-r-title');
+        pair(row,r.name,earned?'✓':r.value+' / '+r.n+(detail.unit||''));
+        if(detail.task)node(row,'div','',detail.task);
+        if(!earned&&detail.hint)node(row,'small','',detail.hint);
+        const bonus=detail.bonus??r.uyDanh;
+        if(bonus)node(row,'small','qi-r-reward','+'+bonus+' '+d.stat+' mục tiêu'+(earned?(r.year>0?' · Đạt năm '+r.year:' · Từ kiếp trước'):''));
+        if(earned&&r.desc){
+          const more=node(row,'details');node(more,'summary','','Điển tích');node(more,'div','',r.desc);
+        }
+      }
+    }
+    function paint(i){
+      buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+      body.replaceChildren();[overview,all,titles][i]();dialog.scrollTop=0;body.scrollTop=0;
+    }
+    for(const [i,t] of [(d.next?'Bậc kế tiếp':'Bậc cao nhất'),'Mọi bậc','Danh hiệu'].entries()){
+      if(i===2&&!items)break;
+      buttons.push(btn(nav,t,()=>safe('tier page',()=>paint(i)),'qi-r-tab'));
+    }
+    paint(first);
+  });
+}
+function qiSetupProgression(handle){
+  const path='hud/screens/admin/AdminScreen',R=tt.React,h=R.createElement;
+  if(!handle.patchable('hud/').some(p=>p.path===path&&p.names.includes('AdminHead')))return;
+  handle.patch(path,'AdminHead',base=>function(props){
+    const tree=base.apply(this,arguments),v=props.view;
+    if(!live||!['sect','clan'].includes(v?.kind))return tree;
+    return safe('tier guide',()=>{
+      const a=tree.props.children;
+      if(!Array.isArray(a))return tree;
+      const ix=a.findIndex(x=>v.titles&&x?.props?.titles===v.titles);
+      if(ix<0&&v.titles)return tree;
+      const d=qiRankData(v);if(!d)return tree;
+      function open(page){
+        safe('open tier guide',()=>qiRankOpen(d,page));
+      }
+      const count=d.steps.length+d.done.length;
+      const block=h('div',{className:'qi-r-entry',key:'qi-r-'+v.key},
+        h('button',{type:'button',className:'qi-r-open',onClick:()=>open(0)},
+          h('span',null,h('b',null,'Bậc '+(d.pos+1)+'/'+d.levels.length+' · '+qiRankPath(d)),
+            h('small',null,qiRankStatus(d))),h('span',{'aria-hidden':true},'›')),
+        count>0&&h('button',{type:'button',className:'qi-r-optional',onClick:()=>open(2)},
+          h('span',null,'Danh hiệu tùy chọn'),h('span',null,d.done.length+' / '+count+' đã đạt  ›')));
+      const rows=a.slice();
+      if(ix>=0)rows[ix]=block;
+      else {const p=a.findIndex(x=>x?.props?.className==='ql-cs-luoi');if(p<0)return tree;rows.splice(p,0,block)}
+      return R.cloneElement(tree,{children:rows});
+    },tree);
+  });
+}
+
+// Keep each summary attached to its own Affairs view. Reading an effect must
+// never tick a faction, roll for gifts or simulate a player action.
+function qiEffSign(x,d=1){
+  const a=rounded(Math.abs(x),d);
+  return a==='0'?'0':(x>0?'+':'−')+a;
+}
+function qiEffDiplomacy(A){
+  // Demand Submission uses a fixed divisor. Only combine identical rates.
+  return A.ENVOY_ALLY_ODDS?.prestigeDiv===200&&A.ENVOY_PEACE_ODDS?.prestigeDiv===200&&A.MATCH_FAME_DIV===200;
+}
+function qiEffSummary(s,v){
+  const x=s.value,A=tt.core['balance/admin'];
+  if(!A||!Number.isFinite(x))return;
+  if(s.stat==='prestige')return qiEffDiplomacy(A)?'Ngoại giao '+qiEffSign((x-50)/2)+' điểm':'Ngoại giao và quà tặng';
+  if(s.stat==='power')return 'Sức mạnh '+rounded(x*.4,1)+' / 40';
+  if(s.stat==='wealth'&&Number.isFinite(v.treasury?.net))return 'Thu ròng '+qiEffSign(v.treasury.net)+' linh thạch/năm';
+  if(s.stat==='defense'){
+    const st=tt.state().run?.admin?.[v.key];
+    const extra=st&&tt.core['admin/goods']?.goodsDefense?.(st);
+    if(Number.isFinite(extra)&&Number.isFinite(A.SIEGE_DEFENSE_MULT))
+      return 'Thủ khi bị vây '+qiEffSign((x+extra)*A.SIEGE_DEFENSE_MULT);
+  }
+}
+function qiEffTowns(ctx,k,st){
+  const S=tt.core['admin/standing'];
+  if(!S?.domainTowns||!S.giftPool)return;
+  const towns=S.domainTowns(ctx,k,st);
+  return towns.filter(id=>S.giftPool(ctx,id).length>0).map(id=>ctx.world.info(id).ten||'');
+}
+function qiEffData(v,s){
+  return read((ctx,L)=>{
+    const A=tt.core['balance/admin'],k=v.key,st=ctx.run.admin?.[k],id=s.stat,x=s.value;
+    if(!A||!st||v.kind!==st.kind||v.role!==st.role||!Number.isFinite(x))return;
+    const clan=v.kind==='clan',head=v.role==='head',goal=s.goal,info=L.infoOf(ctx,k);
+    const rows=[],notes=[],weight=id==='power'?40:20;
+    const pct=n=>rounded(100*n,1)+'%',num=n=>rounded(n,2),signed=n=>qiEffSign(n,1);
+    const need=A.ASCEND_RULES?.[info?.tier]?.min?.[id];
+    const loyalty=A.LOYALTY_POWER_GOAL;
+    function score(n){
+      // Read the raw score for every gate. Keep fractions just below a
+      // threshold visible even if the native card rounds them up.
+      const display=num(n),r=Number(display);
+      if(n<r&&(r===need||(id==='prestige'&&r===A.SUBMIT_PRESTIGE)||
+        (id==='power'&&r===loyalty?.high)||(id==='wealth'&&r===100)))return '<'+display;
+      if(n>r&&id==='power'&&r===loyalty?.low)return '>'+display;
+      return display;
+    }
+    const compare=Number.isFinite(goal)&&score(x)!==score(goal)&&id!=='wealth';
+    function line(label,f){rows.push([label,f(x),compare?f(goal):null])}
+    function field(label,a){rows.push([label,a,null])}
+    const base=()=>line('Sức mạnh cơ bản',n=>num(n*weight/100)+' / '+weight);
+    const note=t=>notes.push(t);
+    if(id==='prestige'){
+      const odds=qiEffDiplomacy(A),min=A.SUBMIT_PRESTIGE;
+      if(odds)line('Ngoại giao',n=>signed((n-50)/2)+' điểm');
+      if(Number.isFinite(min))line('Chiêu hàng ≥ '+min,n=>n>=min?'Đạt':'Thiếu');
+      const rate=A.TRIBUTE_GIFT_CHANCE,cap=A.TRIBUTE_GIFT_MAX;
+      const towns=head&&Number.isFinite(rate)?safe('town gift sources',()=>qiEffTowns(ctx,k,st)):null;
+      const gifts=n=>pct(rate*(.5+n/100));
+      if(head&&Number.isFinite(rate))line('Quà mỗi trấn mỗi năm',towns?.length===0?()=>'Không áp dụng':gifts);
+      base();
+      const growth=!clan&&v.self&&Number.isFinite(st.growth)&&Number.isFinite(v.self.rate);
+      if(growth)line('Tốc độ phát triển',n=>'×'+rounded(.5+n/100,3));
+      const match=clan&&tt.core['balance/family']?.CONCUBINE_ACCEPT;
+      if(match&&Number.isFinite(match.prestige))line('Mai mối',n=>signed(n*match.prestige)+' điểm');
+      if(odds)note('Cứ mỗi 2 điểm cao hơn hoặc thấp hơn 50, tỉ lệ kết minh, giảng hòa, '+(info?.place?.phai==='phat'?'':'liên hôn ')+'hoặc chiêu hàng tăng hoặc giảm 1 điểm phần trăm trước khi áp dụng giới hạn.');
+      if(!head)note('Chỉ người đứng đầu mới được phái sứ giả và nhận quà hằng năm từ các trấn.');
+      else if(towns){
+        if(!towns.length)note((clan?'Không có trấn đủ điều kiện ở phủ đệ hay chi nhánh.':'Không có trấn đủ điều kiện trong lãnh địa tông môn.')+' Tỉ lệ tặng quà hằng năm của mỗi trấn đủ điều kiện sẽ là '+gifts(x)+(compare?' ('+gifts(goal)+' khi đạt mục tiêu)':'')+'.');
+        else {
+          const names=towns.length<=3&&towns.every(Boolean)?' · '+towns.join(', '):'';
+          note(towns.length+' trấn đủ điều kiện'+(towns.length===1?'':'')+names+'. Mỗi trấn có thể tặng quà độc lập.'+(towns.length>cap?' Tối đa '+cap+' trấn tặng quà mỗi năm.':''));
+        }
+      }
+      if(Number.isFinite(min))note('Chiêu hàng còn phụ thuộc vào khoảng cách, tương quan sức mạnh và tình trạng của thế lực kia.');
+      if(growth)note('Tông môn ngươi sáng lập đã phát triển được '+pct(st.growth)+'.'+(st.growth>=1?' Đã đạt mức tối đa 100%.':' Chiêu mộ giúp tăng '+rounded(100*v.self.rate,2)+' điểm phần trăm mỗi năm, tối đa 100%.'));
+      if(match&&Number.isFinite(match.prestige))note('Điểm cộng mai mối được cộng thẳng vào tỉ lệ chấp thuận trước khi xét tính cách và giới hạn.');
+      if(v.titles?.done?.length)note('Danh hiệu đã đạt nâng mục tiêu. Lợi ích tính theo điểm hiện tại.');
+    }else if(id==='power'){
+      const b=loyalty;
+      base();
+      if(b)line('Mục tiêu trung thành của chư hầu',n=>signed(n>=b.high?b.highBonus:n<=b.low?b.lowBonus:0));
+      const strength=v.stats.reduce((total,z)=>total+z.value*(z.stat==='power' ? .4 : .2),0);
+      note((clan?'Nhân đinh đo sức mạnh của tộc nhân. ':'')+s.label+' chiếm 40% sức mạnh cơ bản. Mỗi chỉ số khác chiếm 20%. Tổng trước khi cộng thưởng từ bậc và người đứng đầu là '+num(strength)+' / 100.');
+      if(b)note('Từ '+b.high+' điểm trở lên, mục tiêu trung thành của mỗi chư hầu tăng '+b.highBonus+'. Từ '+b.low+' điểm trở xuống, mục tiêu này giảm '+Math.abs(b.lowBonus)+'.');
+    }else if(id==='defense'){
+      const goods=tt.core['admin/goods']?.goodsDefense?.(st),chance=tt.core['admin/war_plot']?.catchChance;
+      if(Number.isFinite(goods)){
+        if(Number.isFinite(A.WAR_DEFENSE_MULT))line('Phòng thủ khi giao chiến',n=>signed((n+goods)*A.WAR_DEFENSE_MULT));
+        if(Number.isFinite(A.SIEGE_DEFENSE_MULT))line('Giữ sơn môn',n=>signed((n+goods)*A.SIEGE_DEFENSE_MULT));
+        note('Các mức cộng khi giao chiến và bị vây chỉ áp dụng cho bên thủ.'+(goods?' Hàng hóa trong kho cộng '+num(goods)+' vào '+s.label+' khi tính các mức cộng này.':' Tích trữ hàng hóa có thể tăng cả hai mức cộng.'));
+      }
+      if(chance)line('Bắt gián điệp',n=>pct(chance({defense:n})));
+      base();
+      if(chance)note('Tỉ lệ bắt gián điệp áp dụng khi trả tiền lục soát. Hàng hóa trong kho không tăng tỉ lệ này.');
+    }else if(id==='wealth'){
+      const full=L.pointsToStones?.(ctx,k,100),net=v.treasury?.net,stones=n=>qiRankNumber(n)+(Math.floor(n)===1?' linh thạch':' linh thạch');
+      if(Number.isFinite(net))field('Thu ròng ước tính mỗi năm',signed(net)+' linh thạch');
+      if(full>0&&Number.isFinite(st.treasury)){
+        field('Đủ điểm tối đa khi có',stones(full));
+        const spare=st.treasury-full;
+        field(spare<0?'Còn thiếu để đạt 100':'Dư so với mức tối đa',stones(spare<0?Math.ceil(-spare):spare));
+        note('Điểm tăng theo số linh thạch trong kho, tối đa 100. Phần linh thạch dư vẫn dùng được. Xu hướng trên thẻ tính cho cả kỳ nghị sự.');
+      }
+      base();
+      if(A.DEBT_POWER)note('Nếu linh thạch trong kho và tiền bán hàng không đủ trả phí duy trì, ngươi mất '+A.DEBT_POWER+' '+v.stats.find(r=>r.stat==='power').label+' mỗi năm thiếu hụt.');
+    }else return;
+    if(Number.isFinite(need))line('Bậc kế tiếp ≥ '+need,n=>n>=need?'Đạt':'Thiếu');
+    return {rows,notes,compare,now:score(x),goal:compare?score(goal):null};
+  });
+}
+function qiEffPanel(v,s,d){
+  const h=tt.React.createElement,cell=(type,t,key,props)=>h(type,{key,...props},t);
+  const head=h('tr',null,cell('th',s.label+' · Hiệu ứng','title',{scope:'col'}),
+    cell('th','Hiện tại '+d.now,'now',{scope:'col'}),d.compare&&cell('th','Mục tiêu '+d.goal,'goal',{scope:'col'}));
+  const value=(t,i)=>cell('td',t,i,{className:t==='Thiếu'||t.startsWith('−')?'qi-eff-low':t==='Không áp dụng'?'qi-eff-off':''});
+  const rows=d.rows.map(([name,now,goal],i)=>h('tr',{key:i},cell('th',name,0,{scope:'row'}),
+    value(now,1),d.compare&&value(goal,2)));
+  return h('section',{key:'effects-'+v.key+s.stat,className:'qi-eff','data-qi-stat':s.stat},
+    h('table',{'aria-label':s.label+' · Hiệu ứng'+(d.compare?' hiện tại và khi đạt mục tiêu':'')},
+      h('thead',null,head),h('tbody',null,rows)),
+    ...d.notes.map((t,i)=>h('p',{key:i},t)));
+}
+function qiSetupEffects(handle){
+  const path='hud/screens/admin/AdminScreen',R=tt.React;
+  const hooks=handle.patchable('hud/').find(p=>p.path===path)?.names||[];
+  const known=v=>['sect','clan'].includes(v?.kind);
+  if(hooks.includes('StatSources'))handle.patch(path,'StatSources',base=>function(props){
+    const tree=base.apply(this,arguments),{s,view:v}=props;
+    if(!live||!known(v)||!s||!tree)return tree;
+    return safe('score effects',()=>{
+      const d=qiEffData(v,s);
+      if(!d||!Array.isArray(tree.props.children))return tree;
+      return R.cloneElement(tree,{key:'qi-'+v.key+s.stat,children:[qiEffPanel(v,s,d),...tree.props.children]});
+    },tree);
+  });
+  if(!hooks.includes('StatCell')||!hooks.includes('AdminHead'))return;
+  handle.patch(path,'AdminHead',base=>function(props){
+    const tree=base.apply(this,arguments),v=props.view;
+    if(!live||!known(v)||!Array.isArray(tree?.props.children))return tree;
+    return safe('score summaries',()=>R.cloneElement(tree,{children:tree.props.children.map(grid=>{
+      if(grid?.props?.className!=='ql-cs-luoi'||!Array.isArray(grid.props.children))return grid;
+      return R.cloneElement(grid,{children:grid.props.children.map(el=>{
+        const s=el?.props?.s;
+        if(!s||!v.stats.includes(s))return el;
+        const hint=qiEffSummary(s,v);
+        return hint?R.cloneElement(el,{qiEffHint:hint}):el;
+      })});
+    })}),tree);
+  });
+  handle.patch(path,'StatCell',base=>function(props){
+    const tree=base.apply(this,arguments);
+    if(!live||!props.qiEffHint||!Array.isArray(tree?.props.children))return tree;
+    return safe('score caption',()=>{
+      const children=tree.props.children.slice();
+      const i=children.findIndex(c=>c?.props?.className==='ql-vach');
+      children.splice(i<0?children.length:i,0,R.createElement('span',{key:'hint',className:'qi-eff-hint'+(props.qiEffHint.includes('−')?' qi-eff-low':'')},props.qiEffHint));
+      return R.cloneElement(tree,{children});
+    },tree);
   });
 }
 
 const sheet = `
+.kd-xuong .qi-auto-grade{display:flex;align-items:center;justify-content:space-between;gap:3px 9px;flex-wrap:wrap;margin:2px 0 4px}
+.qi-auto-grade .ui-toggle{min-height:34px;font-weight:600;flex-shrink:0;margin:0}
+.qi-auto-grade .hud-phu{flex:1 1 auto;min-width:0;text-align:right;line-height:1.25;overflow-wrap:anywhere}
+
+.qi-unused-options{display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:.94em;margin:3px 0}
+.qi-unused-options>span{color:var(--muc-nhat,#63533c)}
+.ql-cs .qi-eff-hint{display:block;flex-basis:100%;font-size:13px;font-weight:600;color:var(--ad-xanh);line-height:1.3;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;margin:1px 0 3px}
+.ql-land .ql-cs .qi-eff-hint{margin:1px 0;font-size:12px}
+.ql-dau .qi-eff{margin:0 0 10px;padding:0 0 6px;border-bottom:1px solid var(--vien-trong);line-height:1.35;overflow-wrap:anywhere}
+.qi-eff table{width:100%;border-collapse:collapse;text-align:left;font-size:14px;font-variant-numeric:tabular-nums;color:var(--muc)}
+.qi-eff th,.qi-eff td{padding:4px 5px;text-align:right}
+.qi-eff th:first-child{text-align:left}
+.qi-eff thead{color:var(--ad-xanh);border-bottom:1px solid var(--vien-trong)}
+.qi-eff tbody th{font-weight:400}
+.qi-eff tbody td:nth-child(2){font-weight:700;color:var(--ad-xanh)}
+.qi-eff tbody tr:nth-child(odd){background:rgba(103,85,40,.07)}
+.ql-nguon .qi-eff p{margin:5px 3px 3px;font-size:13px}
+@media(max-width:370px){.qi-eff table,.ql-cs .qi-eff-hint{font-size:12px}.qi-eff th,.qi-eff td{padding:4px 2px}}
+.ql-land:has(.qi-eff-hint) .ui-modal-body{overflow-y:auto;display:block}
+.ql-land:has(.qi-eff-hint) .ql-body{display:block}
+.ql-land:has(.qi-eff-hint) .ql-pane,.ql-land .ql-nguon:has(.qi-eff){overflow:visible;max-height:none}
+.ql-land:has(.qi-eff-hint) .ql-ray{align-items:start}
+.ql-phone .ql-nguon:has(.qi-eff){scroll-margin-top:184px}
+.ql-wide .ql-nguon:has(.qi-eff){scroll-margin-top:94px}
+.ql-land .ql-nguon:has(.qi-eff){scroll-margin-top:60px}
+.ql-cs:has(.qi-eff-hint) .qi-eff-hint{text-wrap:balance}
+.ql-phone .ql-cs:has(.qi-eff-hint){display:flex;flex-direction:column;align-items:stretch}
+.ql-phone .ql-cs:has(.qi-eff-hint) .ql-vach{margin-top:auto}
+@media(max-width:370px){.ql-phone .ql-nguon:has(.qi-eff){scroll-margin-top:210px}}
+.ql-cs .qi-eff-hint.qi-eff-low,.qi-eff tbody tr td.qi-eff-low{color:var(--chu-do)}
+.qi-eff tbody tr td.qi-eff-off{color:var(--muc-nhat);font-weight:400}
+
+.ql-dau .qi-r-entry{margin:6px 0 7px;font-size:14px;line-height:1.25;min-width:0;font-variant-numeric:tabular-nums}
+.qi-r-entry .qi-r-open,.qi-r-entry .qi-r-optional{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:1px solid #ad9c7b;border-radius:0;text-align:left;padding:7px 10px;box-shadow:none;cursor:pointer;white-space:normal;color:#263f35;background:#f5f4e6;font:inherit;min-height:38px;overflow-wrap:anywhere}
+.qi-r-entry .qi-r-open{border-left:3px solid #285d4e;background:#e2e9dc}
+.qi-r-entry .qi-r-open small{display:block;font-size:13px;color:#423929;margin-top:3px}
+.qi-r-open>span+span{font-size:21px}
+.qi-r-entry .qi-r-optional{border-top:0;background:#fff3;color:#5b4832;font-size:13px}
+.qi-r-optional>span:first-child{font-weight:bold}
+.qi-r-entry button:active{background:#d5d4bc}
+dialog.qi-popup.qi-ranks{box-sizing:border-box;width:min(446px,calc(100vw - 14px));max-height:min(90dvh,805px);background:#f6f0de;padding:12px 14px 14px;text-align:left;overscroll-behavior:contain;font-size:14px;line-height:1.38;color:#302a22;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+dialog.qi-popup.qi-ranks[open]{display:flex;flex-direction:column;overflow:hidden}
+.qi-ranks *{box-sizing:border-box}
+.qi-ranks>.qi-popup-head{flex:none;gap:8px;min-width:0}
+.qi-ranks>.qi-popup-head b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qi-ranks>.qi-popup-head+div{min-height:0;display:flex;flex-direction:column}
+.qi-r-tabs{display:flex;gap:5px;margin:4px 0 8px;flex:none}
+.qi-r-tab{flex:1;padding:6px 3px;font:inherit;font-weight:bold;min-height:39px;min-width:0;background:#fff5;color:#584729;box-shadow:none;border:1px solid #b6a87f;border-radius:3px;cursor:pointer;white-space:normal}
+.qi-r-tab[aria-pressed=true]{color:#fffae8;background:#275c4b;border-color:#275c4b}
+.qi-r-body{overflow:auto;scrollbar-width:thin;min-height:0;overscroll-behavior:contain;touch-action:pan-y;padding-right:2px;padding-bottom:4px}
+.qi-r-body .qi-r-lead{padding:6px 0 0;font-size:18px;line-height:1.3;color:#513421}
+.qi-r-count{font-size:13px;color:#245445;font-weight:bold}
+.qi-r-heading,.qi-r-level{font-size:15px;color:#7f3424;border-bottom:1px solid #b29e74;padding:5px 0;margin:9px 0 5px;font-weight:bold}
+.qi-r-note,.qi-r-body small{font-size:13px;color:#584e40;line-height:1.37;display:block;margin:4px 0 7px}
+.qi-r-pair,.qi-r-level{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px}
+.qi-r-pair{padding:3px 0}
+.qi-r-pair>b{text-align:right;min-width:0}
+.qi-r-body .met{color:#1a5c49}.qi-r-body .missing{color:#933525}
+.qi-r-body .met>span,.qi-r-body .missing>span,.qi-r-stat span{font-weight:bold}
+.qi-r-stat{padding:3px 0}
+.qi-r-track{height:5px;background:#ddd2b9;border-radius:1px;overflow:hidden}
+.qi-r-track i{display:block;height:100%;background:currentColor}
+.qi-r-stat small{margin:2px 0}
+.qi-r-help,.qi-r-benefits{padding:6px 9px;background:#ece7d5;border-left:3px solid #8a7654;margin:6px 0}
+.qi-r-help div{margin:4px 0;font-size:13px}
+.qi-r-benefits{font-size:13px;border-left-color:#7a9180}
+.qi-r-benefits .qi-r-pair{padding:1px 0}
+.qi-r-level span{font-weight:normal;font-size:13px}
+.qi-r-level.current{background:#dee7d7;color:#194c3c;padding:6px}
+.qi-r-title{padding:6px 0;border-top:1px solid #beac89}
+.qi-r-title>.qi-r-pair{font-weight:bold;color:#723621}
+.qi-r-title>.qi-r-pair b{white-space:nowrap;flex:none;color:#362b1d}
+.qi-r-title small{margin:3px 0}
+.qi-r-title .qi-r-reward{color:#205848;font-weight:bold}
+.qi-r-title details{font-size:13px}
+.qi-r-title summary{cursor:pointer;padding:4px 0;text-decoration:underline}
+@media(max-height:520px){dialog.qi-popup.qi-ranks{max-height:96dvh;padding:6px 12px 9px}.qi-ranks>.qi-popup-head{padding-bottom:0}.qi-r-tab{min-height:34px}.qi-r-tabs{margin:3px 0}}
+
+.ql-dong-dau .qi-trust-open{display:inline-flex;align-items:center;justify-content:center;gap:5px;color:var(--muc,#302e26);font:inherit;min-height:34px;padding:3px 7px;background:#fff5;box-shadow:none;border:1px solid #9c815d99;border-radius:4px;cursor:pointer;white-space:nowrap}
+.qi-trust-open>span:last-child{font-size:19px;line-height:1;color:#805727}
+dialog.qi-vote-pop{background:#f5efdc;color:#322d24;width:min(465px,calc(100vw - 16px));padding:0 15px 15px;overflow-y:auto;overscroll-behavior:contain;font-size:14px;line-height:1.38;touch-action:pan-y;max-height:min(90dvh,800px);scrollbar-width:thin;text-align:left}
+.qi-vote-pop .qi-popup-head{position:sticky;top:0;z-index:2;background:#f5efdc;padding:10px 0 6px;gap:7px;border-bottom:1px solid #ac906972}
+.qi-vote-pop .qi-popup-head b{min-width:0;overflow-wrap:anywhere}
+.qi-vote-pop *{box-sizing:border-box}
+.qi-vote-pop .qi-v-count,.qi-v-score,.qi-v-brief,.qi-v-pair{display:flex;gap:4px 10px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.qi-v-score{gap:0 9px;justify-content:start}
+.qi-v-score>b{font-size:23px;font-variant-numeric:tabular-nums}
+.qi-v-score>span{font-weight:600;font-size:14px}
+.qi-v-count{margin:9px 0 5px}
+.qi-v-year,.qi-v-brief,.qi-v-who span{color:#60523d;font-size:13px}
+.qi-v-bar{background:#d7c9ac;height:7px;position:relative;border-radius:3px;margin:5px 0 7px}
+.qi-v-bar:before,.qi-v-bar:after{content:'';position:absolute;left:0;top:0;height:100%;width:var(--qy);border-radius:3px;background:#316052}
+.qi-v-bar:after{width:2px;background:#83291d;top:-2px;height:11px;left:calc(var(--qm) - 2px);border-radius:0}
+.qi-v-good{color:#195845}.qi-v-danger{color:#8d2820}.qi-v-amber{color:#8d5109}
+.qi-v-tabs,.qi-v-choices,.qi-v-ctls{display:flex;gap:5px;margin:12px 0 4px}
+.qi-v-tab,.qi-v-choice,.qi-v-pay,.qi-v-cancel{font:inherit;font-weight:600;line-height:1.2;cursor:pointer;min-width:0;flex:1;min-height:40px;color:#56452d;background:#fff7;border:1px solid #baa989;border-radius:4px;padding:4px 2px;white-space:normal;box-shadow:none}
+.qi-v-tab[aria-pressed=true],.qi-v-choice[aria-pressed=true],.qi-v-pay{color:#fff9e7;background:#24584b;border-color:#24584b}
+.qi-v-pay{flex:2;min-height:44px}.qi-v-pay:disabled{opacity:.5;cursor:default}
+.qi-v-choice{font-size:17px;min-height:53px}
+.qi-v-choice>span{display:block;font-size:13px;margin-top:3px;font-weight:400}
+.qi-v-heading{margin-top:13px;font-size:13px;font-weight:bold;color:#7a3322;border-bottom:1px solid #ae976e;padding-bottom:5px}
+dialog.qi-popup.qi-vote-pop{padding-top:0;background:#f5efdc}
+.qi-v-body{--qi-score:48px;--qi-vote:73px;--qi-info:40px;--qi-space:6px}
+.qi-v-key,.qi-v-primary{display:grid;grid-template-columns:minmax(0,1fr) var(--qi-score) var(--qi-vote);align-items:center;gap:var(--qi-space)}
+.qi-v-key{grid-template-columns:minmax(0,1fr) var(--qi-score) var(--qi-vote) var(--qi-info);color:#675137;font-size:12px;font-weight:600;margin-top:11px;padding:0 0 6px;border-bottom:1px solid #ae976e}
+.qi-v-key span:nth-child(2){white-space:nowrap}
+.qi-v-key span:not(:first-child),.qi-v-num,.qi-v-state{text-align:center}
+.qi-v-person{border-bottom:1px solid #a68f645c;display:grid;grid-template-columns:minmax(0,1fr) var(--qi-info);align-items:center;gap:0 var(--qi-space)}
+.qi-v-person .qi-v-primary,.qi-v-person .qi-v-info{min-height:49px;min-width:0;width:100%;font:inherit;color:inherit;white-space:normal;text-align:left;padding:5px 0;cursor:pointer;background:none;border:0;border-radius:4px;box-shadow:none}
+.qi-v-person .qi-v-info{display:grid;place-items:center;align-self:stretch}
+.qi-v-info>span{display:block;position:relative;width:21px;height:21px;border:1px solid #a58c67;border-radius:50%;color:#715331}
+.qi-v-info>span:before,.qi-v-info>span:after{content:'';position:absolute;left:8px;top:4px;width:3px;height:3px;border-radius:50%;background:currentColor}
+.qi-v-info>span:after{top:8px;height:7px;border-radius:1px}
+.qi-v-info[aria-expanded=true]>span{color:#fff9e7;background:#765637;border-color:#765637}
+.qi-v-who span,.qi-v-who b{display:block;overflow-wrap:anywhere;line-height:1.32}
+.qi-v-near .qi-v-who b{color:#1f594a;text-decoration:underline;text-decoration-color:#21665170;text-underline-offset:2px}
+.qi-v-primary.qi-v-return,.qi-v-person button:active{background:#27664d13}
+.qi-v-state{font-size:13px;font-weight:600}
+.qi-v-num{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.qi-v-extra{grid-column:1/-1}
+.qi-v-extra[hidden]{display:none}
+.ppl-card-info .qi-v-live{display:block;margin-top:5px;font-weight:600;font-size:13px;line-height:1.35;color:#195845;white-space:normal;background:#24584b0c;border-left:2px solid #356858;padding:4px 6px}
+.qi-v-extra,.qi-v-quote,.qi-v-alert,.qi-v-receipt{padding:8px 10px;background:#fff8;border-left:3px solid #a78142;line-height:1.5;margin:5px 0 8px;overflow-wrap:anywhere}
+.qi-v-extra{margin-top:0;font-size:13px}
+.qi-v-quote{margin-top:12px}
+.qi-v-quote b{font-size:16px}
+.qi-v-quote div,.qi-v-extra>div+div{margin-top:3px}
+.qi-v-alert{color:#85291f;background:#983c2710;border-color:#973d2b}
+.qi-v-receipt{color:#174d3d;background:#25584410;border-color:#36584c}
+.qi-v-pair{border-bottom:1px solid #a68f643e;padding:6px 0}
+.qi-v-detail{font-size:14px;line-height:1.43;margin:9px 0 0;overflow-wrap:anywhere}
+.qi-v-body>.qi-v-brief{margin-top:8px}
+@media(max-width:360px){.qi-v-tab{font-size:13px}.qi-v-body{--qi-space:3px;--qi-score:42px;--qi-vote:66px;--qi-info:36px}.qi-v-key{font-size:11px}.qi-vote-pop .qi-v-brief{font-size:12px}.qi-vote-pop .qi-v-count{gap:0 5px}}
+
+.qi-fund{margin:7px 0;padding:7px 9px;font-size:calc(13px * var(--co-chu,1));line-height:1.3;color:var(--muc);border:1px solid var(--vien-hud);border-top:2px solid var(--ngoc-luc);background:rgba(var(--ui-paper-rgb),.72);text-align:left;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.qi-fund-title{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 6px;font-size:1.1em}
+.qi-fund-title b,.qi-fund-status{color:var(--ngoc-luc)}
+.qi-fund-rates,.qi-fund-balance,.qi-fund-cost,.qi-fund-status{margin-top:3px}
+.qi-fund-cost strong,.qi-fund-balance strong{color:var(--chu-do)}
+.qi-fund .qi-fund-row{display:flex;align-items:stretch;gap:5px;margin-top:5px}
+.qi-fund .qi-fund-row button{display:flex;flex:1 1 0;min-width:0;max-width:none;min-height:36px;height:auto;flex-direction:column;align-items:center;justify-content:center;text-align:center;white-space:normal;overflow-wrap:anywhere;border:1px solid var(--vien-hud);background:rgba(var(--ui-paper-rgb),.92);font:inherit;line-height:1.18;padding:4px 2px;color:var(--muc);cursor:pointer;touch-action:manipulation}
+.qi-fund .qi-fund-row button:disabled{opacity:.65;cursor:default}
+.qi-fund .qi-fund-row button[aria-pressed=true]{color:var(--ngoc-luc);border-color:currentColor;background:rgba(var(--ui-jade-rgb),.09);font-weight:bold}
+.qi-fund .qi-fund-row button.qi-fund-confirm{color:#fff5dc;background:var(--chu-do);border-color:var(--chu-do);font-weight:bold}
+.qi-fund .qi-fund-row button:enabled:active{box-shadow:inset 0 0 0 1px currentColor}
+fieldset.qi-eye-native{min-inline-size:0}
+.qi-eye-native .dp-quy{flex-wrap:wrap;gap:5px}
+.qi-eye-native .dp-quy-tin{flex:1 1 160px}
+.qi-eye-native .dp-quy-nut{flex:0 1 auto;min-width:0;flex-wrap:wrap;gap:5px}
+@media(max-width:520px){
+  .qi-eye-native .dp-quy-tin,.qi-eye-native .dp-quy-nut,.qi-eye-native .dp-quy-nut>span{flex-basis:100%}
+  .qi-eye-native .dp-quy-nut .ui-segmented{width:100%;box-sizing:border-box}
+  .qi-eye-native .dp-quy-nut button{white-space:normal;height:auto;min-height:32px}
+  .qi-eye-native .dp-quy-nut>button{flex:1 1 auto}
+}
+.qi-fund-rates span{display:inline-block}
+
+.qi-cave-plan{margin:0 0 6px;line-height:1.25;color:var(--muc,#302e26);font-size:.97em}
+.qi-cave-plan .qi-cave-check{display:flex;gap:7px;align-items:center;min-height:35px;white-space:normal;cursor:pointer;touch-action:manipulation}
+.qi-cave-plan .qi-cave-check span{min-width:0;overflow-wrap:anywhere}
+.qi-cave-plan .qi-cave-check:focus-within{outline:1px solid currentColor}
+.qi-cave-plan small{display:block;line-height:1.25;font-size:.91em;color:var(--muc-nhat,#685741);margin:3px 0}
+.qi-cave-plan .qi-cave-sites{background:#245f4810;border-left:3px solid #35634e;padding:0 8px;color:#1e513f}
+.qi-cave-sites summary{cursor:pointer;font-weight:600;line-height:1.28;padding:8px 0}
+.qi-cave-sites>div{display:flex;flex-flow:column;line-height:1.32;overflow-wrap:anywhere;border-top:1px solid #41655544;padding:5px 0;font-size:.94em}
+.qi-cave-sites span{color:var(--muc,#302e26);font-variant-numeric:tabular-nums}
+.qi-cave-sites small{padding:0 0 7px}
+.qi-cave-fill{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.qi-cave-fill button{font:inherit;border:1px solid currentColor;background:#2868420a;color:#1e5846;min-height:36px;padding:3px 8px;cursor:pointer;touch-action:manipulation}
+.qi-cave-fill button:disabled{opacity:.55}
+.qi-cave-plan [role=status]{color:#1d5139}
+.qi-cave-plan .chu-do{color:#862e21}
+
+.qi-shared{display:flex;align-items:center;justify-content:space-between;gap:5px 8px;flex-wrap:wrap;margin:2px 0 6px;font-size:calc(13px * var(--co-chu,1));color:var(--muc);line-height:1.3}
+.qi-shared [role=group]{display:flex;gap:4px}
+.qi-shared button{font:inherit;min-height:35px;padding:4px 10px;border:1px solid var(--vien-hud);color:inherit;background:transparent;cursor:pointer}
+.qi-shared button[aria-pressed=true]{color:var(--ngoc-luc);border-color:currentColor;background:rgba(var(--ui-jade-rgb),.08);font-weight:700}
+.qi-shared summary{cursor:pointer;padding:7px 2px;color:var(--muc-nhat)}
+.qi-shared details[open],.qi-shared small{flex-basis:100%}
+.qi-shared-sites{max-height:17vh;overflow:auto;padding:3px 5px;background:rgba(var(--ui-jade-rgb),.06);overflow-wrap:anywhere}
+.qi-shared-sites div{padding:2px}
+.qi-shared small{color:var(--chu-do);font-size:inherit}
+.qi-shared-detail{font-size:calc(13px * var(--co-chu,1));line-height:1.3;color:var(--ngoc-luc);padding:3px 0 6px;overflow-wrap:anywhere}
+
+.qi-prep{margin:7px 0;border:1px solid var(--vien-hud);border-top:2px solid var(--ngoc-luc);background:rgba(var(--ui-paper-rgb),.7);font-size:calc(13px * var(--co-chu,1));line-height:1.26;color:var(--muc);overflow-wrap:anywhere}
+.qi-prep-heading,.qi-prep-name{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;column-gap:.35em}
+.qi-prep-heading{color:var(--muc);padding:6px 8px;background:rgba(var(--ui-jade-rgb),.085)}
+.qi-prep-heading strong{font-size:1.06em}
+.qi-prep-heading span,.qi-prep-name span,.qi-prep-state,.qi-prep-notes,.qi-prep-time{font-size:.94em}
+.qi-prep-name span{color:var(--muc-nhat);white-space:normal}
+.qi-prep-row,.qi-prep details{border-top:1px solid var(--vien-hud)}
+.qi-prep-row,.qi-prep summary{display:grid;grid-template-columns:1em minmax(0,1fr) auto;gap:5px;align-items:center;padding:6px 8px}
+.qi-prep-row .qi-prep-mark,.qi-prep-tech .qi-prep-mark{align-self:start;text-align:center}
+.qi-prep-mark,.qi-prep-better,.qi-prep-state{color:var(--chu-do)}
+.qi-prep-state,.qi-prep-better{display:block;margin-top:2px}
+.qi-prep [data-ready=true] .qi-prep-mark,.qi-prep [data-ready=true] .qi-prep-state{color:color-mix(in srgb,var(--ngoc-luc) 78%,var(--muc))}
+.qi-prep button{color:var(--ngoc-luc);background:rgba(var(--ui-jade-rgb),.065);border:1px solid currentColor;font:inherit;font-weight:700;min-height:36px;min-width:54px;padding:3px 6px;cursor:pointer}
+.qi-prep button:active{background:var(--ngoc-luc);color:var(--giay)}
+.qi-prep summary{cursor:pointer;list-style:none;min-height:34px}
+.qi-prep summary::-webkit-details-marker{display:none}
+.qi-prep summary:after{content:'›';font-size:1.2em;color:var(--muc-nhat)}
+.qi-prep details[open] summary:after{transform:rotate(90deg)}
+.qi-prep .qi-prep-aid summary{grid-template-columns:minmax(0,1fr) auto;font-size:.94em}
+.qi-prep-notes,.qi-prep-time{padding:0 8px 7px}
+.qi-prep-notes div+div{margin-top:4px}
+.qi-prep-time{padding-top:5px}
+
 .hud-phai>.hud-khung:not([data-ui]):has(>.qi-place-filters){overflow-x:hidden;overflow-y:auto}
 .qi-place-filters{margin:0 0 6px;max-width:100%;min-width:0}
 .qi-place-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end}
@@ -5225,6 +7726,10 @@ const sheet = `
 .qi-manor-score small{display:block;color:var(--chu-phu,#685c48);line-height:1.3}
 
 
+.qi-jobs{display:flex;flex-wrap:wrap;gap:3px;margin:3px 0 1px}
+.ql-dong .qi-job{display:inline-block;max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;color:var(--chu-do,#8c321e);background:color-mix(in srgb,currentColor 7%,transparent);border-inline-start:2px solid currentColor;padding:1px 6px;font-size:.79rem;font-weight:600;line-height:1.35}
+.ql-dong .qi-job[data-role=current]{color:var(--ad-xanh,#26734c)}
+.ql-dong .qi-job[data-role=duty]{color:var(--muc,#604e2d)}
 .qi-tribute-controls{display:flex;align-items:center;gap:6px;container-type:inline-size;container-name:tribute}
 .qi-tribute-controls .dg-cong{margin:0;flex:1;min-width:0}
 .dg-chu-hau .qi-tribute-controls span.qi-tribute-help{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;box-sizing:border-box;font:inherit;font-weight:600;font-size:.82rem;line-height:1.2;min-width:32px;min-height:34px;width:auto;height:auto;padding:2px 3px 2px 0;border:0;border-radius:0;background:none;color:var(--chu-do,#802a20);cursor:help;touch-action:manipulation}
@@ -5241,12 +7746,89 @@ const sheet = `
 .qi-tribute-tip tr[aria-current]{background:#ffffff1e;font-weight:700;color:#f7d391}
 
 
+.ui-trade-quantity .bo-dem>.qi-store-count{box-sizing:border-box;min-width:0;height:max(34px,var(--h-sm,30px));padding:1px 3px;border:1px solid var(--vien-muc,#947853);border-radius:3px;appearance:none;background:var(--nen-hud,#fffbef);color:var(--muc,#302e26);font:inherit;font-size:max(16px,1em);font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums;text-align:center;user-select:text;-webkit-user-select:text;touch-action:manipulation}
+.ui-trade-quantity .bo-dem>.qi-store-count:focus{outline:2px solid var(--ngoc-luc,#28644b);outline-offset:-2px}
+.ui-trade-quantity .bo-dem>.qi-store-count[aria-invalid=true]{outline:2px solid var(--chu-do,#913724);outline-offset:-2px}
+.ui-trade-detail-actions .qi-count-error{color:var(--chu-do,#913724);font-size:.88em;line-height:1.2;overflow-wrap:anywhere}
+.ui-trade-detail-controls>.ui-trade-detail-actions:has(.qi-count-error){flex-basis:100%}
+.ui-trade-detail:has(.qi-store-count) .ui-trade-detail-info{isolation:isolate}
+.ui-trade-quantity .bo-dem:has(.qi-store-count){min-width:0;max-width:100%;box-sizing:border-box;margin-left:0}
+@media(orientation:landscape) and (max-height:520px) and (min-width:600px){
+  .ui-trade-detail-controls:has(.qi-store-count){display:block;position:sticky;bottom:0;background:var(--giay);padding-top:3px}
+  .ui-trade-detail-controls:has(.qi-store-count) .ui-trade-detail-actions{position:static;border-top:0;padding:0}
+  .ui-trade-quantity:has(.qi-store-count){margin-top:0}
+  .ui-trade-quantity:has(.qi-store-count) .ui-trade-quantity-label{display:none}
+  .ui-trade-quantity .bo-dem:has(.qi-store-count){gap:2px}
+  .ui-trade-quantity .bo-dem:has(.qi-store-count)>button.nut-nho{padding:0 4px}
+}
+/* The soft keyboard can leave less than the game's minimum grid height. */
+@media(max-width:599px) and (max-height:610px){
+  .ui-trade-content.has-selection:has(.qi-store-count){grid-template-rows:minmax(0,1fr) minmax(0,min(42dvh,100%));row-gap:0}
+  .ui-trade-detail:has(.qi-store-count){min-height:0;max-height:none;padding-top:0}
+  .ui-trade-detail:has(.qi-store-count) .ui-trade-detail-info{overflow-y:auto;flex:1 1 auto;min-height:0;padding-bottom:0}
+  .ui-trade-detail-controls:has(.qi-store-count){padding-top:2px}
+  .ui-trade:has(.qi-store-count)>.ui-modal-footer{display:none}
+  .ui-trade:has(.qi-store-count) .ui-trade-quantity,.ui-trade:has(.qi-store-count) .ui-trade-detail-actions{margin-top:2px}
+}
+@media(max-width:599px) and (max-height:455px){
+  .ui-trade-body:has(.qi-store-count) .ui-trade-filters{display:none}
+}
+
+.km-tieu-de-trai:has(>.qi-set-switch){flex-wrap:wrap;min-width:0;flex:1 1 auto;max-width:100%}
+.hud-khung .km-tieu-de-trai .qi-set-rename{display:inline-flex;align-items:center;justify-content:center;padding:3px 9px;min-height:30px;font-size:calc(12px * var(--co-chu,1));letter-spacing:0;margin:0;cursor:pointer}
+.km-tieu-de-trai:has(>.qi-has-names) .qi-set-rename{margin-left:auto}
+.km-tieu-de-trai:has(>.qi-has-names) .km-ky-hieu-nut{margin-left:0}
+.km-tieu-de-trai .qi-set-switch.qi-has-names{order:3;flex:1 1 100%;width:100%;min-width:0;gap:3px}
+.qi-set-switch.qi-has-names>span{display:flex;flex:1 1 0;min-width:0}
+.qi-set-switch.qi-has-names>span:has(.km-bo-khoa){flex:0 0 33px}
+.hud-khung .qi-set-switch.qi-has-names .km-bo-nut{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:34px;width:100%;margin:0;padding:3px 5px;border-radius:3px;font-size:calc(12px * var(--co-chu,1));line-height:1.25}
+.qi-set-index{flex:none;font-variant-numeric:tabular-nums;opacity:.8}
+.qi-set-caption{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qi-set-switch .dang-chon .qi-set-caption{font-weight:700}
+dialog.qi-popup.qi-set-dialog{width:min(372px,calc(100vw - 18px));max-height:88dvh;padding:15px}
+.qi-set-form{display:grid;gap:12px;padding-top:6px;font-size:15px;line-height:1.35;text-align:left}
+.qi-set-form *{box-sizing:border-box}
+.qi-set-field{display:grid;grid-template-columns:54px minmax(0,1fr);gap:8px;align-items:center;min-width:0}
+.qi-set-field small{display:block;color:#20624b;font-size:12px;font-weight:700}
+.qi-set-field input{display:block;min-width:0;width:100%;padding:8px;min-height:42px;font:inherit;font-size:16px;color:#382e20;border:1px solid #988761;background:#fffcf1}
+.qi-set-help{font-size:13px;color:#655437}
+.qi-set-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:9px;border-top:1px solid #ae9c7c80}
+.qi-set-actions button{padding:7px 13px;min-height:42px;border:1px solid #958664;cursor:pointer;font:inherit;color:#493520;background:#fff6}
+.qi-set-actions .qi-set-save{background:#812e25;color:#fffaeb;border-color:#68231f;font-weight:700}
+.qi-set-form :focus-visible,.hud-khung .qi-set-rename:focus-visible{outline:2px solid #196753;outline-offset:2px}
+.qi-combat-sets b,.qi-layout-note,.qi-prep-tech{overflow-wrap:anywhere}
+@media(max-width:350px){.hud-khung .qi-set-switch.qi-has-names .km-bo-nut{padding-inline:3px;gap:4px}}
+
 .ui-trade-header .qi-keep-one{display:block;flex:1 1 100%;box-sizing:border-box;min-width:0;max-width:100%;padding:0 2px;white-space:normal;line-height:1.25}
 .qi-keep-one .ui-toggle{min-height:36px;cursor:pointer;touch-action:manipulation}
 .qi-keep-one .ui-toggle:focus-within{outline:1px solid currentColor;outline-offset:1px}
 .qi-keep-one small{display:block;font-size:.88em;color:var(--chu-phu,#655a48);margin:4px 0 3px;overflow-wrap:anywhere}
 .qi-keep-one .chu-do{color:var(--chu-do,#782721)}
 
+
+.qi-hist{flex:1 1 100%;box-sizing:border-box;min-width:0;max-width:100%;border-block:1px solid #98795566;color:var(--muc,#302e26);text-align:left;font-size:inherit;line-height:1.35}
+.qi-hist summary{display:flex;align-items:center;gap:6px;min-height:36px;padding:1px 6px 1px 0;list-style:none;cursor:pointer;touch-action:manipulation}
+.qi-hist summary::-webkit-details-marker{display:none}
+.qi-hist summary::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 2px 4px 6px}
+.qi-hist[open] summary::after{transform:rotate(225deg);margin-top:6px}
+.qi-hist summary strong,.qi-hist-head b{color:var(--chu-do,#782721)}
+.qi-hist-state{margin-left:auto;color:#205b49;font-size:.94em}
+.qi-hist-body{padding:0 1px 8px;overflow-wrap:anywhere}
+.qi-hist .qi-hist-buttons,.qi-hist-head{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.qi-hist .qi-hist-buttons button{font:inherit;font-size:.96em;line-height:1.25;padding:5px 7px;min-height:34px;flex:1 0 auto;touch-action:manipulation;cursor:pointer}
+.qi-hist button:disabled{opacity:.48;cursor:default}
+.qi-hist .qi-hist-buttons button[aria-pressed=true],.qi-hist .qi-hist-buttons button.qi-hist-now{color:#fff8df;background:#81281f;border-color:#74231b}
+.hud-man-hoi .qi-pill-confirm{white-space:pre-line}.hud-man-hoi .qi-pill-confirm::first-line{font-weight:bold;color:#802523}.qi-hist .qi-hist-year .qi-hist-head b{color:#195944}
+.qi-hist .qi-hist-buttons button.qi-hist-delete{color:#802523;flex:0 0 auto}
+.qi-hist .qi-hist-buttons button.qi-hist-restore{color:#164b3d;font-weight:bold}
+.qi-hist p{margin:6px 0;font-size:.93em}
+.qi-hist-note{color:#782721}
+.qi-hist-note:empty{display:none}
+.qi-hist-card{padding:8px 0 4px;margin:6px 0 0;border-top:1px solid #98795566}
+.qi-hist-head{justify-content:space-between;font-size:.94em}
+.qi-hist time,.qi-hist-realm{color:#625342;font-size:.93em}
+.qi-hist-name{margin:2px 0}
+.qi-hist-card .qi-hist-buttons{margin-top:6px}
 
 .mod-ct .qi-overview{padding:0 0 0 1.1em;margin:3px 0 8px;line-height:1.35;list-style:disc outside;color:var(--muc,#302e26);white-space:normal}
 .mod-ct .qi-overview li{display:list-item;margin:0;padding:0;overflow-wrap:anywhere}
@@ -5338,6 +7920,11 @@ const sheet = `
 .qi-brew-source button{font:inherit;line-height:1.2;color:var(--muc,#302e26);border:1px solid #978b75;background:#fff6;min-height:38px;padding:5px 2px;cursor:pointer}
 .qi-brew-source button+button{margin-left:-1px}
 .qi-brew-source button[aria-pressed="true"]{background:#8b241b0e;position:relative;color:#812721;font-weight:bold;border-color:#812721;box-shadow:inset 3px 0 #812721}
+.qi-pen-origin{font-size:.94em;line-height:1.3;margin-top:3px;color:var(--ad-xanh,#216145);overflow-wrap:anywhere;white-space:normal}
+.qi-pen-origin.qi-blocked{color:var(--chu-do,#8c3221)}
+.qi-pen-origin small{display:block;color:var(--muc-nhat,#685c48);font-size:.96em}
+.qi-pen-help,.qi-pen-empty{line-height:1.35;color:var(--muc-nhat,#685c48);overflow-wrap:anywhere}
+.qi-pen-source{margin:2px 0}
 .qi-brew-portion{font-size:.93em;line-height:1.32;color:var(--muc,#302e26);margin-top:4px;overflow-wrap:anywhere}
 .qi-brew-portion span{font-weight:600;color:#28644e;margin-right:.4em}
 .qi-plan{margin:5px 0 8px;border:1px solid #a8987588;background:#fbf6e950;padding:0 9px;line-height:1.3;color:var(--muc,#302e26)}
@@ -5440,6 +8027,10 @@ button.qi-stock-icon[aria-expanded=true]{border-color:#205b49;box-shadow:inset 0
 
 .qi-plan .qi-clear{margin:5px 0;padding:0 8px;color:#782721}
 
+.estate-foot .qi-ready{min-width:0;line-height:1.25;overflow-wrap:anywhere}
+.estate-foot>.qi-ready+*,.estate-foot>.qi-ready+* button{flex-shrink:0;white-space:nowrap}
+@media(max-width:360px){.estate-foot:has(>.qi-ready){gap:5px}.estate-foot>.qi-ready+* button{padding-inline:6px}}
+.estate-foot .qi-ready small{display:block;font-weight:600;color:var(--muc,#403b32);margin-top:2px}
 .qi-tend-note{font-size:0.9em;line-height:1.3;color:var(--chu-phu,#685c48);margin-top:3px}
 .fd-ds .qi-stipend{display:block;padding:7px 0;margin:5px 0;border-block:1px solid #9177514d}
 .fd-ds .qi-stipend dt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -5453,6 +8044,25 @@ button.qi-stock-icon[aria-expanded=true]{border-color:#205b49;box-shadow:inset 0
 .mod-panel:has(.qi-targets) .mod-panel-dau{font-size:15px;color:var(--chu-do,#812620)}
 .mod-panel:has(.qi-targets) .mod-panel-dau .hud-phu{display:none}
 dialog.qi-popup{padding:12px;box-sizing:border-box;border:1px solid #796c4c;outline:1px solid #b9b196;outline-offset:-5px;background:#f1ecd9;color:var(--muc,#302e26);width:min(445px,calc(100vw - 20px));max-height:90dvh;overflow:auto;font-family:inherit;pointer-events:auto;box-shadow:0 8px 40px #18100952}
+.hud-tran button.qi-combat-sets{display:flex;flex:none;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:40px;margin:0;padding:5px 11px;white-space:normal;line-height:1.22;color:var(--muc,#382e20);border:1px solid var(--vien-hud,#978765);background:rgba(123,111,66,.065);font-size:calc(14px * var(--co-chu,1))}
+.hud-tran button.qi-combat-sets span{color:var(--chu-do,#862e25);font-weight:600}
+.qi-battle-list{display:grid;gap:8px;font-size:14px;text-align:left;line-height:1.35;overflow-wrap:anywhere}
+.qi-battle-hint{color:#62553d}
+.qi-battle-row{display:flex;align-items:center;justify-content:space-between;gap:6px;border:1px solid #b6ac91;background:#fffcf355;padding:9px}
+.qi-battle-active{border-color:#648573;background:#dce5d580}
+.qi-battle-active b{color:#265643}
+.qi-battle-stats{margin:2px 0}
+.qi-battle-skills{font-size:13px;color:#665437}
+.qi-battle-warn{color:#8c3221}
+.qi-battle-list button{min-height:42px;flex:none;cursor:pointer;font:inherit;font-weight:600;line-height:1.25;padding:6px 10px;border:1px solid #86795b;background:#fff7;color:inherit}
+.qi-battle-list button.qi-combat-pick{background:#7e2c24;color:#fffae9;border-color:#68231f}
+.qi-battle-list button:disabled{opacity:.6}
+.qi-battle-list button:focus-visible{outline:2px solid #196753;outline-offset:2px}
+@media(max-width:365px){.qi-battle-row{flex-direction:column;align-items:stretch}}
+.qi-battle-win{color:#28503e}
+.qi-battle-first{font-size:13px;color:#514737}
+.qi-battle-skills summary{cursor:pointer;min-height:24px;padding-top:3px}
+
 dialog.qi-popup::backdrop{background:#20181070}
 .qi-popup-head{display:flex;align-items:center;justify-content:space-between;padding:0 0 6px;color:#822520;font-size:17px}
 .qi-popup-head .qi-close{position:relative;color:#782721;padding:0;min-width:38px;min-height:36px;background:#fff5;border:1px solid #908771;cursor:pointer}
@@ -5723,25 +8333,367 @@ function decorate() {
     el.setAttribute('aria-label', ROW + ' ' + prognosis.value + '. ' + prognosis.detail);
   }
 }
+// Store complete native .vkt exports outside the game's slots and rollback
+// stores. Only a confirmed restore may call the game's importer.
+let qiSaveHistory;
+function qiAutosaves(){
+  const game=tt.game,base=ID+'.autosaves.1',pref=base+'.minutes';
+  const limits={recent:5,pill:1,be_quan:1,dot_pha:1,undo:2};
+  const names={year:'Lịch sử trò chơi',pill:'Trước khi dùng đan',be_quan:'Trước khi bế quan',dot_pha:'Trước khi đột phá',undo:'Trước khi khôi phục',recent:'Tự động lưu',manual:'Vừa lưu'};
+  const unavailable='Không thể tự động lưu. Hãy kiểm tra dung lượng thiết bị hoặc vào Tiến trình → Lưu.';
+  const invalid='Trò chơi không xác minh được bản lưu này. Hãy thử bản khác.';
+  const one='Chế độ Tuyệt Mệnh không hỗ trợ tự động lưu của mod.';
+  const blocked='Hãy hoàn tất thao tác hiện tại và xử lý các cảnh báo lưu game trước.';
+  const fault=text=>{throw new Error(text)};
+  const setting=()=>{const n=localStorage.getItem(pref);return ['0','1','5','10'].includes(n)?Number(n):5};
+  let minutes=safe('autosave preference',setting,0),rows=[],root,initialized=false;
+  let working=false,warning='',message='',timer,lastRun,lastAt=0,retryAfter=0,operation=Promise.resolve();
+  const epoch=r=>r&&JSON.stringify([r.banDo,r.seed,r.kiep,r.xuatPhat,r.namBatDau]);
+  const isTrial=()=>safe('save mode',()=>!!sessionStorage.getItem('tu-tien:mods.trial'),true);
+  function problem(restore=false,form=false){
+    const s=tt.state(),r=s.run;
+    if(game.oneLifeActive||r?.difficulty==='oneLife')return one;
+    if(isTrial())return 'Tạm ngừng tự động lưu khi chơi trên bản thử.';
+    if(game.locked||game.stepping||s.saveLock||s.saveFailed||s.saveWarning||s.error||
+       s.lostRun||game.heldRun||game.missingMods?.length||r?.ketThuc||s.summary||
+       s.realmSummary||s.realmOpportunityNotice||r?.tran||(!form&&game.busy)||
+       safe('startup check',()=>localStorage.getItem('tu-tien:mods.booting'),true))return blocked;
+    if(!r&&!restore)return 'Hãy bắt đầu hoặc tiếp tục một kiếp để tự động lưu.';
+    return '';
+  }
+  // Each write, its read-back check and eviction share one transaction.
+  // Keep the list light even if late-game save files are large.
+  function open(){
+    return new Promise((resolve,reject)=>{
+      const req=indexedDB.open(base,1);
+      let stopped=false;
+      const fail=()=>{stopped=true;clearTimeout(wait);reject(Error(unavailable))};
+      const wait=setTimeout(fail,8000);
+      req.onerror=req.onblocked=fail;
+      req.onupgradeneeded=()=>{
+        req.result.createObjectStore('list',{keyPath:'id',autoIncrement:true});
+        req.result.createObjectStore('files');
+      };
+      req.onsuccess=()=>{
+        clearTimeout(wait);
+        if(stopped)req.result.close();else resolve(req.result);
+      };
+    });
+  }
+  async function db(mode,id,entry){
+    const conn=await open();
+    try{return await new Promise((resolve,reject)=>{
+      const tx=conn.transaction(['list','files'],mode==='read'?'readonly':'readwrite',
+        mode==='read'?undefined:{durability:'strict'});
+      const watch=setTimeout(()=>{try{tx.abort()}catch{}reject(Error(unavailable))},15000);
+      const list=tx.objectStore('list'),files=tx.objectStore('files');
+      let result;
+      tx.oncomplete=()=>{clearTimeout(watch);resolve(result)};
+      tx.onabort=()=>{clearTimeout(watch);reject(Error(unavailable))};
+      if(mode==='read'){
+        const req=id?files.get(id):list.getAll();
+        req.onsuccess=()=>{result=req.result};
+      }else if(mode==='delete'){
+        list.delete(id);files.delete(id);
+      }else{
+        const {text,...header}=entry;
+        const next=(request,fn)=>{
+          request.onsuccess=()=>{
+            try{fn(request.result)}catch{try{tx.abort()}catch{}reject(Error(unavailable))}
+          };
+        };
+        next(list.add(header),key=>{
+          next(files.add(text,key),()=>next(files.get(key),saved=>{
+            if(saved!==text){tx.abort();return}
+            next(list.getAll(),all=>{
+              const same=all.filter(x=>x.group===entry.group);
+              // Never evict the user's selected undo point to make room.
+              const trim=same.filter(x=>x.id!==id&&x.id!==key).slice(0,Math.max(0,same.length-limits[entry.group]));
+              for(const x of trim){list.delete(x.id);files.delete(x.id)}
+              result=all.filter(x=>!trim.includes(x));
+            });
+          }));
+        });
+      }
+    })}finally{conn.close()}
+  }
+  function verify(text,row){
+    const data=typeof text==='string'&&text&&tt.core.index.unpackSave(text);
+    const r=data?.run;
+    if(!data?.meta||data.suspect||r?.ketThuc||r?.difficulty==='oneLife'||r?.tran?.pvp||
+       (epoch(r)??null)!==row.life||(r?.nam??null)!==row.year||
+       (data.meta.saveSlot??null)!==row.slot||data.meta.kiep!==row.lives)fault(invalid);
+    return data;
+  }
+  // These are the game's own recent year marks. Read only complete,
+  // verified pairs from the current life. Never write to the rollback store.
+  const rollback=tt.src['game/rollback'],codec=tt.core['kernel/save'];
+  let years=[],searchRun,searchSlot;
+  const canFind=typeof rollback?.listYearMarks==='function'&&typeof codec?.parseStored==='function';
+  const sameGame=()=>!!searchRun&&searchRun===tt.state().run&&searchSlot===tt.state().meta.saveSlot;
+  async function findYears(){
+    const s=tt.state();
+    if(!canFind||problem()){message=problem()||'Không xem được lịch sử theo năm.';return}
+    years=[];searchRun=s.run;searchSlot=s.meta.saveSlot;
+    const marks=await rollback.listYearMarks();
+    if(problem()||!sameGame()){message='Tiến trình đã thay đổi. Hãy kiểm tra lại.';return}
+    for(const mark of marks.slice(0,3)){
+      try{
+        if(mark.kiep!==s.run.kiep||!Number.isInteger(mark.year)||!Number.isFinite(mark.at))continue;
+        let bad=false;
+        const parse=k=>typeof mark.data?.[k]==='string'?codec.parseStored(mark.data[k],k,()=>{bad=true}):null;
+        const r=parse(codec.KEY_RUN),m=parse(codec.KEY_META);
+        if(bad||!m||!r||r.ketThuc||r.tran?.pvp||r.difficulty==='oneLife'||r.difficulty!==s.run.difficulty||
+           m.saveSlot!==s.meta.saveSlot||m.kiep!==s.meta.kiep||epoch(r)!==epoch(s.run)||
+           r.nam>s.run.nam||Math.floor(r.nam)!==mark.year)continue;
+        const x=entryFor('year',r,m,tt.core.index.packSave(m,r),mark.at);
+        x.id='year-'+mark.year;
+        years.push(x);
+      }catch{} // An unusable year must not hide another valid record.
+    }
+    years.sort((a,b)=>b.year-a.year);
+    message=years.length?'Lịch sử của kiếp này. Năm gần nhất có thể trùng với tiến trình hiện tại. Hãy xuất những bản muốn giữ trước khi khôi phục.':
+      'Không tìm thấy năm nào phù hợp trong lịch sử kiếp này.';
+  }
+  function pillHint(){
+    if(game.oneLifeActive||tt.state().run?.difficulty==='oneLife')return 'Không thể tải lại kiếp ở chế độ Tuyệt Mệnh.';
+    if(isTrial())return 'Đang dùng bản thử. Sẽ không tạo bản sao lưu.';
+    return minutes?'Quiet Insight sẽ cố lưu trước khi dùng vật phẩm.':'Đã tắt tự động lưu. Hãy lưu trước nếu muốn quay lại lúc này.';
+  }
+  async function beforePill(start){
+    const current=()=>start&&tt.state().run===start;
+    if(!current()||working)return false;
+    if(!minutes||game.oneLifeActive||start.difficulty==='oneLife'||isTrial())return true;
+    working=true;
+    try{
+      let saved=false;
+      await queue(async()=>{
+        if(!current()||problem(false,true))return;
+        await put('pill');saved=true;
+      });
+      if(!current())return false;
+      if(saved)return true;
+      return await mod.ui.confirm({title:'Chưa tạo được bản sao lưu',text:'Quiet Insight không lưu được tiến trình hiện tại. Vẫn dùng vật phẩm này?',ok:'Vẫn dùng'})&&current();
+    }catch{return false}finally{working=false;reset();render()}
+  }
+
+  function capture(kind){
+    const why=problem(kind==='undo',kind==='be_quan'||kind==='dot_pha'||kind==='pill');
+    if(why)fault(why);
+    const {run:r,meta}=tt.state();
+    return entryFor(kind,r,meta,game.exportSave(),Date.now());
+  }
+  function entryFor(kind,r,meta,text,at){
+    const entry={at,kind,group:kind==='manual'?'recent':kind,
+      name:r?(tt.core.index.personName?.(r.nhanVat)||r.nhanVat.ten):'Giữa hai kiếp',life:epoch(r)??null,year:r?.nam??null,
+      number:r?.kiep,lives:meta.kiep,slot:meta.saveSlot??null,
+      stones:r?.nhanVat?.linhThach,
+      realm:r?(tt.core.index.tenCanhGioi?.(r.nhanVat.canhGioi,r.nhanVat.tieuCanhGioi)||tt.core.index.canhGioi(r.nhanVat.canhGioi)?.ten):'',text};
+    verify(entry.text,entry);
+    return entry;
+  }
+  function report(e){
+    const detail=[one,blocked,invalid].includes(e?.message)?e.message:unavailable;
+    if(detail===unavailable)retryAfter=Date.now()+60000;
+    if(!warning)safe('autosave notification',()=>mod.ui.toast(detail));
+    warning=detail;
+  }
+  function queue(task){
+    operation=operation.then(task).catch(report).finally(()=>safe('autosave list',render));
+    return operation;
+  }
+  async function refresh(){
+    rows=await db('read');
+    if(!initialized){
+      const r=tt.state().run,x=rows.filter(a=>a.group==='recent').at(-1);
+      if(r&&x&&x.life===epoch(r)&&x.year===r.nam&&x.slot===(tt.state().meta.saveSlot??null)){
+        lastRun=r;lastAt=Math.min(x.at,Date.now());
+      }
+      initialized=true;warning='';
+    }
+    plan();
+  }
+  async function put(kind,protect){
+    const before=tt.state().run,entry=capture(kind);
+    rows=await db('write',protect,entry);
+    retryAfter=0;
+    if(entry.group==='recent'){lastRun=before;lastAt=entry.at}
+    warning='';
+    if(kind==='manual')message='Đã lưu trên thiết bị này.';
+  }
+  // Throttle by real time, not number of actions or in-game years. No
+  // repeat writes for idle characters. An unsafe period defers the timer.
+  function plan(){
+    if(timer||!minutes||!initialized||working)return;
+    const r=tt.state().run;
+    if(!r||r===lastRun||r.ketThuc||r.difficulty==='oneLife'||game.locked||isTrial())return;
+    const due=Math.max(retryAfter,epoch(r)===epoch(lastRun)?lastAt+minutes*60000:0);
+    timer=setTimeout(()=>{
+      timer=null;
+      if(!minutes||working||document.hidden||tt.state().run===lastRun)return;
+      if(problem()){
+        if(game.stepping||safe('khởi động tự động lưu',()=>localStorage.getItem('tu-tien:mods.booting')))plan();
+        return;
+      }
+      queue(async()=>{
+        if(!minutes||working||problem()||tt.state().run===lastRun)return;
+        try{await put('recent')}catch(e){retryAfter=Date.now()+60000;report(e)}
+        plan();
+      });
+    },Math.max(650,due-Date.now()));
+  }
+  function reset(){clearTimeout(timer);timer=null;plan()}
+  function changed(s,prev){
+    if(!minutes||working)return;
+    const r=s.run,old=prev?.run,kind=r?.active?.waiting?.kind;
+    if((kind==='be_quan'||kind==='dot_pha')&&kind!==old?.active?.waiting?.kind&&Date.now()>=retryAfter&&
+       r&&old&&epoch(r)===epoch(old)&&!problem(false,true)){
+      // Save only the game's actual pending preparation screen. Do not
+      // synthesize encounters or interrupt the native choice transaction.
+      queue(async()=>{
+        if(minutes&&!working&&tt.state().run===r&&!problem(false,true))await put(kind);
+      });
+    }
+    if(r!==old&&epoch(r)!==epoch(old))reset();else plan();
+  }
+  const date=x=>new Date(x.at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const label=x=>x.name+(x.life?' · Kiếp '+x.number+' · Năm '+Math.floor(x.year):' · '+x.lives+' kiếp');
+  async function restore(x,text){
+    const start=tt.state(),data=verify(text,x);
+    if(problem(true)){message=problem(true);return}
+    const different=x.slot!==(start.meta.saveSlot??null);
+    if(!await mod.ui.confirm({title:'Khôi phục bản lưu này?',text:label(x)+' · '+date(x)+'. '+
+       (different?'Bản sao này thuộc ô lưu khác. ':'')+
+       (x.kind==='year'?'Khôi phục có thể xóa lịch sử những năm sau đó trong game. ':'')+
+       'Bản này sẽ thay thế ô lưu hiện tại, kể cả tiến trình qua các kiếp. Bản sao tiến trình hiện tại sẽ được giữ trong mục Trước khi khôi phục.',ok:'Khôi phục'}))return;
+    const stillCurrent=()=>!problem(true)&&root?.isConnected&&root.open&&tt.state().run===start.run&&tt.state().meta===start.meta;
+    if(!stillCurrent()){message='Tiến trình đã thay đổi. Hãy chọn lại bản lưu.';return}
+    await put('undo',x.id);
+    if(!stillCurrent()){message='Tiến trình đã thay đổi. Hãy chọn lại bản lưu.';return}
+    const error=game.importSave(text),s=tt.state();
+    if(error){message=String(error);return}
+    lastRun=s.run;lastAt=Date.now();
+    if(s.saveFailed||s.saveWarning||s.saveLock||epoch(s.run)!==epoch(data.run)||s.run?.nam!==data.run?.nam||s.meta.kiep!==data.meta.kiep||s.meta.saveSlot!==start.meta.saveSlot){
+      warning='Chưa xác nhận được kết quả khôi phục. Hãy giữ bản Trước khi khôi phục và kiểm tra mục Tiến trình.';
+      mod.ui.toast(warning);return;
+    }
+    tt.hud.getState().moCauHinh(false);
+    mod.ui.toast('Đã khôi phục '+label(x)+'.');
+  }
+  async function action(key,x){
+    if(working)return;
+    working=true;message='';render();
+    await queue(async()=>{
+      if(key==='find')return findYears();
+      if(key==='retry'){
+        await refresh();
+        if(minutes&&!problem()&&tt.state().run!==lastRun)await put('recent');
+        else if(!warning)message='Đã cập nhật lịch sử.';
+        else message='Khi muốn thử lại, hãy chọn Lưu ngay.';
+        return;
+      }
+      if(key==='now'){if(problem())message=problem();else await put('manual');return}
+      if(key==='delete'){
+        if(await mod.ui.confirm({title:'Xóa bản sao này?',text:label(x)+' · '+date(x)+'. Chỉ xóa bản sao lưu này trên thiết bị. Không thể hoàn tác.',ok:'Xóa'})){
+          await db('delete',x.id);await refresh();if(warning===invalid)warning='';message='Đã xóa bản sao lưu.';
+        }
+        return;
+      }
+      if(x.kind==='year'&&(!sameGame()||problem()||!years.includes(x))){message='Hãy kiểm tra lại các năm trước.';return}
+      const text=x.kind==='year'?x.text:await db('read',x.id);
+      if(key==='restore')return restore(x,text);
+      verify(text,x);
+      if(game.oneLifeActive||isTrial())return;
+      const file='Quiet-Insight-'+new Date(x.at).toISOString().replace(/[:.]/g,'-')+'.vkt';
+      const result=await tt.src['hud/saveFile'].deliverFile(file,text);
+      message=result?.text||'Đã hủy xuất tệp.';
+      if(result?.text)mod.ui.toast(message);
+    });
+    working=false;reset();render();
+  }
+  function add(parent,tag,cls,text){
+    const el=document.createElement(tag);el.className=cls;
+    if(text!=null)el.textContent=text;
+    parent.appendChild(el);return el;
+  }
+  function button(parent,label,key,fn,disable=false){
+    const el=add(parent,'button','qi-hist-'+key,label);
+    el.type='button';el.disabled=working||disable;el.onclick=fn;return el;
+  }
+  function render(){
+    if(!root?.isConnected)return;
+    const badge=root.querySelector('.qi-hist-state');
+    const issue=problem(true);
+    badge.textContent=warning?'Kiểm tra bản lưu':issue===one?'Tuyệt Mệnh':minutes?'Mỗi '+minutes+' phút':'Tắt';
+    if(!root.open)return;
+    const panel=root.querySelector('.qi-hist-body');
+    panel.replaceChildren();
+    const choices=add(panel,'div','qi-hist-buttons');
+    for(const v of [0,1,5,10]){
+      const b=button(choices,v?v+' phút':'Tắt','choice',()=>{
+        try{localStorage.setItem(pref,String(v));minutes=v;message=v?'':'Đã tạm dừng tự động lưu. Lịch sử vẫn được giữ lại.';reset()}
+        catch{message='Không lưu được khoảng thời gian.'}
+        render();
+      });
+      b.setAttribute('aria-pressed',String(minutes===v));
+    }
+    add(panel,'p','qi-hist-help','Tất cả các ô dùng chung 5 bản lưu gần nhất, gồm cả bản Lưu ngay. Trước khi dùng đan, bế quan hay đột phá, mỗi loại sẽ có một bản sao riêng. Chọn Xuất tệp để giữ bản sao ngoài game.');
+    const tools=add(panel,'div','qi-hist-buttons');
+    button(tools,'Lưu ngay','now',()=>action('now'),!!problem());
+    if(canFind)button(tools,'Tìm các năm trước','find',()=>action('find'),!!problem());
+    if(warning===unavailable)button(tools,'Thử lại','retry',()=>action('retry'));
+    const note=warning?[warning,message].filter(Boolean).join(' '):message||issue||(!rows.length?(initialized?'Chưa có bản sao.':'Đang kiểm tra bản lưu…'):'');
+    add(panel,'p','qi-hist-note',note).setAttribute('role','status');
+    for(const x of [...(sameGame()?years:[]),...[...rows].reverse()]){
+      const card=add(panel,'section','qi-hist-card');card.dataset.id=x.id;
+      if(x.kind==='year')card.classList.add('qi-hist-year');
+      const head=add(card,'div','qi-hist-head');
+      add(head,'b','',names[x.kind]);add(head,'time','',date(x));
+      add(card,'div','qi-hist-name',label(x));
+      if(x.realm)add(card,'div','qi-hist-realm',x.realm+(Number.isFinite(x.stones)?' · '+x.stones.toLocaleString('vi-VN',{maximumFractionDigits:0})+' linh thạch':'')+(x.slot!==(tt.state().meta.saveSlot??null)?' · Ô lưu khác':''));
+      const buttons=add(card,'div','qi-hist-buttons');
+      for(const [key,title] of [['restore','Khôi phục'],['export','Xuất tệp'],['delete','Xóa']])
+        if(key!=='delete'||x.kind!=='year')button(buttons,title,key,()=>action(key,x),key==='restore'?!!issue:key==='export'&&(issue===one||isTrial()));
+    }
+  }
+  function mount(){
+    const input=document.querySelector('.hud-cau-hinh-chon input[type=file]');
+    const row=input?.closest('.hud-cau-hinh-hang');
+    if(!row||root?.parentElement===row)return;
+    root=add(row,'details','qi-hist');
+    const summary=add(root,'summary','');
+    add(summary,'strong','','Tự động lưu');add(summary,'span','qi-hist-state');
+    add(root,'div','qi-hist-body');
+    root.ontoggle=()=>{if(root.open){message='';render();queue(refresh)}else{years=[];searchRun=null}};
+    render();
+  }
+  if(!isTrial())queue(refresh);
+  tt.subscribe(changed);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)reset()});
+  tt.hud.subscribe((state,prev)=>{if(prev?.cauHinhMo&&!state.cauHinhMo){years=[];searchRun=null}});
+  return {mount,pillHint,beforePill};
+}
+
 function attach() {
   const style = document.createElement('style');
   style.id = 'quiet-insight-styles';
   style.textContent = sheet;
   document.head.appendChild(style);
-  const selector=trialCard+',.bnv,.bnv-tt,.mod-ct>.mota,'+badgeTargets;
+  const selector=trialCard+',.bnv,.bnv-tt,.mod-ct>.mota,.hud-cau-hinh-chon input[type=file],'+badgeTargets;
   let pending = false;
   function plan() {
     if (pending) return;
     pending = true;
     requestAnimationFrame(()=>{
       pending=false;
-      safe('Spirit Stones',updateStones);
-      safe('Trials bar',updateTrials);
-      safe('delivery notice',updateDeliveryNotice);
-      safe('mod overview',qiModOverview);
-      safe('character panel',decorate);
-      safe('resource badges',decorateItems);
-      safe('brewing indicators',qiStyleBrews);
+      safe('Linh thạch',updateStones);
+      safe('thanh lịch luyện',updateTrials);
+      safe('thông báo giao hàng',updateDeliveryNotice);
+      safe('tổng quan bản mod',qiModOverview);
+      safe('tùy chọn tự động lưu',()=>qiSaveHistory?.mount());
+      safe('bảng nhân vật',decorate);
+      safe('dấu tài nguyên',decorateItems);
+      safe('dấu nấu rượu và pha trà',qiStyleBrews);
     });
   }
   const changes = new MutationObserver(records => {
@@ -5758,16 +8710,16 @@ function attach() {
     }
   });
   changes.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-tui','class']});
-  safe('visit tracking',trackVisits);
+  safe('lịch sử ghé thăm',trackVisits);
   tt.subscribe(()=>{
     cached=null;
-    safe('visit tracking',trackVisits);
+    safe('lịch sử ghé thăm',trackVisits);
     if(document.querySelector(selector)) plan();
   });
   plan();
 }
 function displayHook(name, fn) {
-  safe(name+' registration',()=>mod.modify(name,(args)=>{
+  safe(name+' đăng ký',()=>mod.modify(name,(args)=>{
     const value = args.value;
     if (!live) return value;
     return safe(name,()=>fn(value,args),value);
@@ -5864,6 +8816,1287 @@ function addPlace(host) {
   const stop=tt.subscribe(render);
   return ()=>{stop?.();badge?.remove();};
 }
+// A battle already has its own copy of the player when the intro opens.
+// Rebuild that copy through the same native setup, without starting a turn,
+// repeating encounter events or changing the run's random streams.
+function qiCombatKey(run,s){
+  if(!run||run.ketThuc||!s||s.daGiaoChien!==false||s.hiep!==1||s.ketThuc||
+     s.devTest||s.spectate||s.pvp||s.req?.xem||!s.req?.enemyId)return;
+  const tower=s.req.tower;
+  if(tower){
+    if(!run.active&&run.tower?.week===tower.week&&run.tower?.active?.floor===tower.floor)
+      return 'vo_nhai_uyen:'+tower.week+':'+tower.floor+':tran';
+    return;
+  }
+  const enc=run.active,w=enc?.waiting;
+  if(!enc?.done&&w?.kind==='combat'&&w.data?.enemyId===s.req.enemyId)
+    return 'tran:'+enc.id+':'+s.req.enemyId;
+}
+function qiCombatRebuild(ctx,s,key){
+  const L=tt.core.index,run=ctx.run,stream=run.rngKeys?.[key];
+  if(!Number.isInteger(stream))return;
+  // Setup draws the battle seed once. The battle's own rng has since
+  // advanced for enemy gear and intent. Replay the last draw on a local
+  // copy using the game's fixed-step RNG, including after a save reload.
+  const step=new L.Rng(0);step.next();
+  const local=new L.Rng((stream-step.state)>>>0);
+  let called=false;
+  const replay={...ctx,run:Object.create(run,{tran:{value:undefined}}),
+    rng:new L.Rng(ctx.rng.state),rngFor:k=>{
+      if(called||k!==key)throw Error('Thiếu dữ liệu thiết lập trận đấu');
+      called=true;return local;
+    }};
+  const next=s.req.tower?L.towerFightPreview(replay,s.req.tower.week):
+    L.batDauTran(replay,structuredClone(s.req));
+  if(!called||local.state!==stream||replay.rng.state!==ctx.rng.state||!next||
+     qiCombatKey(run,next)!==key||JSON.stringify(next.req)!==JSON.stringify(s.req))return;
+  if(next.dich.some(d=>d.ma===s.mucTieu))next.mucTieu=s.mucTieu;
+  // The original encounter already delivered any queued mod events.
+  delete next.modQueue;
+  return next;
+}
+function qiCombatCandidate(ctx,i){
+  const n=ctx.run.nhanVat,L=tt.core.index,slot=L.loadoutsOf(n)[i];
+  if(!slot?.pieces?.length)return {reason:'Bộ trống'};
+  const v=L.previewLoadout(n,ctx.content,i);
+  if(!v.ok)return {reason:v.reason||'Không thể dùng bộ này'};
+  if(v.skipped?.length){
+    const miss=v.skipped[0],name=ctx.content.items.get(miss.item)?.ten||'Mảnh';
+    return {reason:'Chưa đủ · '+name+' ('+miss.reason+')'+(v.skipped.length>1?' và '+(v.skipped.length-1)+' mảnh khác':'')};
+  }
+  if(!v.pieces?.length||v.pieces.length!==slot.pieces.length)return {reason:'Bộ chưa đủ mảnh'};
+  return v;
+}
+function qiCombatCommit(run,s,key,i,plan){
+  const L=tt.core.index,fail='Trận đấu đã thay đổi. Hãy đóng cửa sổ và kiểm tra lại.';
+  if(!live||tt.state().run!==run||run.tran!==s||qiCombatKey(run,s)!==key)return fail;
+  let done=false;
+  tt.game.actKinhMach(ctx=>{
+    const r=ctx.run,n=r.nhanVat,b=r.tran;
+    if(qiCombatKey(r,b)!==key||L.activeLoadout(n)===i)return fail;
+    const v=qiCombatCandidate(ctx,i);
+    if(v.reason)return v.reason;
+    // Scope the usual menu-busy check to this single pre-fight action.
+    // Never remove the encounter or change which other actions are allowed.
+    const err=L.switchLoadout({...ctx,run:Object.create(r,{active:{value:undefined}})},i);
+    if(err)return err;
+    if(L.activeLoadout(n)!==i||JSON.stringify(n.kinhMach.manh)!==JSON.stringify(v.pieces))return fail;
+    const next=qiCombatRebuild(ctx,b,key);
+    if(!next||JSON.stringify(next)!==plan)return fail;
+    r.tran=next;done=true;
+  });
+  if(!done||tt.state().error)return tt.state().error||fail;
+}
+// Limit forecasts to the same information the native intro makes visible.
+function qiCombatOutlook(body,battle){
+  if(!(tt.core['combat/view']?.mucThanThuc?.(battle)>0))return;
+  const result=tt.core['combat/autoCombat']?.moPhongTran?.(battle,tt.content);
+  if(!result)return;
+  const rounds=result.nHiep+(result.nHiep===1?' hiệp':' hiệp');
+  const loss=Math.round(result.khiHuyetMat);
+  const line=result.thang?'Thắng sau '+rounds+(loss>0?' · ~'+loss+' khí huyết bị mất':''):
+    result.ketQua?.enemyFled?'Địch bỏ chạy sau '+rounds:'Khó thắng';
+  qiNode(body,'div',result.thang?'qi-battle-win':'qi-battle-warn','Dự đoán · '+line);
+  const fallen=(result.ketQua?.familiars||[]).filter(x=>x.fell)
+    .map(x=>battle.familiars?.find(y=>y.familiarId===x.id)?.name).filter(Boolean);
+  if(fallen.length)qiNode(body,'div','qi-battle-warn','Có thể ngã xuống: '+fallen.join(', '));
+}
+// The native picker hides buttons only. Keep every equipped skill in
+// the forecast and identify hidden copies by the game's occurrence key.
+function qiBattleSkills(unit){
+  const skills=unit.chieu;
+  const keys=safe('trạng thái ẩn chiêu',()=>{
+    const key=tt.src?.['hud/screens/combat/skillBar']?.HIDDEN_SKILLS_KEY;
+    const hidden=key&&tt.state().meta?.settings?.[key];
+    const lookup=tt.core['combat/playerAutomation']?.skillKeys;
+    if(!Array.isArray(hidden)||!hidden.length||typeof lookup!=='function')return;
+    const ids=lookup(skills);
+    return new Set(skills.filter(s=>hidden.includes(ids.get(s.id))));
+  });
+  return skills.filter(s=>s.ten).map(s=>s.ten+(keys?.has(s)?' (đã ẩn)':''));
+}
+
+function qiCombatPicker(run,s,key){
+  qiModal('Bộ kinh mạch',(host,dialog)=>{
+    host.className='qi-battle-list';
+    const L=tt.core.index,n=run.nhanVat,active=L.activeLoadout(n);
+    const unavailable='Không xác minh được tình thế đầu trận. Vẫn giữ bộ hiện tại.';
+    const info=qiNode(host,'div','qi-battle-hint','Đổi bộ không mất lượt. Sau trận đấu, ngươi vẫn dùng bộ mới.');
+    info.setAttribute('role','status');
+    // A private draft isolates even native familiar and item-set checks.
+    const rows=safe('so sánh bộ kinh mạch',()=>read(ctx=>{
+      const draft=tt.core['kernel/draft']?.createDraft||structuredClone;
+      const r=draft(run),view={...ctx,run:r,meta:draft(tt.state().meta),enc:r.active,
+        readCache:new Map(),sharedCache:new Map(),modEvents:[],noticeLines:[]};
+      const base=qiCombatRebuild(view,s,key);
+      if(!base||JSON.stringify(base)!==JSON.stringify(s))return;
+      const sets=L.loadoutsOf(n);
+      return sets.map((slot,i)=>{
+        if(i===active)return {i,b:s};
+        const v=qiCombatCandidate(ctx,i);
+        if(v.reason)return {i,reason:v.reason};
+        return safe('bộ chiến đấu '+(i+1),()=>{
+          const nv=structuredClone(n);
+          nv.kinhMach.manh=v.pieces.map(p=>({...p}));nv.kinhMach.activeLoadout=i;
+          const local={...view,run:Object.create(r,{nhanVat:{value:nv},log:{value:[]}}),readCache:new Map(),sharedCache:new Map()};
+          const back=L.syncFamiliarSlots(local);
+          const b=qiCombatRebuild(local,s,key);
+          return b?{i,b,back}:{i,reason:unavailable};
+        },{i,reason:unavailable});
+      });
+    }));
+    if(!rows){info.textContent=unavailable;return}
+    const warn=message=>{info.textContent=message;info.classList.add('qi-battle-warn');dialog.scrollTop=0};
+    for(const {i,b,reason,back} of rows){
+      const now=i===active,name='Bộ '+(i+1);
+      const card=qiNode(host,'div','qi-battle-row'+(now?' qi-battle-active':''));
+      const body=qiNode(card,'div','qi-battle-summary');
+      qiNode(body,'b','',qiSetLabel(i+1,run)+(now?' · Đang dùng':''));
+      if(!b){qiNode(body,'div','qi-battle-warn',reason);continue}
+      const unit=b.ta;
+      qiNode(body,'span','qi-battle-first',b.diTruoc==='ta'?' · Ngươi ra tay trước':' · Địch ra tay trước');
+      safe('dự đoán trận đấu',()=>qiCombatOutlook(body,b));
+      qiNode(body,'div','qi-battle-stats',rounded(unit.khiHuyet,1)+' khí huyết · '+rounded(unit.linhLuc,1)+' linh lực · '+rounded(unit.toc,1)+' tốc độ');
+      const skills=qiBattleSkills(unit);
+      if(skills.length>3){
+        const list=qiNode(body,'details','qi-battle-skills');
+        qiNode(list,'summary','',skills.length+' chiêu');
+        qiNode(list,'div','',skills.join(' · '));
+      }else qiNode(body,'div','qi-battle-skills',skills.join(' · ')||'Chỉ có đòn đánh thường');
+      if(unit.diemNghich>0)qiNode(body,'div','qi-battle-warn',unit.diemNghich+' điểm nghịch');
+      if(back?.length)qiNode(body,'div','qi-battle-warn','Trở về túi ngự linh: '+back.join(', '));
+      if(now)continue;
+      const plan=JSON.stringify(b);
+      const pick=qiButton(card,'Dùng '+name,()=>{
+        if(pick.disabled||!dialog.open)return;
+        pick.disabled=true;
+        const error=safe('đổi bộ kinh mạch',()=>qiCombatCommit(run,s,key,i,plan),unavailable);
+        if(error){warn(error);return}
+        dialog.close();
+      },'qi-combat-pick');
+      pick.dataset.set=String(i+1);
+    }
+    qiButton(host,'Giữ bộ '+(active+1),()=>dialog.close(),'qi-battle-keep');
+  });
+}
+function qiSetupCombatSets(handle){
+  const path='hud/screens/combat/CombatIntro',L=tt.core.index,R=tt.React;
+  if(typeof R.useSyncExternalStore!=='function'||!handle.patchable(path).some(f=>f.path===path&&f.names?.includes('CombatIntro'))||
+     !['loadoutsOf','activeLoadout','previewLoadout','switchLoadout','Rng','batDauTran','syncFamiliarSlots'].every(x=>typeof L[x]==='function')||
+     typeof structuredClone!=='function')return;
+  handle.patch(path,'CombatIntro',original=>function(props,...rest){
+    const ready=R.useSyncExternalStore(watchEstate,()=>live);
+    const tree=original.call(this,props,...rest);
+    if(!ready)return tree;
+    return safe('nút đổi bộ',()=>{
+      const s=props.s,run=tt.state().run,key=qiCombatKey(run,s),parts=tree?.props?.children;
+      if(!key||typeof tt.game.actKinhMach!=='function'||run.tran!==s||L.loadoutsOf(run.nhanVat).length<2||!Array.isArray(parts)||
+         (s.req.tower&&typeof L.towerFightPreview!=='function'))return tree;
+      const at=parts.findIndex(el=>el?.props?.className?.includes('tran-vao-hanh-dong'));
+      if(at<0)return tree;
+      const label='Kinh mạch · '+qiSetLabel(L.activeLoadout(run.nhanVat)+1,run);
+      const button=R.createElement('button',{type:'button',key:'qi-meridians',className:'qi-combat-sets',
+        'aria-haspopup':'dialog',onKeyDown:e=>e.stopPropagation(),
+        onClick:e=>{e.stopPropagation();if(tt.state().run===run)safe('bộ chiến đấu',()=>qiCombatPicker(run,s,key))}},
+        R.createElement('b',null,label),R.createElement('span',null,'Đổi ›'));
+      return R.cloneElement(tree,{},...parts.slice(0,at),button,...parts.slice(at));
+    },tree);
+  });
+}
+
+// Sect leadership. Leadership approval can change many times in one sit.
+// A plot is a decision point, not a change to an elder's vote or to trust.
+let qiCouncilReady=false,qiEvacReady=false;
+const qiSectLeader=st=>st?.kind==='sect'&&st.role==='head';
+function qiPlotWarning(st) {
+  const due=st.plot?.deadline??st.councilNext;
+  return 'Các trưởng lão đang hợp mưu chống ngươi. Hãy về trụ sở tông môn đối mặt với họ'+
+    (Number.isFinite(due)?' trước kỳ nghị sự năm '+Math.floor(due):' trước kỳ nghị sự tới')+'.';
+}
+function qiCouncilNote(ctx){
+  if(!qiCouncilReady&&!qiEvacReady)return;
+  const leader=qiTreasuryHead(ctx,'sect');
+  if(!leader)return;
+  const st=leader.st,h=tt.React.createElement,L=tt.core.index;
+  const support=L.trust?.(ctx,leader.key);
+  const tally=support?.total>0?'Tín nhiệm '+support.yes+'/'+support.total+(support.majority?'':' · Chưa quá bán'):'';
+  const due=Number.isFinite(st.councilNext)?'Nghị sự năm '+Math.floor(st.councilNext):'';
+  const text=st.plot?qiPlotWarning(st):qiCouncilReady?
+    'Khi có âm mưu, bế quan sẽ kết thúc sớm. Hãy về đối mặt với các trưởng lão trước kỳ nghị sự tới.':
+    'Đã tắt tự động xuất quan. Nếu không ứng phó với âm mưu, ngươi có thể mất ngôi.';
+  const manor=qiEvacReady&&qiReturnAddress(ctx,st.seatSlot);
+  const capacity=manor?L.khoSucChua(manor.dest):0;
+  const open=manor?Math.max(0,capacity-Object.keys(manor.dest.kho).length):0;
+  const address=manor&&(L.tenNoi?.(ctx,ctx.run,manor.home)||'Phủ đệ');
+  const detail=manor?'Nếu bị phế, vật phẩm sẽ được chuyển về '+address+' ('+open+' ô '+(open===1?'trống':'trống')+'), phần còn lại vào túi đồ.':
+    'Nếu bị phế, hãy kiểm tra vật phẩm trả về trong túi đồ.';
+  return h('section',{key:'qi-council',className:'qi-prep','aria-label':'Ngôi Tông Chủ'},
+    h('div',{className:'qi-prep-heading'},h('strong',null,'Ngôi Tông Chủ'),h('span',null,[tally,due].filter(Boolean).join(' · '))),
+    h('div',{className:'qi-prep-notes',style:{paddingTop:6}},
+      h('div',{className:st.plot?'qi-prep-state':undefined},text),qiEvacReady&&h('div',null,detail),qiCouncilReminder(ctx,st,leader.key)));
+}
+function qiSectHooks(handle,list) {
+  const hooks=handle.patchable('core/');
+  return list.every(([path,...names])=>hooks.some(p=>p.path===path&&names.every(k=>p.names?.includes(k))));
+}
+function qiSetupCouncilWatch(handle){
+  if(handle.options?.council_alarm===false)return;
+  const path='core/progress/be_quan',reg='core/admin/regime';
+  if(!qiSectHooks(handle,[[path,'chuanBiBeQuan','nhapDinhSteps','ngoiDinh'],[reg,'startPlot','resolvePlot']]))return;
+  const sessions=new WeakMap();
+  const pending=ctx=>live&&ctx?.run&&!ctx.run.ketThuc&&
+    Object.values(ctx.run.admin||{}).find(s=>qiSectLeader(s)&&s.plot);
+  handle.patch(path,'chuanBiBeQuan',original=>function(ctx,...args){
+    const quote=original.apply(this,arguments),st=pending(ctx);
+    return qiCouncilReady&&quote&&st?{...quote,chan:qiPlotWarning(st).replace(/\.$/,'')}:quote;
+  });
+  // Track just the two meditation entry points, including continuation and
+  // item refining. Lectures, travel, scheduled crafting and combat stay native.
+  for(const method of ['nhapDinhSteps','ngoiDinh'])handle.patch(path,method,original=>function*(ctx,...args){
+    if(!live||!qiCouncilReady||ctx?.readOnly||!ctx?.run||sessions.has(ctx))
+      return yield*original.apply(this,arguments);
+    const st=pending(ctx);
+    if(st){ctx.run.thongBao=qiPlotWarning(st);return}
+    const frame={prior:ctx.run.beQuanDo};
+    sessions.set(ctx,frame);
+    try{return yield*original.apply(this,arguments)}
+    finally{
+      sessions.delete(ctx);
+      if(frame.letter&&ctx.retreatLetter===frame.letter)ctx.retreatLetter=undefined;
+      if(frame.sect&&!ctx.run.ketThuc&&ctx.run.admin?.[frame.sect]?.plot){
+        // No offer to go straight back to sleep while the decision is pending.
+        if(frame.letter&&ctx.run.beQuanDo!==frame.prior)ctx.run.beQuanDo=frame.prior;
+        const message=qiPlotWarning(ctx.run.admin[frame.sect]);
+        ctx.run.thongBao=message;
+        safe('cảnh báo âm mưu',()=>tt.core.index.log(ctx,message,'system',undefined,{group:'nha',slot:frame.sect}));
+      }
+    }
+  });
+  function wake(ctx,key,st){
+    if(!live||!qiCouncilReady||ctx?.readOnly||!qiSectLeader(st)||!st.plot||ctx.run.ketThuc)return false;
+    const frame=sessions.get(ctx);
+    if(!frame)return false;
+    frame.sect=key;
+    // Use the native urgent-letter exit so unused pills, demon cores and
+    // array time are reconciled by the game. Preserve any real letter.
+    if(!ctx.retreatLetter&&st.plot.leader)ctx.retreatLetter=frame.letter=st.plot.leader;
+    return true;
+  }
+  handle.patch(reg,'startPlot',original=>function(ctx,key,st,...args){
+    const result=original.apply(this,arguments);
+    if(result)wake(ctx,key,st);
+    return result;
+  });
+  // Covers an indivisible time span (e.g. refining a long-duration item)
+  // that processes more than one term before the engine can stop the clock.
+  handle.patch(reg,'resolvePlot',original=>function(ctx,key,how){
+    if(how==='vang'&&wake(ctx,key,ctx?.run?.admin?.[key]))return;
+    return original.apply(this,arguments);
+  });
+  qiCouncilReady=true;
+  handle.log?.('Tông Chủ · Đã bật cảnh báo khi bế quan');
+}
+
+// A paid improvement stays with its original sect. Only tangible goods
+// actually returned by releaseSeatCave may move into the player's manor.
+function qiSiteRecord(ctx,slot,dp){
+  const now=ctx.run.nam,record={slot,year:now,zones:{}};
+  for(const k of ['fieldLevel','storageLevel','extraStorageSlots'])
+    if(Number.isSafeInteger(dp[k])&&dp[k]>0)record[k]=dp[k];
+  const paid=dp.teleportPaid??dp.truyenTong?.pham;
+  if(typeof paid==='string')record.teleportPaid=paid;
+  for(const k of ['pond','coop','brew'])if(Array.isArray(dp[k])&&dp[k].length)
+    record.zones[k]=dp[k].length;
+  // Pause the timers while the player is out of office. Ripe produce is
+  // already in the evacuation and must never appear a second time.
+  record.crops=dp.linhDien.filter(b=>b.chinNam>now&&Number.isFinite(b.chinNam))
+    .map(b=>({...b}));
+  record.brews=(dp.brew||[]).map(b=>b&&b.readyAt>now&&Number.isFinite(b.readyAt)?{...b}:null);
+  return record;
+}
+function qiReturnAddress(ctx,slot){
+  const L=tt.core.index,clan=L.clanAdmin?.(ctx),home=clan?.st?.seatSlot;
+  if(!home||home===slot||!['head','ancestor'].includes(clan.st.role))return;
+  const dest=L.dongPhuTai(ctx,home);
+  if(dest?.kho&&dest===clan.st.seatCave)return {home,dest};
+}
+function qiEvacPlan(ctx,key,st){
+  const L=tt.core.index,dp=st.seatCave,slot=st.seatSlot,run=ctx.run;
+  if(!slot||!dp?.kho||!Array.isArray(dp.linhDien)||!Number.isFinite(run.nam))return;
+  const record=qiSiteRecord(ctx,slot,dp);
+  const plan={record,slot,count:0,left:0};
+  const address=qiReturnAddress(ctx,slot);
+  if(!address||address.dest===dp||address.dest.kho===dp.kho)return plan;
+  const {home,dest}=address;
+  const cap=L.khoSucChua(dest),stock={...dest.kho};
+  if(!Number.isSafeInteger(cap)||cap<1)return plan;
+  const goods=Object.entries(dp.kho);
+  for(const bed of dp.linhDien)if(bed.chinNam<=run.nam)goods.push([bed.item,1]);
+  goods.push(...L.estateLeftovers(ctx,dp));
+  for(const id of dp.formations??[])goods.push([id,1]);
+  if(dp.truyenTong?.item)goods.push([dp.truyenTong.item,1]);
+  const rest={};
+  for(const [id,n] of goods){
+    if(!ctx.content.items.has(id)||!Number.isSafeInteger(n)||n<1)return {record,slot,count:0};
+    if(L.storageHasRoom(stock,cap,id)&&Number.isSafeInteger((stock[id]??0)+n)){
+      stock[id]=(stock[id]??0)+n;plan.count+=n;
+    }else{rest[id]=(rest[id]??0)+n;plan.left+=n}
+  }
+  if(!plan.count)return plan;
+  // Native return handles overflow (including a full pouch), treasury
+  // accounting and cleanup. Previously placed items never enter this list.
+  plan.residual={...dp,kho:rest,linhDien:[],formations:[],truyenTong:undefined,pond:[],coop:[],brew:[]};
+  return {...plan,dest,stock,home};
+}
+function qiRestoreSite(ctx,slot,dp){
+  const run=ctx.run,site=tt.core.index.seatOwnerAt(ctx,slot);
+  if(!qiSectLeader(site?.st)||site.st.seatCave!==dp||site.st.seatSlot!==slot)return;
+  const dir=run.modData?.[ID]?.sectSites,record=dir?.[site.key];
+  if(!record||record.slot!==slot||record.year>run.nam)return;
+  if(run.destroyedSects?.some?.(x=>x.slot===slot&&x.year>=record.year)){delete dir[site.key];return}
+  // Called only on first creation of a fresh, empty seat cave. Never merge
+  // into a pre-existing cave or restore a stockpile or a formation fund.
+  if(dp.linhDien?.length||Object.keys(dp.kho||{}).length||dp.pond||dp.coop||dp.brew)return;
+  const elapsed=run.nam-record.year,patch={};
+  for(const k of ['storageLevel','fieldLevel','extraStorageSlots'])
+    if(Number.isSafeInteger(record[k])&&record[k]>0)patch[k]=record[k];
+  if(record.teleportPaid)patch.teleportPaid=record.teleportPaid;
+  for(const k of ['pond','coop','brew']){
+    const n=record.zones?.[k];
+    if(Number.isInteger(n)&&n>0&&n<=32)patch[k]=Array(n).fill(null);
+  }
+  patch.linhDien=record.crops.filter(b=>ctx.content.items.has(b.item))
+    .map(b=>({...b,...Number.isFinite(b.sownAt)&&{sownAt:b.sownAt+elapsed},chinNam:b.chinNam+elapsed}));
+  if(patch.brew)record.brews.forEach((b,i)=>{
+    if(b&&i<patch.brew.length&&ctx.content.brewRecipes.has(b.recipe))
+      patch.brew[i]={...b,readyAt:b.readyAt+elapsed};
+  });
+  Object.assign(dp,patch);
+  delete dir[site.key];
+  if(!Object.keys(dir).length)delete run.modData[ID].sectSites;
+  tt.core.index.log(ctx,'Đã mở lại động phủ tông môn và khôi phục các nâng cấp đã mua. Cây trồng và các mẻ đang ủ tiếp tục từ lúc dừng.','system',undefined,{group:'nha',slot});
+}
+function qiSetupEvacuation(handle){
+  if(handle.options?.sect_cave===false)return;
+  const path='core/admin/seat_cave',reg='core/admin/regime',L=tt.core.index;
+  if(!qiSectHooks(handle,[[path,'releaseSeatCave','ensureSeatCave'],[reg,'resolvePlot']])||
+     !['estateLeftovers','storageHasRoom','khoSucChua','seatOwnerAt','dongPhuTai','clanAdmin'].every(k=>typeof L[k]==='function'))return;
+  const removed=new WeakSet();
+  handle.patch(reg,'resolvePlot',original=>function(ctx,key,how){
+    const st=ctx?.run?.admin?.[key];
+    if(!live||!qiEvacReady||ctx?.readOnly||ctx?.run?.ketThuc||!qiSectLeader(st)||!st.plot||
+       (how!=='vang'&&how!=='tran_thua'))return original.apply(this,arguments);
+    removed.add(st);
+    try{return original.apply(this,arguments)}finally{removed.delete(st)}
+  });
+  handle.patch(path,'releaseSeatCave',original=>function(ctx,key,st){
+    if(!live||!qiEvacReady||!removed.has(st)||ctx.readOnly||ctx.run.ketThuc||ctx.run.admin?.[key]!==st)
+      return original.apply(this,arguments);
+    const plan=safe('kế hoạch trả vật phẩm',()=>qiEvacPlan(ctx,key,st));
+    if(!plan)return original.apply(this,arguments);
+    const old=st.seatCave;
+    if(plan.residual)st.seatCave=plan.residual;
+    let result;
+    try{result=original.apply(this,arguments)}
+    finally{if(plan.residual&&st.seatCave===plan.residual)st.seatCave=old}
+    if(st.seatCave)return result;
+    if(plan.dest)Object.assign(plan.dest.kho,plan.stock);
+    const data=((ctx.run.modData??={})[ID]??={});
+    (data.sectSites??={})[key]=plan.record;
+    safe('thông báo trả vật phẩm',()=>{
+      const where=plan.home&&(L.tenNoi?.(ctx,ctx.run,plan.home)||ctx.world.info(plan.home)?.ten);
+      const text=plan.count?plan.count+' vật phẩm đã chuyển đến '+(where||'phủ đệ của ngươi')+'. '+
+        (plan.left?plan.left+' vật phẩm còn dư đã trả về túi đồ. ':''):'Hãy kiểm tra vật phẩm trả về trong túi đồ. ';
+      L.log(ctx,'Động phủ tông môn · '+text+'Giành lại ngôi tại đây để dùng lại các công trình đã mua.','system',undefined,{group:'nha',slot:plan.slot});
+    });
+    return result;
+  });
+  handle.patch(path,'ensureSeatCave',original=>function(ctx,slot){
+    if(!live||!qiEvacReady||ctx?.readOnly||!ctx?.run?.modData?.[ID]?.sectSites||ctx.run.ketThuc)
+      return original.apply(this,arguments);
+    const existed=tt.core.index.dongPhuTai(ctx,slot);
+    const dp=original.apply(this,arguments);
+    if(dp&&!existed)safe('mở lại động phủ tông môn',()=>qiRestoreSite(ctx,slot,dp));
+    return dp;
+  });
+  qiEvacReady=true;
+  handle.log?.('Tông Chủ · Đã bật chuyển vật phẩm về phủ khi bị phế');
+}
+
+// Snapshot of the selected council. Never advance a year, meet a virtual
+// seat, call an action or write to the run while painting this panel.
+function qiTrustData(ctx,key){
+  const run=ctx?.run,st=run?.admin?.[key],L=tt.core.index;
+  if(!st||!['sect','clan'].includes(st.kind)||!L.councilMembers||!L.trust)return;
+  const A=tt.core['balance/admin']||L.adminBalance||{},S=tt.core['balance/social']||{};
+  const social=tt.core['character/place_social'],kin=tt.core['admin/kin'];
+  const {kind,role}=st,clan=kind==='clan',head=role!=='ancestor';
+  // In 0.3.4b policies still affected an ancestor. Later versions
+  // introduced shiftCouncilMood and skip ordinary affinity changes.
+  const applyPolicy=head||typeof L.shiftCouncilMood!=='function';
+  const ids=L.councilMembers(ctx,key),{yes,total}=L.trust(ctx,key),threshold=A.TRUST_AFFINITY??50;
+  const signed=v=>v>0?'+'+v:String(v),label={power:'Thế lực',wealth:'Tài nguyên',defense:'Phòng thủ',prestige:'Uy danh'};
+  if(clan)Object.assign(label,{power:'Nhân đinh',wealth:'Gia sản',defense:'Phòng hộ',prestige:'Danh vọng'});
+  const term=st.termStart??st.since,bonus=st.depositBonus?.term===term?st.depositBonus:null;
+  const cap=A.DEPOSIT_CAP??5,given=bonus?.given??0,spent=bonus?.stones??0;
+  const step=(A.DEPOSIT_STEP??0.1)*L.standardUpkeep(ctx,key);
+  // The native award uses floor(stones / step). Round only the final
+  // integer payment. For a clan, even a single step can be fractional.
+  let cost=given>=cap?0:Math.max(0,Math.ceil(cap*step-spent));
+  if(given<cap&&step>0){
+    if(cost>0&&Math.floor((spent+cost-1)/step)>=cap)cost--;
+    if(Math.floor((spent+cost)/step)<cap)cost++;
+  }
+  const block=head?L.actBlock(ctx,key,st):L.placeBlock(ctx,key,st);
+  const deposit={cap,given,step,spent,cost,block:block||null,balance:run.nhanVat.linhThach};
+
+  // Use the game's policy tables. Only descendants receive shrine and
+  // lineage effects. Guests and partners still get council-wide bonuses.
+  const policies=[],effects=[],groups={all:'cho tất cả',adult:'cho hậu duệ trưởng thành',legit:'cho dòng chính',cadet:'cho các chi khác'};
+  const definitions=L.kindOf(st).policies;
+  for(const [k,def] of Object.entries(definitions)){
+    if(!applyPolicy||(!def.affinity&&!def.group))continue;
+    const level=L.policyLevel(st,k),name=L.policyLevelLabel(st,k,level)||L.policyName(st,k);
+    const delta=def.affinity?.[level]??0,impact=[];
+    if(def.affinity){
+      effects.push({name,amount:delta,group:'base'});
+      impact.push(signed(delta));
+    }
+    for(const [group,values] of Object.entries(def.group||{})){
+      const amount=values[level]??0;
+      effects.push({name,amount,group});
+      impact.push(signed(amount)+' '+groups[group]);
+    }
+    const trade=[];
+    for(const [prop,what] of [['upkeep','bổng lộc'],['income','thu nhập']]){
+      const mult=def[prop]?.[level];
+      if(Number.isFinite(mult)&&mult!==1)trade.push(signed(Math.round((mult-1)*100))+'% '+what);
+    }
+    for(const [stat,values] of Object.entries(def.stat||{})){
+      const n=values[level];
+      if(n)trade.push(signed(n)+' '+(label[stat]||stat)+' mục tiêu');
+    }
+    policies.push(L.policyName(st,k)+' · '+name+' '+impact.join(', ')+(trade.length?' ('+trade.join(', ')+')':''));
+  }
+  if(!applyPolicy)policies.push('Lão Tổ · Tạm ngưng tác động của chính sách thông thường lên hảo cảm');
+  const shrine=clan?(st.works?.shrine?.level??0)*(A.SHRINE_AFFINITY??1):0;
+  const issued=st.goodsIssued?.term===term&&st.goodsIssued?.n>0?(A.GOODS_ISSUE_AFFINITY??1):0;
+  if(shrine)policies.push('Gia từ '+signed(shrine)+' cho hậu duệ');
+  if(issued)policies.push('Phát vật phẩm kỳ này '+signed(issued)+' cho tất cả');
+  const family=new Set(clan?L.kinMembers(ctx):[]);
+  const overall=applyPolicy?L.policyAffinity(st):0;
+  const policyFor=(id,npc)=>{
+    const child=family.has(id)&&kin.isPlayerKid(npc),legit=child&&kin.isLegit(ctx,id);
+    const active={base:true,all:true,adult:child&&L.ageOf(ctx,id)>=(A.CLAN_ADULT_AGE??16),legit,cadet:child&&!legit};
+    const changes=effects.filter(e=>e.amount&&active[e.group]);
+    // Match closeTerm's individual caps, including a shrine before a
+    // negative group effect and any goods issued after those effects.
+    let after=npc.haoCam,clipped=false;
+    const add=d=>{
+      if(!d)return;
+      const raw=after+d;
+      after=Math.min(100,Math.max(-100,raw));
+      if(raw!==after)clipped=true;
+    };
+    add(overall);
+    if(child)add(shrine);
+    for(const group of ['all','adult','legit','cadet'])
+      add(changes.reduce((sum,e)=>e.group===group?sum+e.amount:sum,0));
+    add(issued);
+    const lines=changes.filter(e=>e.group==='base').map(e=>e.name+' '+signed(e.amount));
+    if(child&&shrine)lines.push('Gia từ '+signed(shrine));
+    for(const group of ['all','adult','legit','cadet'])
+      for(const e of changes)if(e.group===group)lines.push(e.name+' '+signed(e.amount));
+    if(issued)lines.push('Vật phẩm '+signed(issued));
+    if(clipped)lines.push('đã áp dụng giới hạn hảo cảm');
+    return {policy:+(after-npc.haoCam).toFixed(6),details:lines.join(' · ')};
+  };
+
+  // giftChoices computes room independently from its item rows. The
+  // private, empty pouch skips hundreds of item previews per voter.
+  const gifts={...ctx,readOnly:true,run:{...run,nhanVat:{...run.nhanVat,tuiDo:{}}},readCache:new Map(),sharedCache:new Map()};
+  const schools=L.playerSchools?.(ctx),difficulty=tt.core['balance/difficulty']?.DIFFICULTY?.affinity??1;
+  const socialFor=(id,npc)=>{
+    const loc={kind:'npc',id},resolved=L.resolvePerson(ctx,loc);
+    const refusal=tt.core['character/house_reception']?.houseRefusal?.(ctx,resolved);
+    const gift=L.giftChoices(gifts,loc);
+    if(!gift||refusal||social?.isMinor?.(ctx,resolved))
+      return {giftRoom:null,giftCeiling:null,pointers:refusal||'Không khả dụng'};
+    const giftRoom=gift?.room??null;
+    const giftCeiling=gift&&L.isUnfamiliarBond(npc)?(S.SOCIAL_GIFT_CEIL??40):null;
+    const debate=L.debateStatus(ctx,{realm:npc.canhGioi,foe:false,lastDebateYear:npc.lastDebateYear});
+    let pointers='Không khả dụng',lesson;
+    if(debate){
+      const mode=debate.kind,title={down:'Chỉ điểm',even:'Luận đạo',up:'Thỉnh giáo'}[mode];
+      const min=mode==='up'?(S.DEBATE_MIN_AFFINITY_UP??10):mode==='even'?(S.DEBATE_MIN_AFFINITY_EVEN??3):0;
+      const raw=S.DEBATE_AFFINITY?.[mode]??{down:6,even:3,up:2}[mode];
+      const gain=+(Math.min(100-npc.haoCam,Math.max(1,Math.round(raw*difficulty)))).toFixed(2);
+      const school=social?.schoolOf?.(ctx,id,npc);
+      const why=debate.blocked?'đợi '+Math.ceil(debate.blocked.years*10)/10+' năm':
+        L.standingOfPerson(ctx,resolved).standing!=='ok'?'bị từ chối':
+        school&&L.schoolPair?.(ctx,school,schools)?.level==='khac'?'trường phái tương khắc':
+        npc.haoCam<min?'cần đạt '+min+' hảo cảm trước':gain<=0?'hảo cảm đã tối đa':'';
+      if(!why)lesson={title,gain};
+      pointers=title+(why?' · '+why:' +'+gain+' · '+(S.DEBATE_YEARS??0.5)+' năm');
+    }
+    return {giftRoom,giftCeiling,pointers,lesson};
+  };
+  const seats=new Map(Object.entries(run.factionSeats?.[key]||{}).map(([seat,id])=>[id,seat.split('.')[0]]));
+  const rows=ids.map(id=>{
+    const npc=run.npc[id],favor=npc.haoCam,seat=seats.get(id);
+    const rank=seat&&['guardian','vice_leader','elder'].includes(seat)?
+      L.rankTitle(ctx,key,seat,npc.gioiTinh||'nam',npc):
+      tt.core['admin/view']?.personTag?.(ctx,key,st,id);
+    const where=L.npcLocation(ctx,npc);
+    const away=where&&where!==run.viTri?'Tại '+L.tenNoi(ctx,run,where):null;
+    return {id,name:L.personName(npc),rank:rank||(clan?'Tộc nhân':'Trưởng lão'),favor,votes:favor>=threshold,
+      ...socialFor(id,npc),away,...policyFor(id,npc)};
+  });
+  return {yes,total,needed:Math.floor(total/2)+1,threshold,kind,role,year:run.nam,
+    nextCouncil:st.councilNext,selfSect:!!L.isSelfSect(ctx,key),
+    crises:L.crisisStats(ctx,key,st).map(k=>label[k]||k),lowStreak:st.lowStreak??0,
+    regent:!!st.regent,plot:!!st.plot,deadline:st.plot?.deadline??null,deposit,rows,policies};
+}
+
+// Trust is a headcount. Keep amounts and eligibility in the same units as the game.
+function qiTrustCost(d,gain) {
+  const target=d.given+Math.ceil(gain);
+  let cost=Math.ceil(target*d.step-d.spent);
+  if(cost>0&&Math.floor((d.spent+cost-1)/d.step)>=target)cost--;
+  if(Math.floor((d.spent+cost)/d.step)<target)cost++;
+  return cost;
+}
+function qiVoteProjection(data,amount) {
+  const d=data.deposit;
+  if(!Number.isSafeInteger(amount)||amount<=0||!(d.step>0))return;
+  const gain=Math.max(0,Math.min(d.cap,Math.floor((d.spent+amount)/d.step))-d.given);
+  const converts=data.rows.filter(r=>!r.votes&&r.favor+gain>=data.threshold);
+  return {gain,converts,yes:data.yes+converts.length};
+}
+function qiCouncilAttendance(st) {
+  const regular=(st.council?.matters||[]).filter(x=>!x.urgent);
+  const handled=regular.some(x=>x.chosen!==undefined&&!x.auto);
+  return {handled,open:regular.some(x=>x.chosen===undefined),missed:st.absentStreak||0};
+}
+function qiCouncilReminder(ctx,st,key){
+  return safe('tham dự nghị sự',()=>{
+    if(st.plot||tt.core.index.isSelfSect?.(ctx,key))return;
+    const a=qiCouncilAttendance(st);
+    const warning=st.regent?'Đang có người nhiếp chính. Hãy trở về và giải quyết một việc nghị sự.':
+      a.open&&!a.handled?'Trước khi bế quan lâu, hãy xử lý một việc nghị sự thường kỳ để khỏi bị tính là vắng mặt.':
+      a.missed&&!a.handled?'Số kỳ nghị sự vắng mặt liên tiếp · '+a.missed:null;
+    return warning&&tt.React.createElement('div',{className:'qi-prep-state'},warning);
+  });
+}
+function qiTrustRead(key){
+  return read((ctx,L)=>{
+    const s=ctx.run.admin?.[key];
+    if(!s||!['clan','sect'].includes(s.kind))return;
+    const d=qiTrustData(ctx,key);
+    if(!d||!d.total||d.total!==d.rows.length||d.yes!==d.rows.filter(r=>r.votes).length)return;
+    const a=qiCouncilAttendance(s),fund=s.treasury,stats=L.adminBalance||{};
+    const economics=safe('thu chi nghị sự',()=>{
+      const ledger=L.ledgerOf(ctx,key,s,true);
+      const head=ledger.expense.find(e=>e.stipend)?.amount;
+      const free=Math.min(L.freeDrawRoom(s),L.withdrawRoom(s));
+      const middle=s.kind==='sect'?L.ledgerOf(ctx,key,{...s,policies:{...s.policies,stipend:1}},true).net:undefined;
+      return {net:ledger.net,head,free,extra:Number.isFinite(middle)?middle-ledger.net:null};
+    });
+    const identity=qiTreasuryKey(ctx.run,key,s);
+    const stamp=JSON.stringify([identity,key,d.kind,d.role,s.termStart??s.since,s.councilNext,ctx.run.nam,ctx.run.viTri,
+      d.deposit.balance,d.deposit.step,d.deposit.spent,d.deposit.given,d.deposit.cap,d.threshold,d.rows.map(x=>[x.id,x.favor])]);
+    return {...d,key,identity,stamp,a,economics,fund,plotLimit:stats.PLOT_STREAK??2,missLimit:stats.ABSENT_REGENCY??3};
+  });
+}
+// Open exactly the contact card the game makes available here. A personCard
+// lookup by ID alone also resolves travelers, so it is not a proximity test.
+function qiVisitPossible(run){
+  return live&&run&&!run.ketThuc&&!run.tran&&!run.realmTrip&&run.oNoi&&run.oNoi===run.viTri&&
+    (!run.active||run.active.waiting?.kind==='quan_ly')&&!!tt.src['hud/people/NpcCard']?.NpcCard;
+}
+function qiVoterContacts(key){
+  const contacts=new Map(),run=tt.state().run;
+  if(!qiVisitPossible(run))return contacts;
+  return safe('địa điểm của người bỏ phiếu',()=>{
+    const g=tt.game;
+    const {voters,sect,near}=read((ctx,L)=>{
+      const voters=new Set(L.councilMembers(ctx,key).filter(id=>{
+        const n=ctx.run.npc[id];return n?.song&&L.npcLocation(ctx,n)===ctx.run.viTri;
+      }));
+      const sect=L.ownSect?.(ctx);
+      const people=!run.subPlace&&L.peopleAt?.(ctx,run.viTri);
+      const near=[...(people?.rows||[]),...(people?.guests||[])].flatMap(x=>
+        x.locator?.kind==='npc'&&!x.refusal?[x.locator.id]:[]);
+      return {voters,sect,near};
+    });
+    const add=(id,consorts)=>{if(id&&voters.has(id))contacts.set(id,{id,consorts})};
+    if(run.subPlace?.kind==='manor'){
+      const manor=g.manorView?.();
+      if(manor&&manor.faction===run.subPlace.faction){
+        for(const x of manor.members||[])if(!x.self&&!x.refusal)add(x.npcId,run.active?undefined:manor.consorts);
+      }
+    }else if(!run.subPlace){
+      for(const id of near)add(id);
+      if(sect&&typeof g.staffView==='function'){
+        const staff=g.staffView(sect);
+        if(staff&&!staff.destroyed)for(const x of staff.rows||[])if(!x.self)add(x.meetId);
+      }
+    }
+    return contacts;
+  },new Map());
+}
+// The native popup is a React portal. Its anchor stays in the game tree,
+// outside the meter button so tapping a command cannot reopen the ledger.
+function QiVoterMenu({view,done,child}){
+  const R=tt.React,h=R.createElement,Card=tt.src['hud/people/NpcCard']?.NpcCard;
+  const [target,setTarget]=R.useState(null);
+  const anchor=R.useRef(null),latest=R.useRef(null),pending=R.useRef(false);
+  latest.current={view,done};
+  function show(back){
+    const now=latest.current;
+    if(!anchor.current?.isConnected||!live||!now?.view||now.view.key!==view.key)return;
+    if(back){
+      const r=tt.state().run;
+      if(!r||r.ketThuc||r.tran||r.active&&r.active.waiting?.kind!=='quan_ly'||!r.admin?.[view.key]||
+         document.querySelector('.hud-man-xac-nhan,dialog[open].qi-popup'))return;
+    }
+    safe('cửa sổ tín nhiệm',()=>qiTrustOpen(now.view,now.done,visit,back));
+  }
+  function visit(id,dialog,button){
+    if(!dialog.open||pending.current||!anchor.current?.isConnected)return;
+    const contact=qiVoterContacts(view.key).get(id);
+    if(!contact||!Card||!safe('kiểm tra người bỏ phiếu',()=>tt.game.personCard({kind:'npc',id})?.person?.npcId===id))return false;
+    const back={id,offset:button.getBoundingClientRect().top-dialog.getBoundingClientRect().top,scroll:dialog.scrollTop};
+    pending.current=true;
+    dialog.addEventListener('close',()=>{
+      pending.current=false;
+      if(!anchor.current?.isConnected)return;
+      const fresh=qiVoterContacts(view.key).get(id);
+      if(!fresh){show(back);return}
+      setTarget({id,loc:{kind:'npc',id},back});
+    },{once:true});
+    dialog.close();
+    return true;
+  }
+  function leave(e){
+    if(!target||pending.current)return;
+    pending.current=true;setTarget(null);
+    // Explicit close returns to the same person. Story, combat and
+    // Connections transitions keep control of the next screen.
+    const restore=e?.currentTarget?.classList?.contains('ppl-close')||e?.key==='Escape'||e==='return';
+    requestAnimationFrame(()=>{pending.current=false;if(restore)show(target.back)});
+  }
+  const current=target&&safe('gặp người bỏ phiếu',()=>qiVoterContacts(view.key).get(target.id));
+  const visitable=!!current;
+  R.useEffect(()=>{
+    if(!target)return;
+    if(!visitable){leave('return');return}
+    const esc=e=>{
+      if(e.key!=='Escape'||e.defaultPrevented||e.target?.matches?.('input,textarea')||
+        document.querySelector('.hud-man-xac-nhan, .ui-select[aria-expanded=true]')||
+        !document.querySelector('.ppl-card-pop')||document.querySelector('.ui-popup:last-of-type:not(.ppl-card-pop)'))return;
+      e.preventDefault();e.stopPropagation();leave(e);
+    };
+    window.addEventListener('keydown',esc,true);
+    return ()=>window.removeEventListener('keydown',esc,true);
+  },[target,visitable]);
+  return h(R.Fragment,null,
+    h('button',{type:'button',className:'qi-trust-open',ref:anchor,
+      'aria-label':'Tín nhiệm '+view.trust.yes+'/'+view.trust.total+' · Xem người bỏ phiếu và đóng góp',
+      'aria-haspopup':'dialog',onClick:()=>show()},child,h('span',{'aria-hidden':true},'›')),
+    visitable&&Card&&h(Card,{key:target.id,loc:target.loc,canOpenStory:false,consorts:current.consorts,
+      qiTrustKey:view.key,onClose:leave}));
+}
+// Decorate only contacts opened from Trust. Native action handlers, costs,
+// restrictions, gift quantities and action results remain intact.
+function qiLabelVoterCard(handle){
+  const path='hud/people/NpcCard',R=tt.React;
+  if(!handle.patchable('hud/').some(f=>f.path===path&&f.names.includes('NpcCard')))return;
+  handle.patch(path,'NpcCard',base=>function(props){
+    const tree=base.apply(this,arguments);
+    if(!live||!props?.qiTrustKey||!tree)return tree;
+    return safe('tình trạng người bỏ phiếu',()=>{
+      const result=read((ctx,L)=>{
+        const key=props.qiTrustKey,id=props.loc.id,n=ctx.run.npc[id];
+        if(!n||!ctx.run.admin?.[key]||!L.councilMembers(ctx,key).includes(id))return;
+        const t=L.trust(ctx,key),gap=(tt.core['balance/admin']?.TRUST_AFFINITY??L.adminBalance?.TRUST_AFFINITY??50)-n.haoCam;
+        return 'Hảo cảm '+rounded(n.haoCam,3)+' · '+(gap>0?'Thiếu '+rounded(gap,3):'Ủng hộ')+' · Tín nhiệm\u00a0'+t.yes+'/'+t.total;
+      });
+      function walk(el){
+        if(Array.isArray(el))return el.map(walk);
+        if(!R.isValidElement(el))return el;
+        const {className,children}=el.props;
+        if(className==='ppl-card-pop'&&el.props.onClose===props.onClose)
+          return R.cloneElement(el,{onClose:()=>props.onClose('return'),children:walk(children)});
+        if(className==='ppl-close')return R.cloneElement(el,{},'Trở lại Tín nhiệm');
+        if(className==='ppl-card-info'&&result)return R.cloneElement(el,{},children,
+          R.createElement('b',{role:'status',className:'qi-v-live'},result));
+        if(!children||typeof children!=='object')return el;
+        return R.cloneElement(el,{children:walk(children)});
+      }
+      return walk(tree);
+    },tree);
+  });
+}
+
+function qiTrustOpen(view,done,visit,back){
+  const fmt=n=>Math.floor(n).toLocaleString('vi-VN'),signed=n=>(n>0?'+':'')+rounded(n,2);
+  const open=qiTrustRead(view.key);
+  if(!open||open.kind!==view.kind){qiModal('Tín nhiệm',host=>qiNode(host,'div','qi-v-detail','Dữ liệu nghị sự đã thay đổi. Hãy mở lại màn hình quản lý.'));return}
+  qiModal(view.name,(host,dialog)=>{
+    dialog.classList.add('qi-vote-pop');
+    const node=qiNode,btn=qiButton;
+    let tab='Phiếu',receipt='',failed=false,guard=false;
+    function paint(data){
+      host.replaceChildren();
+      if(!data||data.identity!==open.identity||data.kind!==open.kind){
+        node(host,'p','qi-v-danger','Hội đồng đã thay đổi. Hãy mở lại mục Tín nhiệm.');return;
+      }
+      const d=data.deposit,clan=data.kind==='clan',a=data.a;
+      const warn=data.plot||data.regent||data.lowStreak>0||data.crises?.length;
+      const lead=data.yes-data.needed;
+      const count=node(host,'div','qi-v-count');
+      const score=node(count,'div','qi-v-score');
+      node(score,'b',lead<0?'qi-v-danger':'qi-v-good',data.yes+' / '+data.total);
+      node(score,'span','',lead<0?(-lead)+' phiếu còn thiếu để quá bán':lead===0?'Vừa đủ quá bán':lead+' phiếu dư so với mức quá bán');
+      node(count,'span','qi-v-year',Number.isFinite(data.nextCouncil)?'Nghị sự năm '+Math.floor(data.nextCouncil):'Nghị sự');
+      const bar=node(host,'div','qi-v-bar');bar.setAttribute('aria-hidden','true');
+      bar.style.setProperty('--qy',(100*data.yes/data.total)+'%');
+      bar.style.setProperty('--qm',(100*data.needed/data.total)+'%');
+      const brief=node(host,'div','qi-v-brief');
+      node(brief,'span','',data.threshold+' hảo cảm để được ủng hộ');
+      node(brief,'span','',data.needed+' phiếu để quá bán');
+      if(data.plot)node(host,'div','qi-v-alert','Đang có âm mưu. Hãy về trụ sở đối mặt với các trưởng lão'+(data.deadline?' trước năm '+Math.floor(data.deadline):'')+'. Chỉ tăng tín nhiệm thì không ngăn được âm mưu.');
+      else if(!clan&&data.role==='head'&&!data.selfSect&&warn)node(host,'div','qi-v-alert',data.regent?'Đang có người nhiếp chính. Hãy trở về và giải quyết một việc nghị sự.':'Hãy xem nguy cơ mất ngôi trước kỳ nghị sự tới.');
+      const tabs=node(host,'div','qi-v-tabs');
+      const content=node(host,'div','qi-v-body');
+      for(const label of ['Phiếu','Đóng góp',clan?'Thu chi':'Ngôi vị và chi phí']){
+        const el=btn(tabs,label,()=>{tab=label;paint(data);dialog.scrollTop=0},'qi-v-tab');
+        el.setAttribute('aria-pressed',String(tab===label));
+      }
+      const detail=(t,k='')=>node(content,'div','qi-v-detail '+k,t);
+      const title=t=>node(content,'div','qi-v-heading',t);
+      if(tab==='Phiếu'){
+        const contacts=qiVoterContacts(data.key);
+        const sorted=[...data.rows].sort((a,b)=>a.favor-b.favor||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+        const head=node(content,'div','qi-v-key');
+        node(head,'span','',contacts.size?'Chạm tên để tương tác':'Người bỏ phiếu');
+        node(head,'span','','H.cảm ↑');
+        node(head,'span','','Phiếu');
+        node(head,'span','','Chi tiết');
+        let focus;
+        const list=rows=>{
+          for(const x of rows){
+            const risk=x.votes&&(x.favor<data.threshold+5||x.favor+x.policy<data.threshold);
+            const can=contacts.has(x.id);
+            const row=node(content,'div','qi-v-person'+(can?' qi-v-near':''));
+            const line=btn(row,'',()=>{
+              if(!can){toggle();return}
+              if(visit(x.id,dialog,line)===false){
+                if(!body.querySelector('.qi-v-danger'))node(body,'div','qi-v-danger','Không thể gặp. Hãy mở lại mục Tín nhiệm để kiểm tra vị trí.');
+                if(body.hidden)toggle();
+              }
+            },'qi-v-primary');
+            const who=node(line,'span','qi-v-who');
+            node(who,'b','',x.name);
+            node(who,'span','',[x.rank,!can?(x.away?'Đi xa':'Không thể gặp'):''].filter(Boolean).join(' · '));
+            node(line,'b','qi-v-num',String(rounded(x.favor,4)));
+            const state=x.votes?(risk?'Dễ mất':'Ủng hộ'):'Thiếu '+rounded(data.threshold-x.favor,3);
+            node(line,'span','qi-v-state '+(risk?'qi-v-amber':x.votes?'qi-v-good':'qi-v-danger'),state);
+            line.setAttribute('aria-label',x.name+' · '+x.favor+' hảo cảm · '+state+(can?' · Tương tác':' · Không thể gặp, xem chi tiết'));
+            if(can)line.setAttribute('aria-haspopup','dialog');
+            if(back?.id===x.id)focus=line;
+            const info=btn(row,'',toggle,'qi-v-info');
+            node(info,'span').setAttribute('aria-hidden','true');
+            info.setAttribute('aria-label','Chi tiết về '+x.name);
+            const body=node(row,'div','qi-v-extra');
+            body.hidden=true;
+            body.id='qi-voter-'+content.childElementCount;
+            const toggles=can?[info]:[info,line];
+            for(const el of toggles){
+              el.setAttribute('aria-expanded','false');
+              el.setAttribute('aria-controls',body.id);
+            }
+            function toggle(){
+              body.hidden=!body.hidden;
+              for(const el of toggles)el.setAttribute('aria-expanded',String(!body.hidden));
+              if(!body.hidden){
+                const extra=body.getBoundingClientRect().bottom-dialog.getBoundingClientRect().bottom+8;
+                const space=line.getBoundingClientRect().top-dialog.querySelector('.qi-popup-head').getBoundingClientRect().bottom-2;
+                if(extra>0&&space>0)dialog.scrollTop+=Math.min(extra,space);
+              }
+            }
+            const tip=t=>node(body,'div','',t);
+            if(x.away)tip(x.away);
+            if(risk)tip('Giảm '+(Math.floor(x.favor-data.threshold)+1)+' hảo cảm sẽ mất phiếu này.');
+            if(x.favor>=100)tip('Hảo cảm đã tối đa.');
+            else if(x.giftCeiling&&x.favor>=x.giftCeiling)tip('Hảo cảm nhờ trò chuyện và tặng quà đã đạt giới hạn '+x.giftCeiling+'.');
+            else if(Number.isFinite(x.giftRoom))tip('Quà tặng năm nay · tối đa +'+rounded(Math.min(x.giftRoom,100-x.favor),2)+(x.giftCeiling?' · Trò chuyện và tặng quà chỉ tăng đến '+x.giftCeiling+'.':''));
+            else if(x.giftCeiling)tip('Trò chuyện và tặng quà chỉ tăng đến '+x.giftCeiling+'.');
+            if(x.pointers&&x.favor<100)tip(x.pointers);
+            if(Number.isFinite(x.policy))tip('Chính sách cuối kỳ · '+signed(x.policy)+' hảo cảm'+(x.details?' · '+x.details:''));
+            if(!x.votes&&d.cap>d.given&&!d.block&&data.role==='head'){
+              const need=data.threshold-x.favor,n=d.cap-d.given;
+              const gift=Math.min(need,x.giftRoom||0);
+              const rest=need-gift-(x.lesson?.gain||0);
+              if(need<=n)tip('Bỏ vào kho '+qiTrustCost(d,need)+' linh thạch sẽ giành được phiếu này.');
+              else if(can&&x.lesson&&rest<=n){
+                const steps=[];
+                if(gift)steps.push('Tặng quà +'+rounded(gift,2));
+                if(need>gift)steps.push(x.lesson.title+' +'+x.lesson.gain);
+                if(rest>0)steps.push('Bỏ vào kho '+qiTrustCost(d,rest)+' linh thạch');
+                tip('Gợi ý · '+steps.join(' → ')+'. Kiểm tra lại sau khi thời gian trôi qua.');
+              }else tip('Dù đóng góp tối đa vẫn còn thiếu '+rounded(need-n,2)+' hảo cảm.');
+            }
+          }
+        };
+        list(sorted);
+        detail('Người đi xa vẫn bỏ phiếu. Chạm ⓘ để xem vị trí, giới hạn hảo cảm và ảnh hưởng của chính sách.');
+        if(back){
+          const pos=back;back=null;
+          requestAnimationFrame(()=>{
+            if(!dialog.open||!focus?.isConnected)return;
+            dialog.scrollTop=pos.scroll;
+            const visible=dialog.getBoundingClientRect(),row=focus.getBoundingClientRect();
+            const top=dialog.querySelector('.qi-popup-head').getBoundingClientRect().bottom;
+            if(row.top<top||row.bottom>visible.bottom-5)
+              dialog.scrollTop+=row.top-Math.max(top+2,Math.min(visible.top+pos.offset,visible.bottom-row.height-6));
+            focus.focus({preventScroll:true});
+            focus.classList.add('qi-v-return');
+            focus.addEventListener('blur',()=>focus.classList.remove('qi-v-return'),{once:true});
+          });
+        }
+      }else if(tab==='Đóng góp'){
+        if(receipt){const alert=node(content,'div',failed?'qi-v-alert':'qi-v-receipt',receipt);alert.setAttribute('role','status')}
+        title(clan?'Kho nhà':'Kho tông');
+        const row=node(content,'div','qi-v-brief');
+        node(row,'span','',fmt(d.balance)+' linh thạch đang có');
+        node(row,'span','','Đã dùng · '+d.given+'/'+d.cap);
+        if(d.block||data.role!=='head'||!data.identity||typeof tt.game.adminDeposit!=='function'){
+          detail(d.block||'Không thể bỏ linh thạch vào kho tại đây.','qi-v-danger');return;
+        }
+        if(d.given>=d.cap){detail('Kỳ này đã nhận đủ hảo cảm từ việc đóng góp. Hãy kiểm tra lại sau kỳ nghị sự tới.');return}
+        if(!(d.step>0&&Number.isSafeInteger(d.cost)&&d.cost>0)){detail('Hãy kiểm tra khoản đóng góp này trong mục Kho của game.');return}
+        const opts=[];
+        for(let g=d.given+1;g<=d.cap;g++){
+          const cost=qiTrustCost(d,g-d.given);
+          const q=qiVoteProjection(data,cost);
+          if(q&&q.gain===g-d.given)opts.push({...q,cost});
+        }
+        if(!opts.length){detail('Vào Kho để xem lại khoản đóng góp này.');return}
+        detail('Chọn mức tăng hảo cảm cho tất cả người bỏ phiếu. Số bên dưới là lượng linh thạch cần bỏ vào kho. Hảo cảm tối đa là 100.');
+        const choices=node(content,'div','qi-v-choices');
+        const quote=node(content,'div','qi-v-quote');quote.setAttribute('aria-live','polite');
+        const controls=node(content,'div','qi-v-ctls');
+        function choose(o){
+          const disabled=o.cost>d.balance;
+          choices.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(opts[i]===o)));
+          quote.replaceChildren();controls.replaceChildren();
+          node(quote,'b','','Tín nhiệm '+data.yes+'/'+data.total+' → '+o.yes+'/'+data.total);
+          node(quote,'div',o.converts.length?'qi-v-good':'qi-v-amber',o.converts.length?'Thêm người ủng hộ · '+o.converts.map(x=>x.name).join(', '):'Mức này không thêm phiếu.');
+          node(quote,'div','',disabled?'Còn thiếu '+fmt(o.cost-d.balance)+' linh thạch.':'Túi đồ sau khi góp · '+fmt(d.balance-o.cost));
+          const deposit=btn(controls,'Đóng góp '+fmt(o.cost)+' linh thạch',()=>{
+            if(disabled||guard)return;
+            controls.replaceChildren();
+            btn(controls,'Hủy',()=>choose(o),'qi-v-cancel');
+            btn(controls,'Xác nhận '+fmt(o.cost)+' linh thạch',()=>{
+              if(guard)return;
+              guard=true;
+              try{
+                const current=qiTrustRead(data.key);
+                if(!current||current.stamp!==data.stamp||current.deposit.block||current.deposit.balance<o.cost||
+                    qiVoteProjection(current,o.cost)?.gain!==o.gain){
+                  failed=true;receipt='Dữ liệu đã thay đổi. Hãy kiểm tra số mới trước khi đóng góp.';paint(current);return
+                }
+                tt.game.adminDeposit(o.cost,clan);
+                const after=qiTrustRead(data.key);
+                failed=!(after&&after.identity===current.identity&&after.deposit.balance===d.balance-o.cost&&
+                  after.deposit.spent===d.spent+o.cost&&after.deposit.given===d.given+o.gain);
+                receipt=failed?'Không xác minh được khoản đóng góp. Hãy kiểm tra kho trước khi thử lại.':
+                  'Đã góp '+fmt(o.cost)+' linh thạch · +'+o.gain+' hảo cảm · Tín nhiệm '+after.yes+'/'+after.total;
+                if(!failed)done?.();
+                paint(after);
+              }catch(e){content.replaceChildren();detail('Hãy kiểm tra kho trước khi thử lại.','qi-v-danger')}
+              finally{guard=false}
+            },'qi-v-pay');
+          },'qi-v-pay');
+          deposit.disabled=disabled;
+        }
+        for(const o of opts){
+          const b=btn(choices,'+'+o.gain,()=>choose(o),'qi-v-choice');
+          b.setAttribute('aria-label','+'+o.gain+' hảo cảm với '+o.cost+' linh thạch');
+          node(b,'span','',fmt(o.cost));
+        }
+        const fits=opts.filter(o=>o.cost<=d.balance);
+        choose(fits.find(o=>o.yes>=data.needed&&o.yes>data.yes)||fits.find(o=>o.yes>data.yes)||fits.at(-1)||opts[0]);
+        detail('Mỗi mức ghi số linh thạch tối thiểu cần góp trong kỳ này. Khi đã đạt giới hạn, góp thêm sẽ không tăng hảo cảm.');
+      }else{
+        title(clan?'Ngôi Gia Chủ':'Giữ ngôi');
+        if(data.role!=='head')detail('Ngươi đang là Lão Tổ. Chỉ người đứng đầu mới có thể bị hợp mưu phế truất.');
+        else if(clan||data.selfSect)detail((clan?'Gia tộc':'Tông môn do ngươi sáng lập')+' không bị các trưởng lão hợp mưu phế truất.');
+        else{
+          detail('Các trưởng lão chỉ có thể hợp mưu khi ngươi không được quá bán ủng hộ và có '+data.plotLimit+' kỳ nghị sự liên tiếp gặp khủng hoảng hoặc có người nhiếp chính. Phiếu hòa cũng bị tính là mất đa số.');
+          detail('Số kỳ liên tiếp · '+data.lowStreak+'/'+data.plotLimit+'   ·   '+(data.crises?.length?'Khủng hoảng về '+data.crises.join(', '):'Hiện không có khủng hoảng'));
+          detail((a.handled?'Ngươi đã xử lý một việc thường kỳ.':a.open?'Hãy xử lý một việc thường kỳ trong kỳ này.':'Không còn việc thường kỳ chờ xử lý.')+' Sau '+data.missLimit+' kỳ nghị sự vắng mặt, người khác có thể nhiếp chính. Số kỳ vắng liên tiếp · '+a.missed+'.');
+        }
+        title('Linh thạch');
+        const e=data.economics;
+        const pair=(label,val)=>{const line=node(content,'div','qi-v-pair');node(line,'span','',label);node(line,'b','',val)};
+        pair('Trong kho',fmt(data.fund));
+        if(e){
+          if(Number.isFinite(e.net))pair('Ước tính thu ròng mỗi năm',signed(Math.round(e.net)));
+          if(data.role==='head'&&Number.isFinite(e.head))pair('Bổng lộc năm nếu kho đủ',fmt(e.head));
+          if(data.role==='head'&&Number.isFinite(e.free))pair('Còn được rút không bị phạt',fmt(Math.max(0,e.free)));
+          if(e.extra!=null&&Math.abs(e.extra)>.01)detail('Mức bổng hiện tại '+(e.extra>0?'tốn thêm ':'tiết kiệm ')+rounded(Math.abs(e.extra),1)+' linh thạch mỗi năm so với mức vừa.');
+        }
+        detail('Phiếu dư giúp giữ đa số khi người ủng hộ rời đi hoặc giảm hảo cảm. Bổng lộc không tăng theo số phiếu.');
+        title('Ảnh hưởng của chính sách cuối kỳ');
+        for(const p of data.policies||[])detail(p);
+        detail('Chạm nút thông tin cạnh người bỏ phiếu để xem mức thay đổi riêng. Sự kiện, phần thưởng và thay đổi nhân sự có thể ảnh hưởng đến kết quả.');
+      }
+    }
+    paint(open);
+  });
+}
+function qiSetupTrust(handle){
+  const path='hud/screens/admin/AdminScreen',R=tt.React;
+  if(!handle.patchable('hud/').some(p=>p.path===path&&p.names.includes('AdminHead')))return;
+  safe('nhãn người bỏ phiếu',()=>qiLabelVoterCard(handle));
+  handle.patch(path,'AdminHead',base=>function(props){
+    const tree=base.apply(this,arguments),v=props.view;
+    if(!live||!v?.trust?.total||!['sect','clan'].includes(v.kind))return tree;
+    return safe('thanh tín nhiệm',()=>{
+      const children=tree.props.children;if(!Array.isArray(children))return tree;
+      return R.cloneElement(tree,{children:children.map(row=>{
+        if(row?.props?.className!=='ql-dong-dau'||!Array.isArray(row.props.children))return row;
+        return R.cloneElement(row,{children:row.props.children.map(el=>{
+          const child=el?.props?.children;
+          if(!child?.props?.className?.split?.(' ').includes('ql-tin'))return el;
+          return R.createElement(QiVoterMenu,{key:'qi-council-open:'+v.key,view:v,done:props.onDone,child});
+        })});
+      })});
+    },tree);
+  });
+}
+
+// Trust follows the actual council, not the list of people qualified for a job.
+// Match the game's IDs, never names. Only decorate the original controls.
+function qiSetupTrustBadges(handle){
+  const R=tt.React,h=R.createElement,L=tt.core.index,hooks=handle.patchable('hud/');
+  const staff=new WeakMap(),people=new WeakMap(),matters=new WeakMap(),views=new WeakMap();
+  function patch(screen,name,decorate){
+    const path='hud/screens/'+screen;
+    if(!hooks.some(file=>file.path===path&&file.names?.includes(name)))return;
+    handle.patch(path,name,base=>function(props){
+      const tree=base.apply(this,arguments);
+      return live&&tree?safe('tín nhiệm '+name,()=>decorate(tree,props),tree):tree;
+    });
+  }
+  // Check the live count against both the threshold and the displayed view.
+  // Omit projections on unknown rules, incomplete rosters or stale snapshots.
+  function tally(ctx,key,shown){
+    const threshold=L.adminBalance?.TRUST_AFFINITY;
+    const st=ctx.run.admin?.[key];
+    if(!Number.isFinite(threshold)||!['sect','clan'].includes(st?.kind))return;
+    const vote=L.trust(ctx,key),favor=new Map();
+    if(!vote?.total||shown&&(shown.total!==vote.total||shown.yes!==vote.yes))return;
+    let yes=0;
+    for(const id of L.councilMembers(ctx,key)){
+      const n=ctx.run.npc[id]?.haoCam;
+      if(!Number.isFinite(n)||favor.has(id))return;
+      favor.set(id,n);
+      if(n>=threshold)yes++;
+    }
+    if(yes!==vote.yes||favor.size!==vote.total)return;
+    return {threshold,favor,yes,total:vote.total};
+  }
+  function forView(view){
+    if(!view?.key||!view.trust?.total)return;
+    if(!views.has(view))views.set(view,read(ctx=>tally(ctx,view.key,view.trust)));
+    return views.get(view);
+  }
+  function label(text,tone,style={}){
+    const color=tone>0?'var(--ad-xanh,#26734c)':tone<0?'var(--chu-do,#8c321e)':'var(--muc-nhat,#655b48)';
+    return h('span',{className:'qi-voter',key:'qi-voter',style:{
+      display:'block',maxWidth:'100%',boxSizing:'border-box',whiteSpace:'normal',
+      overflowWrap:'anywhere',fontSize:'.79rem',lineHeight:1.35,fontWeight:600,
+      marginTop:3,color,...style}},text);
+  }
+  function marker(data,id){
+    if(!data.favor.has(id))return label('Không thuộc hội đồng',0);
+    const gap=data.threshold-data.favor.get(id);
+    if(gap<=0)return label('Tín nhiệm · Ủng hộ ('+rounded(data.favor.get(id),1)+')',1);
+    // Never round a fractional shortfall down to zero.
+    return label('Tín nhiệm · Cần +'+Math.ceil(gap)+' nữa',-1);
+  }
+  // Only the player's own sect exposes a player row. Verify the actual seat
+  // before attaching a badge, even when another sect has the same seat names.
+  patch('ManNhanSu','OrgChart',(tree,{view})=>{
+    if(!view?.player||view.destroyed||!view.rows?.length)return tree;
+    read(ctx=>{
+      const waiting=ctx.run.active?.waiting,key=L.ownSect(ctx);
+      if(!key||waiting?.kind!=='nhan_su'||L.canonKey(ctx,waiting.data.slot)!==key)return;
+      const data=tally(ctx,key);
+      if(!data)return;
+      for(const row of view.rows){
+        if(row.self||!row.seat)continue;
+        const id=L.seatHolder(ctx,key,row.seat);
+        if(row.npcId&&row.npcId!==id||row.meetId&&row.meetId!==id)continue;
+        if(id||row.meetSeat)staff.set(row,marker(data,id));
+      }
+    });
+    return tree;
+  });
+  patch('ManNhanSu','StaffCard',(tree,{row})=>{
+    const badge=staff.get(row),parts=tree.props.children;
+    return badge&&Array.isArray(parts)?R.cloneElement(tree,{},...parts,badge):tree;
+  });
+  // Use object identity as well as NPC IDs. A player can govern a clan and
+  // a sect at the same time, and the same NPC can have different roles.
+  patch('admin/AdminPeople','AdminPeople',(tree,{view})=>{
+    const data=forView(view);
+    if(!data)return tree;
+    const groups=[...(view.offices||[]).map(o=>o.options),view.sectHeir?.options,
+      view.expel,view.clan?.kids,view.ancestor?.heirOptions,view.ancestor?.deposeChoices];
+    for(const group of groups)for(const person of group||[]){
+      if(person?.id)people.set(person,data);
+    }
+    return tree;
+  });
+  patch('admin/AdminPeople','PersonLine',(tree,{p})=>{
+    const data=people.get(p);
+    return data?R.cloneElement(tree,{},tree.props.children,marker(data,p.id)):tree;
+  });
+  // Use the game's reported For / Against lists. Other effects, including
+  // petitions, event outcomes and term-end policies, are separate from votes.
+  patch('admin/AdminCouncil','AdminCouncil',(tree,{view})=>{
+    const data=forView(view);
+    if(data)for(const m of view.council?.matters||[])matters.set(m,data);
+    return tree;
+  });
+  function projection(choice,data){
+    const {votes,affinityFor,affinityAgainst}=choice;
+    if(!Array.isArray(votes?.for)||!Array.isArray(votes?.against)||
+       !Number.isFinite(affinityFor)||!Number.isFinite(affinityAgainst))return;
+    const {threshold,favor,yes,total}=data,seen=new Set();
+    let gained=0,lost=0;
+    for(const [group,delta] of [[votes.for,affinityFor],[votes.against,affinityAgainst]]){
+      for(const id of group){
+        if(!favor.has(id)||seen.has(id))return;
+        seen.add(id);
+        const before=favor.get(id),after=Math.max(-100,Math.min(100,before+delta));
+        if(before<threshold&&after>=threshold)gained++;
+        if(before>=threshold&&after<threshold)lost++;
+      }
+    }
+    if(!gained&&!lost)return;
+    const after=yes+gained-lost,majority=yes*2>total,next=after*2>total;
+    const parts=['Tín nhiệm theo phiếu',yes+'/'+total+' → '+after+'/'+total];
+    if(gained&&lost)parts.push(gained+' phiếu thêm, '+lost+' phiếu mất');
+    if(majority!==next)parts.push(next?'Đã quá bán':'Mất đa số');
+    return label(parts.join(' · '),after-yes,{borderInlineStart:'2px solid currentColor',paddingInlineStart:6});
+  }
+  patch('admin/AdminCouncil','OpenMatter',(tree,{m})=>{
+    const data=matters.get(m),parts=tree.props.children;
+    if(!data||m.urgent||m.pending||m.block||!Array.isArray(parts))return tree;
+    const choices=new Map(m.choices.map(c=>[String(c.index),c]));
+    function decorate(el){
+      if(Array.isArray(el))return el.map(decorate);
+      if(el?.type!=='button'||el.props.className!=='ql-lc'||el.props.disabled||el.key==null)return el;
+      const choice=choices.get(String(el.key));
+      const note=choice&&!choice.block&&projection(choice,data);
+      return note?R.cloneElement(el,{},el.props.children,note):el;
+    }
+    return R.cloneElement(tree,{children:decorate(parts)});
+  });
+}
+
+// A mansion transfer moves one physical store at a time. The linked total
+// already includes the destination and must never be used as the source.
+function qiSetupManorTransfer(handle){
+  const path='hud/screens/ManDongPhu',L=tt.core.index,R=tt.React,h=R.createElement;
+  if(!handle.patchable(path).some(x=>x.path===path&&x.names?.includes('StorageModal'))||
+    !['clanAdmin','dongPhuTai','khoSucChua','storageHasRoom','isItemLocked','matchItemFilter',
+      'vatSeMat','depositToStorage'].every(k=>typeof L[k]==='function'))return;
+  const stale='Kho đã thay đổi. Hãy kiểm tra các chồng vật phẩm và thử lại.';
+  function view(ctx,from){
+    const r=ctx.run,slot=r?.viTri,wait=r?.active?.waiting,nv=r?.nhanVat;
+    if(!live||!nv||r.ketThuc||r.tran||r.dev?.infinite||wait?.kind!=='kho_do'||wait.data?.store==='sect')return;
+    const clan=L.clanAdmin(ctx),st=clan?.st;
+    if(st?.kind!=='clan'||!['head','ancestor'].includes(st.role))return;
+    if(!st.seatCave?.kho||!st.seatSlot)return {block:'Hãy mở kho phủ đệ của gia tộc trước.'};
+    const group=qiStorageGroup(ctx),dest=group?.find(d=>d.slot===st.seatSlot&&d.dp===st.seatCave);
+    if(!dest)return slot===st.seatSlot?undefined:{block:'Chưa liên kết với phủ đệ. Hãy kiểm tra truyền tống trận ở cả hai động phủ, phạm vi, tình trạng vây hãm và phong ấn.'};
+    const sources=group.filter(d=>d!==dest).map(d=>({...d,
+      label:(d.slot===slot?'Tại đây · ':'')+d.name}));
+    sources.push({slot:'pouch',label:'Túi đồ'});
+    const src=sources.find(d=>d.slot===from)??sources[0],pouch=src.slot==='pouch';
+    const stock=pouch?nv.tuiDo:src.dp.kho,target=dest.dp.kho,cap=L.khoSucChua(dest.dp);
+    if(stock===target||!Number.isSafeInteger(cap)||cap<1)return;
+    const used=Object.keys(target).length,free=Math.max(0,cap-used);
+    const key=JSON.stringify([qiStorageKey(r,group),clan.key,src.slot,cap,used]);
+    const entries=[];
+    for(const [id,raw] of Object.entries(stock)){
+      const item=ctx.content.items.get(id),there=target[id]??0;
+      if(!item||!Number.isSafeInteger(raw)||raw<=0)continue;
+      const count=pouch?qiPouchLoose(ctx,id):raw;
+      if(!Number.isSafeInteger(count)||count<1)continue;
+      const retain=pouch?Number(qiReserveForSale(nv,id)||nv.fire?.id===id):qiReserveCount(r,src.dp,id,src.slot);
+      const note=pouch?'Giữ lại trong túi':'Giữ lại một món trong kho';
+      let maxQty=count-retain;
+      const locked=L.isItemLocked(nv,id);
+      let lockedReason=locked?'Vật phẩm đã khóa':maxQty<1?note:
+        !L.storageHasRoom(target,cap,id)?'Phủ đệ đã đầy. Chỉ có thể gộp vào chồng sẵn có.':
+        !Number.isSafeInteger(there)||there<0||!Number.isSafeInteger(there+maxQty)?'Số lượng không hợp lệ':undefined;
+      if(pouch&&!lockedReason&&L.vatSeMat(nv,ctx.content,id,maxQty)?.ids?.length){
+        // A spare copy may be safe even when the last container is not.
+        maxQty--;
+        if(!maxQty||L.vatSeMat(nv,ctx.content,id,maxQty)?.ids?.length)lockedReason='Hãy lấy hết đồ bên trong ra trước.';
+      }
+      const notes=['Phủ đệ ×'+there];
+      if(count>maxQty&&maxQty>0)notes.push(maxQty+' có thể chuyển · '+(retain?note:'Đang dùng vật chứa'));
+      entries.push({key:id,item,raw,count,there,maxQty,locked,lockedReason,notes});
+    }
+    return {key,src,dest,sources,pouch,stock,target,used,cap,free,entries};
+  }
+  const row=(e,qty)=>[e.key,e.raw,e.there,e.maxQty,qty];
+  function move(ctx,q){
+    const v=view(ctx,q.from);
+    if(!v||v.block||v.key!==q.key||!q.rows?.length||v.pouch&&q.rows.length!==1)return stale;
+    // Recheck the route, ownership, locks, reserve and both quantities
+    // against the live draft after the confirmation, before changing anything.
+    const byId=new Map(v.entries.map(e=>[e.key,e]));
+    let slots=v.free;
+    for(const [id,raw,there,max,qty] of q.rows){
+      const e=byId.get(id);
+      if(!e||e.lockedReason||e.raw!==raw||e.there!==there||e.maxQty!==max||
+        !Number.isSafeInteger(qty)||qty<1||qty>max||(!there&&--slots<0))return stale;
+      byId.delete(id);
+    }
+    if(v.pouch){
+      const [id,,,,qty]=q.rows[0];
+      if(L.vatSeMat(ctx.run.nhanVat,ctx.content,id,qty)?.ids?.length)return 'Hãy lấy hết đồ bên trong ra trước.';
+      return L.depositToStorage(ctx,v.target,v.cap,id,qty)||'';
+    }
+    // Direct store-to-store transfers never enter the pouch, trigger gain
+    // hooks, consume bag slots, alter a treasury or touch reserve settings.
+    for(const [id,raw,there,,qty] of q.rows){
+      v.target[id]=there+qty;
+      if(qty===raw)delete v.stock[id];else v.stock[id]=raw-qty;
+    }
+    return '';
+  }
+  let result;
+  handle.addAction('to_mansion',(ctx,q)=>{
+    if(live&&!ctx.readOnly&&Array.isArray(q?.rows)&&q.rows.every(a=>Array.isArray(a)&&a.length===5))
+      result=move(ctx,q);
+    return 'khong_tick';
+  });
+  handle.patch(path,'StorageModal',original=>function(props){
+    const base=original.apply(this,arguments),ready=R.useSyncExternalStore(watchEstate,()=>live);
+    const [from,source]=R.useState(''),[tab,choose]=R.useState(''),[msg,report]=R.useState('');
+    const busy=R.useRef(false);
+    if(!ready||!base?.props?.tabs||!props?.store||!props.run)return base;
+    return safe('thẻ phủ đệ',()=>{
+      const ctx={...tt.game.env,run:props.run,content:tt.content};
+      if(L.dongPhuTai(ctx,props.run.viTri)?.kho!==props.store)return base;
+      const v=view(ctx,from);
+      if(!v)return base;
+      const active=tab==='mansion',key='qi-mansion-'+(v.src?.slot??'offline');
+      const transfer={key,label:'→ Phủ đệ',entries:[],actionLabel:'Chuyển',quickAction:false,
+        defaultSort:'kind',maxLabel:'Tối đa',empty:'Không có gì để chuyển.'};
+      async function send(rows,summary){
+        if(busy.current||!rows.length)return;
+        busy.current=true;
+        try{
+          if(summary&&!await handle.ui.confirm({title:'Chuyển về phủ đệ?',text:summary,ok:'Chuyển'}))return;
+          result=undefined;
+          const q={from:v.src.slot,key:v.key,rows};
+          tt.game.modAction(ID,'to_mansion',q);
+          if(result){report(result);return}
+          const now=tt.state().run,read={...tt.game.env,run:now,content:tt.content};
+          const target=L.dongPhuTai(read,v.dest.slot)?.kho;
+          const origin=v.pouch?now.nhanVat.tuiDo:L.dongPhuTai(read,q.from)?.kho;
+          if(result!==''||!target||!origin||!rows.every(([id,raw,there,,n])=>
+            target[id]===there+n&&(origin[id]??0)===raw-n)){
+            report('Hãy kiểm tra cả hai kho trước khi thử lại.');return;
+          }
+          report('Đã chuyển '+rows.reduce((n,a)=>n+a[4],0)+' vật phẩm về phủ đệ.');
+        }catch{report('Chưa xác nhận được việc chuyển đồ. Hãy kiểm tra cả hai kho.')}
+        finally{busy.current=false}
+      }
+      if(v.block)transfer.custom=h('div',{className:'qi-mansion hud-phu'},v.block);
+      else{
+        const {src,dest,sources,entries,pouch,used,cap,free}=v;
+        transfer.entries=entries;
+        transfer.header=h('div',{className:'qi-mansion',style:{lineHeight:1.4,overflowWrap:'anywhere'}},
+          h('label',{style:{display:'flex',gap:6,alignItems:'center'}},'Từ',
+            h('select',{value:src.slot,'aria-label':'Nguồn chuyển đồ',style:{flex:1,minWidth:0,width:0,
+              font:'inherit',minHeight:34,color:'inherit',background:'var(--giay)',border:'1px solid var(--vien-hud)'},
+              onChange:e=>{source(e.target.value);report('')}},
+              ...sources.map(d=>h('option',{key:d.slot,value:d.slot},d.label)))),
+          h('div',{style:{color:'var(--ngoc-luc)',marginTop:3}},'→ ',dest.name,' · ',used,' / ',cap,' ô',
+            !free?' · Chỉ gộp':'',!pouch&&qiKeepOne(props.run,src.dp,src.slot)?' · Giữ 1':''),
+          msg&&h('div',{role:'status'},msg));
+        transfer.onAction=(e,qty)=>send([row(e,qty)]);
+        if(!pouch&&handle.ui?.confirm)transfer.footerStart=(filter,subset)=>{
+          const visible=entries.filter(e=>(!subset||subset.has(e.key))&&L.matchItemFilter(e.item,filter));
+          const allowed=visible.filter(e=>!e.lockedReason);
+          // Avoid choosing which new stacks get the last few slots by
+          // accident. The player can narrow the filter or send one at a time.
+          const merge=allowed.filter(e=>!e.there).length>free;
+          const picks=merge?allowed.filter(e=>e.there):allowed;
+          const n=picks.reduce((x,e)=>x+e.maxQty,0),left=visible.length-picks.length;
+          const summary=n+' vật phẩm trong '+picks.length+' chồng từ '+src.name+' đến '+dest.name+
+            '. Vật phẩm đã khóa và phần giữ lại vẫn ở đây.'+(left?' Bỏ qua '+left+' chồng.':'')+
+            (merge?' Chỉ có thể gộp vào chồng cùng loại. Hãy lọc hoặc chọn từng món cho các ô còn lại.':'');
+          return h('button',{type:'button',className:'nut-nho qi-mansion-bulk',disabled:!picks.length,
+            style:{minHeight:36},onClick:()=>send(picks.map(e=>row(e,e.maxQty)),summary)},
+            merge&&!picks.length?'Chọn ít hơn':merge?'Gộp chồng':'Gửi mục đang hiện');
+        };
+      }
+      const p=base.props;
+      return R.cloneElement(base,{tabs:[...p.tabs,transfer],tab:active?key:tab||p.tab,
+        onTabChange:id=>{choose(id===key?'mansion':id);report('');p.onTabChange?.(id)},
+        ...(active?{notice:null,headerActions:null,intro:null}:{})});
+    },base);
+  });
+}
+
+// Personnel is a location activity. Mirror the game's direct-open path only
+// on entry, leaving resumed encounters, staff contacts and Done to the game.
+function qiSetupRosterShortcut(handle) {
+  const path='core/encounter/director',id='ev.nhan_su_tong_mon',L=tt.core.index;
+  if(!qiSectHooks(handle,[[path,'chooseActivity']])||
+    !['choose','currentChoices','hasStaffUi','sectInfo'].every(k=>typeof L[k]==='function'))return;
+  // Match both authored and live choices, in any language. A requirement,
+  // price, confirmation, extra effect or third choice keeps the full menu.
+  function plain(choices){
+    if(!Array.isArray(choices)||choices.length!==2||!choices.every(c=>
+      typeof c?.text==='string'&&Array.isArray(c.effects)&&
+      Object.keys(c).every(k=>k==='text'||k==='effects')))return false;
+    const [open,leave]=choices,action=open.effects[0];
+    return !leave.effects.length&&open.effects.length===1&&
+      action?.mo_nhan_su===true&&Object.keys(action).length===1;
+  }
+  function eligible(ctx){
+    const r=ctx.run,a=r.active;
+    if(a?.id!==id||!a.taiNoi||a.slot!==r.viTri||a.slot!==r.oNoi||
+       (ctx.noi!=null&&ctx.noi!==a.slot)||a.scene||a.rival||a.done||a.waiting||
+       a.pending||a.transcript?.length||r.tran||r.ketThuc||r.thongBao||!L.hasStaffUi())return false;
+    const def=ctx.content.encounters.get(id);
+    return def?.id===id&&def.kind==='tong_mon'&&def.tien_ich===true&&!def.mo_thang&&
+      !def.scenes&&plain(def.choices)&&L.sectInfo(ctx,a.slot)&&plain(L.currentChoices(ctx,def,a));
+  }
+  handle.patch(path,'chooseActivity',original=>function(ctx,activity){
+    if(activity!==id||!live||ctx?.readOnly||!ctx?.run||ctx.run.active)
+      return original.apply(this,arguments);
+    const result=original.apply(this,arguments);
+    if(safe('điều kiện mở nhân sự',()=>eligible(ctx),false))L.choose(ctx,0);
+    return result;
+  });
+}
+
 // The game shares one speed between animation playback and the Auto timer.
 // Keep the native preference at 5 when an extra speed is selected so older
 // versions still have a valid speed. Leave both combat engines untouched.
@@ -5875,15 +10108,16 @@ function setupBattleSpeed(handle) {
      typeof tt.React?.useSyncExternalStore!=='function')
     throw Error('Bản game này dùng các tốc độ chiến đấu mặc định.');
   const key=ID+'.combatSpeed.1';
-  const modes=[1,2,3,5,10,20],listeners=new Set();
+  const extras=[10,20,40,80],modes=[1,2,3,5,...extras],listeners=new Set();
+  const title='Tốc độ chiến đấu · ×'+modes.join(' / ×')+' · lưu cho các trận sau';
   const subscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(fn)};
-  const saved=safe('battle preference',()=>localStorage.getItem(key));
-  let extra=saved==='10'?10:saved==='20'?20:5,ready=false;
+  const saved=safe('thiết lập chiến đấu',()=>localStorage.getItem(key));
+  let extra=extras.find(n=>String(n)===saved)??5,ready=false;
   const snapshot=()=>extra;
   function choose(value) {
     if(value===extra)return;
     extra=value;
-    safe('save battle speed',()=>{
+    safe('lưu tốc độ chiến đấu',()=>{
       if(value===5)localStorage.removeItem(key);
       else localStorage.setItem(key,String(value));
     });
@@ -5901,7 +10135,7 @@ function setupBattleSpeed(handle) {
     const {s,speed:base,onSpeedChange}=props, speed=useSpeed(s,base);
     const tree=original.call(this,speed===base?props:{...props,speed},...rest);
     if(!regular(s)||!tree||typeof onSpeedChange!=='function'||!modes.includes(base))return tree;
-    return safe('battle speed button',()=>{
+    return safe('nút tốc độ chiến đấu',()=>{
       const R=tt.React,rows=tree.props.children;
       if(!Array.isArray(rows))return tree;
       const bar=rows.find(el=>el?.props?.className==='combat-automation-nut');
@@ -5910,7 +10144,7 @@ function setupBattleSpeed(handle) {
       const next=modes[(modes.indexOf(speed)+1)%modes.length];
       const button=R.cloneElement(btn,{
         'aria-label':'Tốc độ chiến đấu ×'+speed+'. Chuyển sang ×'+next,
-        title:'Tốc độ chiến đấu · ×1 / ×2 / ×3 / ×5 / ×10 / ×20 · Ghi nhớ cho các trận sau',
+        title,
         onClick:()=>{
           if(next>5){choose(next);return}
           choose(5);
@@ -5922,38 +10156,91 @@ function setupBattleSpeed(handle) {
     },tree);
   });
   ready=true;
-  handle.log?.('Thêm tốc độ chiến đấu ×10 và ×20');
+  handle.log?.('Tốc độ chiến đấu bổ sung · ×'+extras.join(' / ×'));
 }
+// 0.3.6 keeps old names callable, but patchable() lists only the new
+// names. Translate discovery locally. The engine still resolves every
+// patch and the usual checks still reject a missing hook.
+function qiBootHandle(handle){
+  const list=handle.patchable();
+  if(!list.some(f=>f.path==='hud/screens/SeclusionScreen'))return handle;
+  const renames=new Map([
+    ['core/progress/seclusion',['core/progress/be_quan',{
+      prepareSeclusion:'chuanBiBeQuan',enterSeclusionSteps:'nhapDinhSteps',sitStill:'ngoiDinh'}]],
+    ['core/progress/cave_dwelling',['core/progress/dong_phu',{
+      takeFromStorage:'layKho',sowSpiritField:'gieoLinhDien'}]],
+    ['hud/screens/SeclusionScreen',['hud/screens/ManBeQuan',{SeclusionFrame:'KhungBeQuan'}]],
+    ['hud/screens/BreakthroughScreen',['hud/screens/ManDotPha',{BreakthroughFrame:'KhungDotPha'}]],
+    ['hud/screens/CaveDwellingScreen',['hud/screens/ManDongPhu',{ArrayEye:'TranNhan'}]],
+    ['hud/screens/PersonnelScreen',['hud/screens/ManNhanSu',{}]],
+    ['hud/screens/CraftScreen',['hud/screens/ManLuyenChe',{
+      CraftFrame:'KhungLuyenChe',SideMaterialRow:'PhuLieuRow'}]],
+    ['hud/screens/character/ItemInfo',[null,{ItemDetails:'ThongTinVat',ItemFrame:'KhungVat'}]],
+    ['hud/screens/character/CharacterPanel',[null,{CharacterSheet:'BangNhanVat'}]],
+    ['hud/ui/Item',[null,{gradeClass:'phamClass'}]]
+  ]);
+  const rows=list.filter(f=>/^(core|hud)\//.test(f.path)).map(f=>{
+    const entry=renames.get(f.path);
+    if(!entry)return f;
+    const [path,names]=entry;
+    return {...f,path:path||f.path,names:f.names.map(k=>Object.hasOwn(names,k)?names[k]:k)};
+  });
+  return Object.create(handle,{patchable:{value:(prefix='')=>rows.filter(f=>f.path.startsWith(prefix))}});
+}
+
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight · Tiếng Việt', version:'1.5.22', apiVersion:1,
+  id:ID, name:'Quiet Insight · Tiếng Việt', version:'1.5.43', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
+    handle=safe('tên hàm của game',()=>qiBootHandle(handle),handle);
     setupItems(handle);
-    safe('pill realm hints',()=>setupPillRealms(handle));
-    safe('meridian layout reserve',()=>setupLayoutReserve(handle));
-    safe('layout protection at other sellers',()=>qiOtherLayoutSales(handle));
-    safe('apothecary preview',()=>setupApothecary(handle));
-    safe('balanced bed prices',()=>setupBedPrices(handle));
-    if(typeof setupTrackingUI==='function')safe('tracking controls',()=>setupTrackingUI(handle));
-    if(typeof setupDelivery==='function')safe('prepaid orders',()=>setupDelivery(handle));
-    if(typeof setupStockUI==='function')safe('stock delivery controls',()=>setupStockUI(handle));
-    if(typeof setupStoreUI==='function')safe('shop delivery controls',()=>setupStoreUI(handle));
-    safe('mark for sale',()=>qiSaleUI(handle));
-    safe('extra speeds',()=>setupBattleSpeed(handle));
-    safe('master list',()=>setupMasters(handle));
-    safe('hunt preview',()=>setupHuntDrops(handle));
-    safe('travel display',()=>setupVisits(handle));
-    safe('place controls',()=>qiSetupPlaceFilters(handle));
-    safe('herb growth',()=>setupGardens(handle));
-    safe('manor cave preview',()=>qiSetupManors(handle));
-    safe('material reserve',()=>qiSetupReserve(handle));
-    safe('vassal tribute',()=>qiSetupTribute(handle));
+    safe('cảnh giới dùng đan',()=>setupPillRealms(handle));
+    safe('nhắc nhở bình cảnh',()=>qiSetupPillWarning(handle));
+    safe('chuẩn bị bế quan',()=>qiSetupRetreat(handle));
+    safe('tên bộ kinh mạch',()=>qiSetupSetNames(handle));
+    safe('so sánh khi đột phá',()=>qiSetupBreakthroughSets(handle));
+    safe('quỹ trận pháp',()=>qiSetupFund(handle));
+    safe('cảnh báo âm mưu trong tông',()=>qiSetupCouncilWatch(handle));
+    safe('thu hồi đồ từ động phủ tông môn',()=>qiSetupEvacuation(handle));
+    safe('linh mạch tông môn',()=>qiSetupVein(handle));
+    safe('giữ vật phẩm cho các bộ kinh mạch',()=>setupLayoutReserve(handle));
+    safe('bảo vệ bộ kinh mạch khi bán nơi khác',()=>qiOtherLayoutSales(handle));
+    safe('xem trước đan dược',()=>setupApothecary(handle));
+    safe('điều chỉnh giá luống',()=>setupBedPrices(handle));
+    if(typeof setupTrackingUI==='function')safe('tùy chọn theo dõi',()=>setupTrackingUI(handle));
+    if(typeof setupDelivery==='function')safe('đơn trả trước',()=>setupDelivery(handle));
+    if(typeof setupStockUI==='function')safe('giao hàng có sẵn',()=>setupStockUI(handle));
+    if(typeof setupStoreUI==='function')safe('giao hàng từ cửa tiệm',()=>setupStoreUI(handle));
+    safe('lọc đồ chưa dùng',()=>qiSetupUnusedBar(handle));
+    safe('đánh dấu để bán',()=>qiSaleUI(handle));
+    safe('kinh mạch khi chiến đấu',()=>qiSetupCombatSets(handle));
+    safe('tốc độ bổ sung',()=>setupBattleSpeed(handle));
+    safe('danh sách sư phụ',()=>setupMasters(handle));
+    safe('xem trước khi săn',()=>setupHuntDrops(handle));
+    safe('thông tin hành trình',()=>setupVisits(handle));
+    safe('tùy chọn địa điểm',()=>qiSetupPlaceFilters(handle));
+    safe('sinh trưởng linh dược',()=>setupGardens(handle));
+    safe('xem trước động phủ tại phủ đệ',()=>qiSetupManors(handle));
+    safe('giữ nguyên liệu',()=>qiSetupReserve(handle));
+    safe('kho liên kết',()=>qiSetupSharedStorage(handle));
+    safe('phân công gia tộc',()=>qiSetupHousehold(handle));
+    safe('cống nạp của chư hầu',()=>qiSetupTribute(handle));
     loadStipends();
-    safe('clan treasury',()=>qiSetupTreasury(handle));
-    safe('home crafting',()=>setupLocalRecipes(handle));
-    safe('manual brewing',()=>setupManualBrewing(handle));
-    safe('family collection',()=>setupCollection(handle));
-    safe('sect stipends',()=>setupStipends(handle));
+    safe('phẩm cấp xưởng',()=>qiSetupAutoGrade(handle));
+    safe('kho',()=>qiSetupTreasury(handle));
+    safe('tín nhiệm',()=>qiSetupTrust(handle));
+    safe('hướng dẫn cấp và danh hiệu',()=>qiSetupProgression(handle));
+    safe('ảnh hưởng của chỉ số quản lý',()=>qiSetupEffects(handle));
+    safe('lối tắt nhân sự',()=>qiSetupRosterShortcut(handle));
+    safe('dấu hiệu',()=>qiSetupTrustBadges(handle));
+    safe('chuyển đồ',()=>qiSetupManorTransfer(handle));
+    safe('số lượng trong kho',()=>qiSetupStorageInput(handle));
+    safe('đồ chưa dùng trong kho',()=>qiSetupUnusedStorage(handle));
+    safe('luyện chế tại nhà',()=>setupLocalRecipes(handle));
+    safe('ủ thủ công',()=>setupManualBrewing(handle));
+    safe('tự chọn con giống',()=>qiSetupStockPicker(handle));
+    safe('gia tộc thu hoạch',()=>setupCollection(handle));
+    safe('bổng lộc tông môn',()=>setupStipends(handle));
     displayHook('characterStats', (rows)=>{
       prognosis=forecast();
       if (!prognosis || !Array.isArray(rows)) return rows;
@@ -5962,7 +10249,7 @@ function setupBattleSpeed(handle) {
     displayHook('mapTooltip',(rows,info)=>{
       if (!info.slot) return rows;
       const label=caveTooltip(caveAt(info.slot));
-      const fishing=safe('fishing card',()=>fishingText(info.slot));
+      const fishing=safe('thông tin câu cá',()=>fishingText(info.slot));
       if(fishing?.length) label.unshift(...fishing);
       if(compactVisits()) {
         const note=visitNote(info.slot);
@@ -5973,8 +10260,8 @@ function setupBattleSpeed(handle) {
     displayHook('itemCard',(card,info)=>{
       if (!info.item || info.piece) return card;
       const use=pouchView().tags.get(info.item);
-      const herb=safe('herb estimate',()=>herbPreview(info.item));
-      const brews=safe('brew recipes',()=>qiBrewHints(info.item),[]);
+      const herb=safe('ước tính linh dược',()=>herbPreview(info.item));
+      const brews=safe('công thức ủ',()=>qiBrewHints(info.item),[]);
       if (!use && !herb && !brews.length) return card;
       return {...card,extra:[...(card.extra||[]), ...brews, ...(herb?[herb]:[]), ...(use?use.detail.split('\n'):[])]};
     });
@@ -5985,18 +10272,22 @@ function setupBattleSpeed(handle) {
     for(const fn of estateReadyListeners)fn();
     // Restoring a save can mount the location panel before the map finishes
     // loading. Register it here so its first render can read and subscribe.
-    safe('place registration',()=>handle.ui.addSlot('placeInfo',{
+    safe('đăng ký địa điểm',()=>handle.ui.addSlot('placeInfo',{
       id:'cave',title:'Xếp hạng động phủ',mount:addPlace
     }));
-    safe('fishing markers',()=>handle.ui.addSlot('mapLayer',{
+    safe('dấu câu cá',()=>handle.ui.addSlot('mapLayer',{
       id:'fishing',title:'Điểm câu cá',mount:fishingLayer
     }));
-    safe('map filters',qiStartPlaceFilters);
-    safe('mobile interface',attach);
-    if(orders.size)safe('tending status',()=>handle.ui.addPanel({id:'tending_status',title:'Tình hình chăm sóc',mount:tendingStatus}));
-    if(qiTreasuryOrders.size)safe('clan withdrawal status',()=>handle.ui.addPanel({id:'clan_draw',title:'Rút linh thạch từ kho gia tộc',mount:qiTreasuryPanel}));
-    if(stipends.size)safe('stipend status',()=>handle.ui.addPanel({id:'stipend_status',title:'Tình hình lĩnh bổng lộc',mount:stipendStatus}));
-    safe('craft targets',()=>handle.ui.addPanel({id:'targets',title:'Theo dõi và giao hàng',mount:mountTargets}));
+    safe('bộ lọc bản đồ',qiStartPlaceFilters);
+    safe('tự động lưu',()=>{qiSaveHistory=qiAutosaves()});
+    safe('giao diện di động',attach);
+    safe('bảng chăm sóc',()=>handle.ui.addPanel({id:'tending_status',title:'Bảng chăm sóc',mount:tendingStatus}));
+    for(const kind of ['clan','sect']){
+      if([...qiTreasuryOrders.keys()].some(id=>id.startsWith('sect:')===(kind==='sect')))
+        safe(kind+' tình hình rút linh thạch',()=>handle.ui.addPanel({id:kind+'_draw',title:kind==='sect'?'Rút từ kho tông':'Rút từ kho nhà',mount:root=>qiTreasuryPanel(root,kind)}));
+    }
+    if(stipends.size)safe('tình hình lĩnh bổng lộc',()=>handle.ui.addPanel({id:'stipend_status',title:'Tình hình lĩnh bổng lộc',mount:stipendStatus}));
+    safe('mục tiêu luyện chế',()=>handle.ui.addPanel({id:'targets',title:'Theo dõi và giao hàng',mount:mountTargets}));
   }
 });
 })();

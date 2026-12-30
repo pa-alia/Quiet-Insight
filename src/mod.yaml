@@ -1,9 +1,9 @@
 id: quiet_insight
 name: Quiet Insight
-version: "1.5.22"
+version: "1.5.43"
 api_version: 1
 author: "paalia"
-description: "Compare cave sites, plan production and manage clan funds. Includes crafting, trading and battle tools."
+description: "Compare caves, plan production and manage sect and clan funds. Includes crafting and battle tools."
 options:
   - key: herb_growth
     type: bool
@@ -15,3 +15,13 @@ options:
     default: false
     label: "Balanced herb bed prices"
     hint: "Each new bed costs 750 more Spirit Stones than the last, starting at 750. Reload to apply. Disables Sparring."
+  - key: council_alarm
+    type: bool
+    default: true
+    label: "Leave seclusion when elders plot"
+    hint: "Pause to face an elders’ plot before the next council. You still decide how to respond. Reload to apply."
+  - key: sect_cave
+    type: bool
+    default: true
+    label: "Protect the sect cave on deposition"
+    hint: "Send returns to your manor, then your pouch. Keep paid upgrades for a return to the same sect. Reload to apply."

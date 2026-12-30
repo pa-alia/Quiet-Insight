@@ -1,20 +1,391 @@
 # Quiet Insight changelog
 
-📦 [**Quiet-Insight-1.5.22.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22.zip)
+**Myriad Fates · Path to Immortality** · paalia · Mod API v1 · 30 December 2026
 
-📋 [**Quiet-Insight-1.5.22.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22.md)
+### English
 
-27 December 2026 · [Read the release notes](notes/v1.5.22.md) · [Version archive](https://github.com/pa-alia/Quiet-Insight#version-archive)
+📦 [**Quiet-Insight-1.5.43.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43.zip)
+
+📋 [**Quiet-Insight-1.5.43.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43.md)
 
 ### Tiếng Việt
 
-📦 [**Quiet-Insight-1.5.22-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22-vi.zip)
+📦 [**Quiet-Insight-1.5.43-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43-vi.zip)
 
-📋 [**Quiet-Insight-1.5.22-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22-vi.md) · [Đọc hướng dẫn](notes/v1.5.22-vi.md)
+📋 [**Quiet-Insight-1.5.43-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43-vi.md)
 
-Chọn **Tiếng Việt** trong game. Vào **Cấu hình → Mods → Cài mod**, chọn tệp ZIP rồi nhấn **Tải lại**. Hai bản dùng chung mã mod. Cài bản này sẽ thay bản tiếng Anh.
+[English guide](https://github.com/pa-alia/Quiet-Insight/blob/v1.5.43/README.md) · [Hướng dẫn tiếng Việt](https://github.com/pa-alia/Quiet-Insight/blob/v1.5.43/notes/v1.5.43-vi.md) · [Version archive](https://github.com/pa-alia/Quiet-Insight#version-archive)
 
-The Vietnamese installer shares the English mod ID and settings. It adds Vietnamese search with or without diacritics, keeps the first shop selection responsive after reloading for delivery, and lets the expanded Places panel scroll on 0.3.4b.
+Chọn một bản cài. Sao lưu tiến trình rồi vào **Cấu hình → Mods → Cài mod**, chọn tệp ZIP còn nguyên và nhấn **Tải lại**. Hai bản dùng chung mã mod. Bật mod sẽ khóa **Tỉ thí PvP**. Hãy xử lý các đơn hàng đã trả trước khi tắt mod.
+
+## v1.5.43 · Battle skills, workshop grades and meridian sets
+
+If you hide a skill from the battle bar, Auto can still use it. Quiet Insight now marks hidden skills when you compare meridian sets before a fight. Open **Battle → Auto** to change which skills appear.
+
+This build also updates the mod for the newer game menus. The **Unused** filter handles large pouches as more rows appear, the storage selector remembers which stores are linked when you switch to **Pouch**, and moving a sect no longer brings up the manor comparison. The seclusion checklist works with the updated meditation controls.
+
+### Install or update
+
+1. Export your save with **Settings → General → Progress → Save**. Keep the file outside the game.
+2. Choose **one** intact ZIP above. Use the English installer with English or the Vietnamese installer with Tiếng Việt. Both use the same mod ID and settings. Installing one replaces the other.
+3. In **Settings → Mods → Install mod**, select the ZIP, confirm and reload. Open **Quiet Insight** in Mods and check for **1.5.43**. Expand a topic in the guide to see where to find its controls.
+
+**PvP Sparring is locked while this mod is enabled**, even with all individual options off. Resolve prepaid deliveries before disabling the mod. In the mod settings, review **Leave seclusion when elders plot** and **Protect the sect cave on deposition**. Both start on. Faster cave herbs and balanced bed prices start off.
+
+### What to try after upgrading from v1.5.22
+
+- **Prepare for a long retreat.** Choose a duration in **Seclusion**. Compare pills, check if another set would cultivate faster and review the array fund before committing. You choose whether to pay for a top-up.
+- **Save before taking a risk.** Open **Settings → General → Autosaves** to review local copies. Check the Dao Obstacle warning before using a bottleneck item. Export any history you want to keep before restoring. One Life is excluded.
+- **Name your sets.** Open **Character → Meridians · Pouch → Rename**. Compare your sets before battle, seclusion or a breakthrough. A set you select before combat stays equipped afterward.
+- **Find spare equipment.** Open **Filters → Unused** in the pouch or storehouse. It excludes stacks used in your active or saved meridian sets. Tap a transfer quantity to type an exact amount.
+- **Manage your estate.** Use one planting plan across caves, share supplies through installed Teleport Arrays and let individual workshops change grades when market conditions shift.
+- **Check your council.** Tap **Trust** to see who is short of 50 favor. Tap a name to meet that voter. Check **Tier** for promotion requirements and tap a score to see what it changes.
+
+### Compatibility
+
+Both installers passed clean installation checks on **0.3.5l** and upgrades from v1.5.22 on **0.3.6e** in touch-enabled Chromium. These tests used local game files and placeholder images. Both languages showed all 23 guide sections, four options and the Sparring warning at screen widths of 320 and 360 pixels. Native Android installation and the exact 0.3.6d build remain unverified.
+
+## Earlier versions
+
+The entries below describe the features as introduced. Use the installation steps above for v1.5.43. Preview changes are included here for reference. Only public installers appear in the version archive.
+
+## v1.5.42-preview · Automatic workshop grades
+
+In **Business → Workshops**, the Clan Head or Sect Master can turn on **Auto grade** for each workshop separately. It compares projected profits after materials, market demand, escort costs and caravan risk. The workshop checks immediately and once per year, including during seclusion. When no grade is profitable, it rests until the next check.
+
+A missing manager or regency pauses switching. Pick a grade or **Rest** manually to stop automatic changes, or turn off the switch to keep the current grade. The choice stays on this device for this character and term of office.
+
+## v1.5.41-preview · Unused items and higher battle speeds
+
+In the pouch or storehouse, choose **Filters → Unused** and select techniques, tools or both. Tools include magic tools and crafting tools. The pouch includes ring slots. The filter checks each quality separately and hides a whole stack if a matching copy is equipped, bound as a natal treasure or used in any meridian set. Locks still apply.
+
+Eligible PvE battles now offer **×40** and **×80** after ×20. The setting affects animations and automatic actions. High speeds leave little time to intervene and actual speed depends on your device.
+
+## v1.5.40-preview · What each score changes
+
+Tap **Prestige** or **Renown** in Affairs to compare current and target values for diplomacy, demands for submission and annual gifts from eligible towns. Other score cards explain effects on strength, vassal loyalty, treasury reserves or defense. The original sources of each score remain visible below.
+
+## v1.5.39-preview · Clan and sect progression
+
+Open **Affairs → Tier** to see score thresholds, consecutive council checks, realm and location requirements, and the cost to your treasury. **All tiers** lists the benefits at each step. Use **Raise Tier** on the main screen to advance. Optional titles can raise the Renown or Prestige target.
+
+## v1.5.38-preview · Names for meridian sets
+
+Tap **Rename** in **Meridians · Pouch**, name each unlocked set and choose **Save names**. A blank field restores the default number. Names appear in seclusion, breakthrough, protected item notes and battle comparisons. They travel with the character save. Renaming takes no time and leaves items in place.
+
+## v1.5.37-preview · Exact transfer amounts
+
+Select a stack in the storehouse or on the Mansion tab. Tap the number between the minus and plus buttons and enter a whole number within the available amount. **Max** respects the reserve. Enter finishes editing, Escape restores the previous value, and **Take** or **Store** confirms the transfer.
+
+## v1.5.36-preview · Meet voters from Trust
+
+### Work through the council
+
+Open **Sect Affairs → Trust** or **Household Affairs → Trust**. The Voters tab now lists everyone from lowest to highest favor. A voter needs 50 favor to support you. **Needs 4** means that person needs four more favor points to cast a vote for you. Trust counts votes, so the total only changes when someone crosses the threshold or the council changes.
+
+- Tap an **underlined name** to open the game's interaction card. It shows the person's current favor, the remaining gap and your council vote count. Use Chat, Give Gift, Give Pointers or any other action the game offers. The normal costs, time and limits apply.
+- Tap **Back to Trust** to refresh the figures and return to the same person, even if their new favor moves them in the list.
+- Tap the **info button** to see the person's gift allowance, interaction limits and expected policy changes. Tap an absent voter's name to see their location when known. They still vote while away.
+
+For a quick majority, look for the smallest **Needs** number just above the first supporter. Check **Donate** before spending a valuable gift. In a test with one voter at 46, a deposit of 20 spirit stones raised them to 50 and brought the council from 6/12 to 7/12. Your cost depends on upkeep and deposits already made this term.
+
+### Open Personnel in one tap
+
+The sect's **Personnel** activity normally asks you to choose between **View the Roster** and **Take Leave**. It now opens the roster immediately. Use **Done** or the close button to leave. If the event includes a different choice, a cost or a confirmation, you still see the prompt. The Personnel tab inside Sect Affairs continues to manage appointments and assignments.
+
+## v1.5.35-preview · Council trust and mansion transfers
+
+### Keep a working majority
+
+Tap **Trust** at the top of **Sect Affairs** or **Household Affairs**. The game counts each current council member with at least 50 favor as one supporter. A strict majority requires more than half the seats. A tie leaves you one vote short.
+
+- **Voters** lists the people who count, even when away. The closest potential supporters appear first. Expand a name to see their location when away, gift limit, interaction cooldowns and expected change from current policies. A suggested route assumes you can give suitable gifts and complete the indicated interaction. Recheck the council after time passes.
+- **Donate** previews the minimum number of spirit stones for each available favor increase, names new supporters and shows the resulting vote count. Confirm to deposit your own stones into the selected treasury. Deposits use the game's location, balance and term limits. Once the bonus is exhausted, ordinary deposits are still available in Storehouse.
+- **Seat & costs** shows missed councils, crises, regency, annual income after expenses, leadership stipend, withdrawal room and policy effects. The clan version is **Finances**. Figures for income depend on production and trade.
+- **Personnel** marks voters separately from other office candidates. When the direct favor changes from an ordinary council choice would flip a vote, the choice shows the forecast and any change in majority. Other effects, events and membership changes can still change the outcome.
+
+**Spend in the right order.** Chat and gifts stop at 40 for acquaintances. Raise favor with gifts first, then consider Give Pointers and treasury donations. For example, a voter at 46 needs only four more points. At a minor sect with no bonus used this term, 20 stones reaches 50 and 25 reaches 51. The next point provides a small buffer.
+
+### Avoid a leadership challenge
+
+A majority blocks a new elder plot. Large margins help absorb losses when the roster changes. They give no extra leadership stipend. In an established sect, a new plot also needs two consecutive council checks with a crisis or regent. Personally decide at least one ordinary matter each term with business pending. Three missed councils can put a regent in charge. Clans and sects you founded are exempt from this plot.
+
+Check **Sect leadership** before a long retreat. If a plot has already begun, go to headquarters and face the elders before the deadline. Restoring a majority alone does not resolve the plot. The seclusion warning and cave protection from the previous version remain in place.
+
+### Send supplies home
+
+Open **Cave Abode → Storehouse → Mansion**. Check the physical source in **From** and the destination manor below it. The game needs a valid Teleport Array link between stores. The transfer costs no spirit stones or game time.
+
+1. For one item, choose a stack, set the quantity and tap **Transfer**. Select **Pouch** as the source to deposit eligible carried items.
+2. For a batch from storage, narrow the list with filters. **Send visible** shows a confirmation before moving eligible stacks. Locked items and the Keep 1 reserve stay behind.
+3. When the new item types would exceed free slots, **Merge stacks** moves only items the mansion already holds. Select new types individually or narrow the filter to fit the remaining space.
+
+Moving stock changes its physical location. Linked crafting or tending can still consume eligible ingredients. This feature does not move buildings, faction funds, legacy donations or Quiet Room goods.
+
+## v1.5.34-preview · Protect your sect cave during a leadership dispute
+
+### Before you enter seclusion
+
+As Sect Master, check **Sect leadership** on the Seclusion screen. It shows the current vote, the year of the next council and available space at your clan manor. A majority can disappear while you meditate, even if the number of elders backing you stays the same.
+
+With **Leave seclusion when elders plot** enabled, an active plot wakes you at the next point where the game can interrupt meditation. Check the deadline in the message and return to sect headquarters to face the elders. You cannot start another retreat while the plot is unresolved. The elders still vote normally and you can still lose the seat.
+
+### If the elders remove you
+
+**Protect the sect cave on deposition** works independently of the seclusion warning. It covers removal in your absence and defeat in a leadership challenge.
+
+- Your clan manor receives stored materials, mature harvests, livestock, fish, finished brews, formations and the teleport plate that the game releases. Existing stacks can accept more even when there are no free slots.
+- Anything the manor cannot take follows the game's usual pouch and overflow rules. If you have no eligible clan manor, all returns use this route. Unspent formation funds still go to the sect treasury.
+- Paid beds, storage upgrades, estate facilities and the teleport engraving stay with the original sect. Reclaim the same office in the same life and open the cave to recover them. Reinstall the teleport plate yourself. Unfinished crops and brews resume with their remaining time.
+- Voluntary handover, death and other losses follow the usual rules. A sect rebuilt after destruction does not inherit the old cave.
+
+The feature starts when installed. It cannot infer what an earlier cave contained. Keep cave protection enabled through your return and export a backup before switching mods or versions.
+
+## v1.5.33-preview · Switch meridian sets before battle
+
+### From cultivation to combat
+
+An ambush catches you in your cultivation set. On the screen where you would normally tap **Battle**, tap **Meridians · Set 1** just above it. The number shows the set you have equipped.
+
+1. Compare who moves first, vitality, spirit, speed, skills and Discord. The game’s forecast appears for each set when your character can assess the enemy. A forecast assumes automatic play, so manual decisions can change the result.
+2. Tap **Use Set 2** if that is your combat layout. The fight screen updates immediately. You can check your skills and the new forecast before committing. **Keep Set 1** closes the picker without switching.
+3. Choose **Battle**, **Quick Battle** or **Flee** as usual, where available. Switching costs no turn or game time. The new set stays equipped afterwards.
+
+The shortcut appears when you have at least two set slots. Prepare layouts in **Character → Meridians** before heading out. Empty sets and sets with missing or unusable pieces cannot be equipped here. This protects your saved layouts from being overwritten with partial ones. Check the familiar warning before switching. A familiar returned to its bag may need to be equipped again later.
+
+### When the shortcut appears
+
+The switcher works on the opening screen of player battles, including ambushes and tower fights. It preserves existing injuries, opening penalties and the tower’s carried vitality and spirit. It checks that the original opening can be reproduced with the same opponents and rolls. If the check fails, the original fight and layout stay in place.
+
+Turn off **Auto Quick Battle when victory is certain** if you want to review those fights too. Encounters that resolve without a battle screen offer no chance to switch. The button disappears when combat begins. Spectator fights, test battles and PvP are excluded.
+
+## v1.5.32-preview · Pond and coop stocking
+
+### Fill an empty slot
+
+In 1.5.31 the automatic tending routine could reach linked rooms, but the list you opened by tapping an empty slot still checked only your pouch. Open **Mountain Estate → Pond** and tap **Release Fish** on an empty slot. The picker now shows which room supplies each fish. Tap **Release** to place one breeder in that slot. The same options appear under **Coop → Place Fowl**.
+
+- **Both** is the default. It checks the local room first, then linked rooms, then your pouch.
+- **Linked stores** uses the local room and connected rooms only. When no other room is connected, the button reads **Storehouse**.
+- **Pouch** uses only the fish or birds you carry.
+
+You can place a breeder immediately, even with tending off and no targets set. A manual placement stays in its slot when automatic tending runs. The picker checks the slot and source again at the moment you confirm. Locked items and each room’s **Keep 1 of each material** reserve stay protected. Rare fish keep their usual longer breeding cycles.
+
+### Automatic tending
+
+Enable tending on the **Pond** or **Coop** tab, give at least one product a target above zero and advance time. With no positive target, tending collects produce and leaves empty slots alone. It never spends breeders from your pouch.
+
+Previously, one missing target species could leave every slot empty, even with plenty of another targeted species in storage. Tending now covers shortages first, then uses spare slots for available target species in priority order. For instance, if Bamboo Leaf Fish are missing and Silver Thread Fish have already met their target, spare pens can still use available Silver Thread Fish.
+
+If a room is missing, check **Storehouse → Linked** and the Teleport Arrays at both ends. If only the last fish is unavailable, look for the reserve label.
+
+## v1.5.31-preview · Linked production and household assignments
+
+### Mountain Estate
+
+Turn on tending separately in **Pond**, **Coop** and **Brewing**. Keep your existing targets and repeat orders. On the next time advance, these facilities can draw from the same connected caves shown under **Storehouse → Linked**.
+
+- **Inputs.** Automatic tea and wine orders can combine herbs from several stores in one batch. Tending can also stock empty pens with fish and birds from connected stores. It uses local stock first, skips locked items and respects each store’s material reserve. Your pouch stays untouched.
+- **Outputs.** Products go to the local store first. If there is no space, tending checks connected stores. With no room anywhere, the harvest or finished batch waits. The usual pen capacity still applies. Opening a menu does not trigger another collection.
+- **Stock targets.** For pens and drinks, **Now** counts connected stores and your pouch once. Tap a name for the breakdown. Targets and priorities still belong to each estate. Repeat brewing remains paused while drink targets are set.
+- **Spirit Field.** A local plan can draw seeds from connected stores and send overflow harvests there. Local targets still count your own field, store and pouch. **One plan for all caves** shares targets across all controlled fields. Planting can still use the last unlocked seed, including one kept for planting.
+- **Connections.** Install a Teleport Array in the Array Eye at each end. A connected cave can relay the route. Removing an array, losing access or breaking the route cuts off that store. A sect gate alone does not connect storage. The sect Quiet Room stays separate.
+
+### Why Harvest All could stay on screen
+
+The numbered **Harvest All** button counts ready slots across the estate. For example, three pond pens holding six fish show up as **Pond 3** and **Harvest All (3)**, even on the Spirit Field tab. The footer now names the facilities that have goods ready. Earlier game builds with a field-only button retain their original footer.
+
+Previously, one unmet target could prevent collection from a pen whose own target was already covered. Tending now collects all eligible pens on the next time advance. Stock priorities decide which breeders to put in the pens. Breeders you placed yourself stay put. If produce is still waiting, check the relevant tab’s tending switch, locks and available storage. The manual button still collects into your pouch.
+
+### Household Affairs → People
+
+Open a position under **House Affairs** to check candidates before tapping a name.
+
+- **Current** marks the person who already holds that position.
+- **Assigned** names another office. Moving someone to a new office vacates their old post.
+- **Branch** shows the branch they manage. Temporary work such as crafting, guard duty, errands and deliveries appears separately. A person can have more than one label.
+
+Assignment labels also appear in the branch, errand, protector and attendant lists where applicable. The game still controls who can be selected, the order of the list and the effects of reassignment.
+
+## v1.5.30-preview · Meridian set reminders
+
+### Before seclusion
+
+If another saved set has a higher cultivation speed, **Enter Meditation** now asks you to review your choice. The previous version showed the recommendation only in the checklist and skipped any set with a missing piece.
+
+- Choose **Never mind** to stay in preparation. Leave Seclusion, switch sets in **Meridians**, then reopen Seclusion to check the new setup.
+- Choose **Continue** to keep your current set. This is useful when you are training a new manual or artifact. The game keeps its usual checks, including the lifespan warning.
+- Expand **Techniques** under **Before seclusion** to compare speed before pills. The comparison uses the active board and the pieces the game expects to equip from each other set. It flags skipped pieces and Discord. An unusable preset cannot trigger a recommendation.
+- When both a faster set and an automatic bottleneck item need attention, you see one confirmation. A session spent entirely refining items skips the speed prompt.
+
+### Before a breakthrough
+
+Expand **Techniques** below the chance breakdown to compare each set’s contribution to your next realm breakthrough. The game applies mastery, realm scaling, difficulty and the technique cap. The comparison shows two decimal places where needed so a value just below the cap is easier to spot. Always recheck the overall chance after switching. The site, qi, Dao Heart and other modifiers can also affect the roll.
+
+These reminders never switch sets, buy items or start meditation automatically.
+
+## v1.5.29-preview · Automatic sect withdrawals
+
+### Collect the free allowance as Sect Lord
+
+Open **Sect Affairs → Sect → Storehouse** and turn on **Auto (free)** beside **Withdraw**. The switch starts off. Turning it on leaves the treasury untouched until the council term ends.
+
+The hint shows the amount available now. At term end, Quiet Insight checks both the game’s withdrawal limit and the remaining penalty-free allowance. It takes the smaller amount. For example, if the free allowance is 70 spirit stones and you’ve already taken 20, Auto can collect up to 50. The journal records each payment under **Sect treasury**.
+
+- Be at sect headquarters or an active sect branch when the term ends. An unfinished branch does not qualify. If you’re away, a regent is in charge or the free allowance is gone, Auto skips that term.
+- The sect and clan switches work independently. Your previous clan settings carry over. Each order applies to the life and leadership in which you enabled it. You can turn it off in the same storehouse.
+- You can still withdraw manually. If you’ve already incurred a penalty, Auto won’t draw beyond the free allowance. Disciples’ automatic stipends are unchanged.
+
+## v1.5.28-preview · Dao Obstacle reminders and earlier saves
+
+### Check for a save from before a breakthrough
+
+1. Pause play. Avoid advancing time, switching slots and unnecessary reloads. Use **Settings → General → Progress → Save** to keep a file of your current progress.
+2. Install Quiet Insight and reload once.
+3. Go to **Settings → General → Autosaves → Find earlier years**. The game can keep up to three records from recent in-game years. The newest may show the current state. Look for your previous realm, year and spirit-stone balance.
+4. Choose **Export** on any copies you want. Store the .vkt files outside the game. Searching and exporting leave your character unchanged.
+5. Choose **Restore** on the copy you want to play. Check the name and date, then confirm. This replaces progress in the current slot, including progress across lives. Restoring an earlier year can remove newer records from the game’s history. Quiet Insight first keeps a separate **Before restore** copy you can use to go back.
+
+A mod update can replace the record for the current year. Earlier years may survive. The search only shows verified records from the current life and slot. If none predates the pill, check **Settings → Mods → Save backups** for a game update or missing-mod backup. Quiet Insight cannot reconstruct a missing save.
+
+### Before you use a bottleneck item
+
+**Pouch → Use** checks the actual dose and the remaining bottleneck. If this dose would clear an active Dao Obstacle, the prompt names it and warns that you’ll miss its Insight choice. Choose **Never mind** to keep the item and resolve the obstacle first. A partial dose leaves the obstacle active. This also works with raw ingredients such as Mystic Pass Marrow.
+
+With Autosaves enabled, confirming manual use first makes a **Before pill** copy. This copy is separate from the five recent saves and is replaced by the next confirmed manual use. If saving fails, you can cancel or explicitly continue without a backup. One Life and test copies remain excluded.
+
+**Seclusion → Break Bottleneck** can use multiple items in a single session. When you select automatic use, a reminder appears before meditation. Choose **Never mind** and untick those items to keep control of the decision. **Continue** keeps the game’s usual checks. The existing **Before seclusion** copy covers that session.
+
+### Autosave settings
+
+Quiet Insight starts saving after installation at the first safe opportunity. The default is every five real minutes when play has changed. Choose **1 min**, **5 min**, **10 min** or **Off** under **Settings → General → Autosaves**. Off leaves the reminder and existing history available. Five recent copies are shared across slots, including **Save now**. Seclusion and Breakthrough keep their own preparation copies. The game’s own saving continues as usual.
+
+History is local to this device. Use **Export** to keep important copies elsewhere. Removing the game or clearing its data can erase local copies. Quiet Insight disables PvP Sparring. Resolve any prepaid deliveries before disabling the mod.
+
+## v1.5.27-preview · Autosaves
+
+Open **Settings → General → Autosaves** under Progress to see earlier points in your game. Quiet Insight starts keeping copies automatically after installation. The game continues saving your current progress as usual.
+
+### Looking for progress from before installation?
+
+Check **Settings → Mods → Save backups**. Myriad Fates may have kept up to three earlier copies when the game updated with mods installed or cleaned up content from missing mods. You can have one even if you never saved manually. Export your current progress with **Settings → General → Progress → Save** before using the game’s own restore option. Quiet Insight cannot recreate a missing save.
+
+### What gets saved
+
+| Copy | When it’s made | How many are kept |
+| --- | --- | --- |
+| Autosave | At the first safe point in a life, then every 5 real minutes if play has changed | 5 recent copies, shared with Save now |
+| Before seclusion | When you open the preparation screen, before the array top-up | 1 |
+| Before breakthrough | When you open the preparation screen, before the attempt | 1 |
+| Before restore | After you confirm Restore in Quiet Insight, before the game loads the selected copy | Up to 2 |
+
+Choose **1 min**, **5 min**, **10 min** or **Off**. Off pauses both timed and preparation copies. It leaves your history and the game’s own autosave intact. **Save now** makes a local copy on demand. For a backup you want to keep, use **Export**.
+
+All characters and save slots share this history on the current device. Opening a preparation screen again replaces its previous copy, even if you later cancel. Timed copies wait for a settled game state and skip idle periods. A long action can run past an interval. One Life and mod troubleshooting sessions are excluded. If the game has paused saving or shows a save warning, resolve that first.
+
+### Restore a copy
+
+1. Finish any open action. After a life ends, dismiss the results and open Settings before starting another life.
+2. Expand **Autosaves**. Check the character, life, year, realm, stones and time. Choose **Restore** and read the confirmation. Loading a copy from another slot still replaces the **current** slot, including progress carried across lives.
+3. Confirm to continue. Quiet Insight checks the chosen copy and writes a separate safety copy of the current progress before asking the game to load it. If that write fails, the restore stops. To go back, finish or cancel any open preparation, then restore **Before restore**.
+
+Preparation copies reopen the relevant screen. Check the duration, pills and payment source again before proceeding. The game’s own **Load**, cloud and mod backup controls run separately and do not trigger a Quiet Insight safety copy.
+
+### Keep a permanent copy
+
+**Export** uses the game’s file picker or browser download. Keep the resulting .vkt file outside the app and use **Settings → General → Progress → Load** to open it. Saves use the game’s native format. Separate mod preferences on this device do not roll back with a save.
+
+The local history uses device storage. Clearing site or app data, losing the device or uninstalling the app may erase it. Quiet Insight never uploads your saves. **Delete** removes only the selected local copy after confirmation.
+
+## v1.5.26-preview · Automatic array funding
+
+Choose your cultivation period in **Seclusion** and tap **Enter Meditation**. Quiet Insight adds the missing spirit stones to the array fund when you start. There’s no separate amount to set or deposit to confirm.
+
+### What you’ll pay
+
+**Auto top-up** appears below Duration when an installed Spirit Gathering array can boost qi at a cave you control. It shows how many stones will come from the selected payer. It updates as you change the duration or adjust a plan such as **To next minor stage**.
+
+The calculation includes upkeep for all installed disks throughout the session and the extra Spirit Gathering cost only while meditating. Quiet Insight subtracts the current fund and rounds the shortfall up to a whole stone. **Covered** means no withdrawal.
+
+For example, at 60 stones per year for upkeep and 203.125 for Spirit Gathering, 100 years of meditation costs 26,312.5 stones. With 18,025 already in the fund, the top-up is **8,288 stones**.
+
+### Payment and interruptions
+
+- Your usual cave payer is selected automatically. At headquarters, you can switch between your pouch and the sect or clan treasury for this session. The usual setting stays unchanged.
+- If the selected payer is short, choose a shorter period, another available payer or **Off**. Off uses only the existing fund. The mod never switches payers on its own.
+- Changing the plan, seeing a lifespan warning or cancelling costs nothing. The game still handles its own rent, merit, pills and warnings.
+- If meditation ends early, unused stones stay in that cave’s array fund and can pay ongoing upkeep. At headquarters, manual withdrawals return to the treasury.
+
+**Sect Spirit Vein** now shows current coverage. Use **Array Eye** for manual deposits or withdrawals, including the 100- and 200-year presets.
+
+## v1.5.25-preview · Spirit Gathering and the array fund
+
+You can now fund a full meditation directly from **Sect Spirit Vein**. The existing **Seclusion** and **Array Eye** screens have the same shortcuts.
+
+### Fund a sitting
+
+1. At a cave you control, open **Sect Spirit Vein**, **Seclusion** or **Array Eye**. The new panel shows how long your current fund can sustain Spirit Gathering while you sit.
+2. Choose **100 yr** or **200 yr**. The amount under each button is the extra number of spirit stones needed. **Covered** means you already have enough. In Seclusion, a third button appears if you select a different duration. If you also select items to refine, use **Session** for the combined plan.
+3. Check the amount and payment source. At headquarters, you can choose the pouch or the available treasury for this deposit in Spirit Vein and Seclusion. Your usual cave payment setting stays the same. In Array Eye, the existing payer selector sets the default.
+4. Tap **Confirm** to top up. You can still change your duration and pills before entering meditation. **Cancel** spends nothing. The game never switches to another payer automatically.
+
+### Why a full top-up can run short
+
+The game’s normal Array Eye estimate covers the ongoing upkeep of all placed disks. Spirit Gathering adds a charge for each year spent meditating. Quiet Insight uses the game’s full rates, deducts the existing fund and rounds the remaining deposit up to a whole spirit stone. For a mixed session, upkeep applies throughout, and Spirit Gathering applies during the meditation portion.
+
+The buttons use the current cave and current rates. A realm change, a different set of disks or time spent elsewhere can change actual coverage. Each cave keeps its own fund even when linked by Teleport Arrays. If Spirit Gathering cannot improve the local qi, the meditation shortcuts stay inactive. The normal Array Eye controls remain available.
+
+An interruption can still end seclusion early. Unspent stones remain in the fund and continue to pay ordinary upkeep. The game treats deposits at headquarters as faction funds. A withdrawal there goes to the treasury, even if you paid from your pouch.
+
+## v1.5.24-preview · Cave planting and storage
+
+**Install a Teleport Array in the Array Eye at both caves to share stock.** A public travel point, a headquarters gate or a previously paid installation fee cannot substitute for an installed array. Removing either array cuts access across that link. Items stay in their original storehouses.
+
+### One planting plan
+
+1. Open **Mountain Estate → Spirit Field**. At headquarters, hand the field to your disciples or family. At a personal cave, use **Tend this field** to opt into harvesting and replanting. Only tended fields receive new plants automatically.
+2. Turn on **One plan for all caves**. The first shared plan takes the highest existing stock target for each herb and starts with the current cave’s priorities. Local plans remain saved. Turning sharing off restores them. Turning it back on resumes your last shared plan.
+3. Open **Stock targets** and set the quantities once. **Now** includes the pouch once and all controlled cave stores. Growing herbs also count towards expected stock. Tap an herb for a breakdown by cave.
+4. Tap **Plant empty beds** or let time advance. Tending uses unlocked seeds from storage, starting locally. The pouch is never used for automatic planting. A connected store can supply seeds even if its own field is set to manual.
+5. Expand the cave count to see bed use, tending status and links to your current cave. Switch on **Fill spare beds once targets are met** if you want to continue growing herbs in priority order.
+
+The plan tracks all your controlled caves, including disconnected ones. A separate cave can work on the same goal with its own seeds. It cannot send or receive stock without a transmission link. Each bed spends one seed and normally yields three herbs. A shortage of 20 calls for 10 beds. A whole harvest can take you one herb over a target.
+
+The sect headquarters now has the stock, priority and tending controls for **Spirit Field**, **Pond**, **Coop** and **Brewing** where those facilities are available. Each pond, coop and automatic brewing order still runs locally.
+
+### Linked storage
+
+- Choose **Linked** in the **Storehouse** to deposit or withdraw across connected caves. Tap an item to see where it is held. Taking draws locally first. Depositing adds to an existing stack before opening a new slot.
+- Choose **Here** to work with the local inventory, upgrade the storehouse or set **Keep 1 of each material**. Taking, home crafting and manual brewing respect each cave’s own reserve. Planting may use the last stored seed.
+- **Linked stores** is also available for home crafting and manual brewing. Choose **Pouch** to use only what you carry. The sect Quiet Room remains separate.
+- Both sites must have a placed array and a route within the arrays’ range. Another controlled cave can relay the connection if it also has an installed array. Removing an array or losing control of a cave removes access. Linked storage does not make a second copy of your inventory.
+- If the local store is full, a shared planting plan can store a harvest in a connected store with space. When there is no room, the ripe bed waits.
+
+## v1.5.23-preview · Before seclusion
+
+Open **Seclusion**, choose your duration and check **Before seclusion** just below it. You can still enter with any combination you choose. The checklist never starts meditation, switches techniques or takes a pill for you.
+
+### What to bring for 200 years
+
+These are the quantities for 200 years of cultivation with no time spent refining other items. Both types can run at once. The checklist uses the game’s current speed bonuses, which can differ from the standard values.
+
+| Realm | First choice | Second choice |
+| --- | --- | --- |
+| Core Formation | 4 × Dragon Tiger Pill, 50 years each | 10 × Golden Dew Pill, 20 years each |
+| Nascent Soul | 1 × Mystic Infant Pill, 200 years | 2 × Infant Nourishing Pill, 100 years each |
+
+### Check your pills
+
+- **Not selected** means the pill is in your pouch. Tap **Select** to tick it in the game’s own cultivation list. Adjust the maximum under **Cultivation pills**. Each type covers its own stretch of time.
+- **Missing** means you need to bring the pill. **Short** shows how many more you need for full coverage. Three Dragon Tiger Pills cover 150 years. If you own four but have limited the chain to three, tap **Set 4** to include the fourth.
+- **Full coverage** means you’ve selected enough for the planned duration. The game only consumes doses you start. Changing the duration or the items you plan to refine updates the estimate.
+- Expand **Bottleneck** to compare optional remedies and see what’s in your pouch. At Nascent Soul, Mystic Passage Pill and Mystic Pass Marrow help clear a bottleneck. Use **Break Bottleneck** to enable automatic use. They have their own controls and leave both cultivation pill slots free.
+
+### Check your techniques
+
+**Techniques** shows your active set, the number of connected techniques and their contribution to cultivation speed. Tap it to see names and learning status. With no technique connected, the standard multiplier drops to ×0.5.
+
+If another saved set would be faster, the checklist shows its number and estimated improvement before pills. It skips sets that cannot be equipped in full. Change sets manually in **Meridians**, then reopen Seclusion to verify the new setup.
 
 ## v1.5.22 · Map filters and estate production priorities
 
