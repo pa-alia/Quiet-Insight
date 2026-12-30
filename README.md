@@ -4,23 +4,25 @@ An unofficial mod for **Myriad Fates: Path to Immortality** · Mod API v1 · Eng
 
 ### English
 
-📦 [**Quiet-Insight-1.5.43.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43.zip)
+📦 [**Quiet-Insight-1.5.44.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44.zip)
 
-📋 [**Quiet-Insight-1.5.43.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43.md)
+📋 [**Quiet-Insight-1.5.44.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44.md)
 
 ### Tiếng Việt
 
-📦 [**Quiet-Insight-1.5.43-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43-vi.zip)
+📦 [**Quiet-Insight-1.5.44-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44-vi.zip)
 
-📋 [**Quiet-Insight-1.5.43-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43-vi.md)
+📋 [**Quiet-Insight-1.5.44-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44-vi.md)
 
-[Read online](notes/v1.5.43.md) · [Đọc hướng dẫn](notes/v1.5.43-vi.md) · [Version archive](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
+[Read online](notes/v1.5.44.md) · [Đọc hướng dẫn](notes/v1.5.44-vi.md) · [Version archive](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
 
 Chọn **Tiếng Việt** trong game. Sao lưu tiến trình, vào **Cấu hình → Mods → Cài mod**, chọn ZIP tiếng Việt rồi nhấn **Tải lại**. Hai bản dùng chung mã mod. Cài bản tiếng Việt sẽ thay bản tiếng Anh. **Tỉ thí PvP bị khóa khi bật mod.**
 
-## Quiet Insight v1.5.43
+## Quiet Insight v1.5.44
 
-Name a meridian set for seclusion and another for combat. When a fight starts, compare the sets, see which skills are hidden from your battle bar and choose the one you want to keep equipped. In the pouch, use **Filters → Unused** to find spare techniques and tools without losing track of equipment used in another set.
+In **Place Order**, select an eligible item to see **Prepay & deliver…** again. If delivery is off, choose **Delivery options → Enable & reload**. The shop now reopens safely after a reload. You can still pay the usual deposit and collect the item yourself.
+
+Trong mục **Đặt hàng**, chọn một món có thể đặt để thấy lại nút **Trả trước và giao hàng…**. Nếu chưa bật giao hàng, chọn **Tùy chọn giao hàng → Bật và tải lại**. Đã sửa lỗi khi tải lại trò chơi lúc đang mở cửa hàng. Ngươi vẫn có thể đặt cọc và đến cửa hàng nhận đồ như trước.
 
 **PvP Sparring is unavailable while Quiet Insight is enabled.** Finish or resolve prepaid deliveries before disabling it.
 
@@ -32,9 +34,9 @@ Name a meridian set for seclusion and another for combat. When a fight starts, c
 
 1. Back up your save. Choose the English or Vietnamese ZIP above and leave it zipped. Both use the same mod ID, so installing one replaces the other.
 2. Open **Settings → Mods → Install mod**, select the ZIP and reload. Keep one copy of Quiet Insight installed.
-3. In **Settings → Mods → Quiet Insight**, check for **1.5.43** and expand any of the 23 topics in the guide. The two sect leadership options start on. The two herb options start off.
+3. In **Settings → Mods → Quiet Insight**, check for **1.5.44** and expand any of the 23 topics in the guide. The two sect leadership options start on. The two herb options start off.
 
-The English and Vietnamese installers passed fresh installation tests on **0.3.5l** and upgrades from v1.5.22 on **0.3.6e** in touch-enabled Chromium. The native Android app and the exact 0.3.6d build remain unverified.
+Each language passed 23 simulated order checks. Testing the English patch on the **0.3.6e** web build confirmed delivery to the mansion stash and sect Quiet Room, duplicate order protection and reloading inside a shop. The native Android app remains untested.
 
 ## New since v1.5.22
 
@@ -111,6 +113,8 @@ Choose a version number to download the original installer. Each set of notes in
 
 | ZIP | Build date | Cumulative release notes |
 | --- | --- | --- |
+| [1.5.44 · English](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44.zip) | 30 December 2026 | [Prepaid deliveries and shop reloads](notes/v1.5.44.md) |
+| [1.5.44 · Tiếng Việt](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44-vi.zip) | 30 December 2026 | [Sửa lỗi giao hàng và tải lại trong cửa hàng](notes/v1.5.44-vi.md) |
 | [1.5.43 · English](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43.zip) | 30 December 2026 | [Battle skills, workshop grades and meridian sets](notes/v1.5.43.md) |
 | [1.5.43 · Tiếng Việt](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43-vi.zip) | 30 December 2026 | [Hướng dẫn và lịch sử cập nhật](notes/v1.5.43-vi.md) |
 | [1.5.22 · Tiếng Việt](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.22/Quiet-Insight-1.5.22-vi.zip) | 27 December 2026 | [Hướng dẫn cài đặt và sử dụng](notes/v1.5.22-vi.md) |

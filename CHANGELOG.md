@@ -4,33 +4,49 @@
 
 ### English
 
-📦 [**Quiet-Insight-1.5.43.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43.zip)
+📦 [**Quiet-Insight-1.5.44.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44.zip)
 
-📋 [**Quiet-Insight-1.5.43.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43.md)
+📋 [**Quiet-Insight-1.5.44.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44.md)
 
 ### Tiếng Việt
 
-📦 [**Quiet-Insight-1.5.43-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43-vi.zip)
+📦 [**Quiet-Insight-1.5.44-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44-vi.zip)
 
-📋 [**Quiet-Insight-1.5.43-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.43/Quiet-Insight-1.5.43-vi.md)
+📋 [**Quiet-Insight-1.5.44-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44-vi.md)
 
-[English guide](https://github.com/pa-alia/Quiet-Insight/blob/v1.5.43/README.md) · [Hướng dẫn tiếng Việt](https://github.com/pa-alia/Quiet-Insight/blob/v1.5.43/notes/v1.5.43-vi.md) · [Version archive](https://github.com/pa-alia/Quiet-Insight#version-archive)
+[English guide](https://github.com/pa-alia/Quiet-Insight/blob/v1.5.44/README.md) · [Hướng dẫn tiếng Việt](https://github.com/pa-alia/Quiet-Insight/blob/v1.5.44/notes/v1.5.44-vi.md) · [Version archive](https://github.com/pa-alia/Quiet-Insight#version-archive)
 
 Chọn một bản cài. Sao lưu tiến trình rồi vào **Cấu hình → Mods → Cài mod**, chọn tệp ZIP còn nguyên và nhấn **Tải lại**. Hai bản dùng chung mã mod. Bật mod sẽ khóa **Tỉ thí PvP**. Hãy xử lý các đơn hàng đã trả trước khi tắt mod.
+
+## v1.5.44 · Prepaid deliveries and shop reloads
+
+In **Place Order**, select an eligible item to see **Prepay & deliver…** again. If delivery is off, choose **Delivery options → Enable & reload**. The shop now reopens safely after a reload. You can still pay the usual deposit and collect the item yourself.
+
+The updated shop groups the item card with **Mark to find**. Quiet Insight now finds the selected item in both layouts. Confirm the full price and destination before paying. Review pending parcels and receipts in **Tracker & delivery → Orders**.
+
+Trong mục **Đặt hàng**, chọn một món có thể đặt để thấy lại nút **Trả trước và giao hàng…**. Nếu chưa bật giao hàng, chọn **Tùy chọn giao hàng → Bật và tải lại**. Đã sửa lỗi khi tải lại trò chơi lúc đang mở cửa hàng. Ngươi vẫn có thể đặt cọc và đến cửa hàng nhận đồ như trước.
+
+### Install or update
+
+1. Export a backup in **Settings → General → Progress → Save**.
+2. Choose one ZIP above. Both languages share a mod ID, so installing one replaces the other.
+3. In **Settings → Mods → Install mod**, select the intact ZIP, confirm and reload. Check for **1.5.44** in Mods.
+
+**PvP Sparring is locked while Quiet Insight is enabled.** Resolve prepaid deliveries before disabling it.
+
+### Compatibility
+
+Each language passed 23 simulated order checks. Testing the English patch on the **0.3.6e** web build confirmed delivery to the mansion stash and sect Quiet Room, duplicate order protection and reloading inside a shop. The native Android app remains untested.
+
+## Earlier versions
+
+The archive lists public installers. Preview entries document changes that shipped later.
 
 ## v1.5.43 · Battle skills, workshop grades and meridian sets
 
 If you hide a skill from the battle bar, Auto can still use it. Quiet Insight now marks hidden skills when you compare meridian sets before a fight. Open **Battle → Auto** to change which skills appear.
 
 This build also updates the mod for the newer game menus. The **Unused** filter handles large pouches as more rows appear, the storage selector remembers which stores are linked when you switch to **Pouch**, and moving a sect no longer brings up the manor comparison. The seclusion checklist works with the updated meditation controls.
-
-### Install or update
-
-1. Export your save with **Settings → General → Progress → Save**. Keep the file outside the game.
-2. Choose **one** intact ZIP above. Use the English installer with English or the Vietnamese installer with Tiếng Việt. Both use the same mod ID and settings. Installing one replaces the other.
-3. In **Settings → Mods → Install mod**, select the ZIP, confirm and reload. Open **Quiet Insight** in Mods and check for **1.5.43**. Expand a topic in the guide to see where to find its controls.
-
-**PvP Sparring is locked while this mod is enabled**, even with all individual options off. Resolve prepaid deliveries before disabling the mod. In the mod settings, review **Leave seclusion when elders plot** and **Protect the sect cave on deposition**. Both start on. Faster cave herbs and balanced bed prices start off.
 
 ### What to try after upgrading from v1.5.22
 
@@ -40,14 +56,6 @@ This build also updates the mod for the newer game menus. The **Unused** filter 
 - **Find spare equipment.** Open **Filters → Unused** in the pouch or storehouse. It excludes stacks used in your active or saved meridian sets. Tap a transfer quantity to type an exact amount.
 - **Manage your estate.** Use one planting plan across caves, share supplies through installed Teleport Arrays and let individual workshops change grades when market conditions shift.
 - **Check your council.** Tap **Trust** to see who is short of 50 favor. Tap a name to meet that voter. Check **Tier** for promotion requirements and tap a score to see what it changes.
-
-### Compatibility
-
-Both installers passed clean installation checks on **0.3.5l** and upgrades from v1.5.22 on **0.3.6e** in touch-enabled Chromium. These tests used local game files and placeholder images. Both languages showed all 23 guide sections, four options and the Sparring warning at screen widths of 320 and 360 pixels. Native Android installation and the exact 0.3.6d build remain unverified.
-
-## Earlier versions
-
-The entries below describe the features as introduced. Use the installation steps above for v1.5.43. Preview changes are included here for reference. Only public installers appear in the version archive.
 
 ## v1.5.42-preview · Automatic workshop grades
 

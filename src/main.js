@@ -1,4 +1,4 @@
-// Quiet Insight 1.5.43  |  Myriad Fates, mod API v1
+// Quiet Insight 1.5.44  |  Myriad Fates, mod API v1
 // Display helpers and ingredient tracking. Optional prepaid deliveries, herbs, tending and stipends.
 (() => {
 'use strict';
@@ -3739,6 +3739,19 @@ function qiOrderForm(parent,state,render){
     if(pending.length){off.disabled=true;note(root,'Finish pending deliveries before disabling.')}
   }
 }
+// 0.3.5 passes an item card directly. In 0.3.6 the card shares a
+// Fragment with "Mark to find". Only accept one distinct item from
+// the selected side card, never IDs belonging to the sibling controls.
+function qiOrderItemId(side,R){
+  const ids=new Set();
+  function visit(node){
+    if(Array.isArray(node))node.forEach(visit);
+    else if(node?.type===R.Fragment)visit(node.props.children);
+    else if(node?.props?.it?.id)ids.add(node.props.it.id);
+  }
+  visit(side);
+  if(ids.size===1)return ids.values().next().value;
+}
 // Add a separate action to the native Place Order tab. The shop still
 // owns selection, stock, maximum quantity, deposit and pickup actions.
 function setupStoreUI(handle) {
@@ -3748,7 +3761,7 @@ function setupStoreUI(handle) {
     const tree=original.apply(this,arguments);
     if(!live||!tree||!props?.view?.order?.allowed)return tree;
     return safe('shop delivery link',()=>{
-      const R=tt.React,body=tree.props.children,id=tree.props.side?.props?.it?.id;
+      const R=tt.React,body=tree.props.children,id=qiOrderItemId(tree.props.side,R);
       if(!id||!Array.isArray(body))return tree;
       // The native panel only renders its quantity and price block when
       // this shop has connections and can accept the selected order.
@@ -4435,8 +4448,12 @@ function qiSetupUnusedStorage(handle){
   const path='hud/ui/TradeModal',R=tt.React;
   handle.patch(path,'TradeModal',base=>function(props,...args){
     const [selected,set]=R.useState({});
-    const tabs=props.tabs,nv=tt.state()?.run?.nhanVat;
-    if(!live||!nv||!tabs?.some(t=>t.key==='kho')||!tabs.some(t=>t.key==='tui'))
+    // A saved shop can render before ready(), when state() is unavailable.
+    const tabs=props.tabs;
+    if(!live||!tabs?.some(t=>t.key==='kho')||!tabs.some(t=>t.key==='tui'))
+      return base.call(this,props,...args);
+    const nv=tt.state()?.run?.nhanVat;
+    if(!nv)
       return base.call(this,props,...args);
     const view=key=>qiUnusedView(nv,selected[key]||0,mode=>set(prev=>({...prev,[key]:mode})));
     // Reduce the actual tab entries before the native component resolves
@@ -4587,6 +4604,10 @@ function qiSaleUI(handle){
   }
   function SaleShop({input,Base}){
     const [open,review]=R.useState(false),[result,report]=R.useState('');
+    // A restored shop can mount before ready. Keep the native trade hooks
+    // on the same component and refresh the labels when the mod is ready.
+    const ready=R.useSyncExternalStore(watchEstate,()=>live);
+    if(!ready)return h(Base,input);
     const count=Object.keys(marks()).length;
     const done=({sold,paid})=>{
       review(false);
@@ -4622,7 +4643,7 @@ function qiSaleUI(handle){
   });
   handle.patch(trade,'TradeModal',base=>function(props,...args){
     const view=props.notice?.props?.view;
-    if(!live||!qiSaleShop(view)||!view.buys||!props.tabs?.some(tab=>tab.key==='sell'))
+    if(!qiSaleShop(view)||!view.buys||!props.tabs?.some(tab=>tab.key==='sell'))
       return base.call(this,props,...args);
     return h(SaleShop,{input:props,Base:base,key:view.encounterId});
   });
@@ -10184,7 +10205,7 @@ function qiBootHandle(handle){
 }
 
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight', version:'1.5.43', apiVersion:1,
+  id:ID, name:'Quiet Insight', version:'1.5.44', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
     handle=safe('game hook names',()=>qiBootHandle(handle),handle);
