@@ -1,10 +1,25 @@
 id: quiet_insight
 name: "Quiet Insight · Tiếng Việt"
-version: "1.6.5"
+version: "1.7.2"
 api_version: 1
 author: "paalia"
 description: "So sánh động phủ, lên kế hoạch sản xuất và quản lý ngân khố tông môn, gia tộc. Hỗ trợ luyện chế và chiến đấu."
 options:
+  - key: cave_expansion
+    type: bool
+    default: false
+    label: "Mỗi cảnh giới thêm một động phủ"
+    hint: "Khởi đầu với một động phủ, mỗi cảnh giới thêm một, tối đa sáu. Mỗi động phủ riêng có thể mở rộng đến năm luống. Không ảnh hưởng đến luống đã có và trụ sở. Tải lại để áp dụng."
+  - key: spirit_springs
+    type: bool
+    default: false
+    label: "Linh tuyền theo địa thế"
+    hint: "Tu luyện gần thành lớn, tông môn và tám linh mạch quý nơi hoang dã. Lớp “Linh khí” trên bản đồ cho biết độ dồi dào của linh khí. Bật thêm “Linh dược trong động phủ lớn nhanh hơn” để cây mau lớn. Tải lại để áp dụng."
+  - key: mountain_gangs
+    type: bool
+    default: false
+    label: "Sơn trại"
+    hint: "Khiêu chiến sơn trại độc lập trước khi chiếm núi hoang. Thắng trận sẽ mở đường lập cơ sở trong mười năm. Nơi ở đã có vẫn an toàn. Tải lại để áp dụng."
   - key: herb_growth
     type: bool
     default: false

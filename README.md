@@ -4,25 +4,25 @@ An unofficial mod for **Myriad Fates: Path to Immortality** · Mod API v1 · Eng
 
 ### English
 
-📦 [**Quiet-Insight-1.6.5.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5.zip)
+📦 [**Quiet-Insight-1.7.2.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2.zip)
 
-📋 [**Quiet-Insight-1.6.5.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5.md)
+📋 [**Quiet-Insight-1.7.2.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2.md)
 
 ### Tiếng Việt
 
-📦 [**Quiet-Insight-1.6.5-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5-vi.zip)
+📦 [**Quiet-Insight-1.7.2-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2-vi.zip)
 
-📋 [**Quiet-Insight-1.6.5-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5-vi.md)
+📋 [**Quiet-Insight-1.7.2-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2-vi.md)
 
-[Read online](notes/v1.6.5.md) · [Đọc hướng dẫn](notes/v1.6.5-vi.md) · [Version archive](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
+[Read online](notes/v1.7.2.md) · [Đọc hướng dẫn](notes/v1.7.2-vi.md) · [Version archive](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
 
 Chọn **Tiếng Việt** trong game. Sao lưu tiến trình, vào **Cấu hình → Mods → Cài mod**, chọn ZIP tiếng Việt rồi nhấn **Tải lại**. Hai bản dùng chung mã mod. Cài bản tiếng Việt sẽ thay bản tiếng Anh. **Tỉ thí PvP bị khóa khi bật mod.**
 
-## Quiet Insight v1.6.5
+## Quiet Insight v1.7.2
 
-Open **Cave → Storehouse → Logistics** to keep materials in stock while you travel. As clan head, choose a target quantity, then use **Restock now** for a single order or switch on **Monthly**. Vendors across the map can share an order. Under **Payment**, check your credit line, what you’ve used and what’s available.
+Use the **Spiritual qi** map layer to scout a mountain, challenge its occupants and choose where to settle. All three new options are off by default. Enable the ones you want in **Settings → Mods → Quiet Insight** and reload.
 
-Vào **Động phủ → Kho đồ → Hậu cần** để bổ sung nguyên liệu ngay cả khi đi xa. Nếu là gia chủ, hãy đặt số lượng mục tiêu, rồi chọn **Đặt ngay** để mua một lần hoặc bật **Hằng tháng** để tự động đặt hàng. Nhiều thương nhân trên khắp bản đồ có thể cùng giao một đơn. Mở **Thanh toán** để xem hạn mức, số đã sử dụng và số còn khả dụng.
+Mở lớp **Linh khí** trên bản đồ để chọn nơi tu luyện, rồi ghé núi và khiêu chiến trại chủ nếu có sơn trại. Cả ba tùy chọn mới đều mặc định tắt. Vào **Cấu hình → Mods → Quiet Insight · Tiếng Việt**, bật từng mục tùy ý rồi tải lại game.
 
 **PvP Sparring is unavailable while Quiet Insight is enabled.** Pause monthly orders, resolve pending deliveries and settle outstanding credit before disabling the mod.
 
@@ -34,11 +34,35 @@ Vào **Động phủ → Kho đồ → Hậu cần** để bổ sung nguyên li�
 
 1. Back up your save. Choose the English or Vietnamese ZIP above and leave it zipped. Both use the same mod ID, so installing one replaces the other.
 2. Open **Settings → Mods → Install mod**, select the ZIP and reload. Keep one copy of Quiet Insight installed.
-3. In **Settings → Mods → Quiet Insight**, check for **1.6.5**. Open the in-game guide for help with each feature.
+3. In **Settings → Mods → Quiet Insight**, check for **1.7.2**. Open the in-game guide for help with each feature.
 
-We tested both installers on the **0.3.6g** web build at mobile widths, including split orders, save and reload, delivery and repayment. These checks did not cover the native Android app.
+Designed for the **0.3.6g** web build. Native Android compatibility is unverified.
+
+## Choosing a mountain
+
+Enable **Geographic spirit springs**, then select **Spiritual qi** in the map layers. Look for the legend **Spirit qi clouds · around where you stand**. The colours reflect your realm and fade with distance from a spring. Grade IV appears in deep blue. Look for the jade **Grade V spring** swatch to identify the strongest peaks. Visit a site to see its exact grade. Your sensing range stays the same. Turn the option off to restore the original layer.
+
+| Spring grade | Source | Minimum qi factor |
+| --- | --- | ---: |
+| I | Village | ×0.70 |
+| II | Town or fort | ×0.85 |
+| III | City or small sect | ×1.00 |
+| IV | Major city or medium sect | ×1.25 |
+| V | Capital or great sect | ×1.50 |
+
+The influence of settlements and sects falls by one grade every 24 map units. Where springs overlap, the strongest one applies. The original map also has eight isolated mountains marked **Rare vein** after a visit. Five are grade IV and three are grade V. The highest grade is confined to the peak.
+
+Spring grades stay with the land. When cultivating in your own cave or at headquarters, you benefit from the spring minimum while keeping any stronger natural qi. Stars estimate your cultivation speed there, including the site and active formations. Enable **Faster cave herbs** separately for new plantings to grow 10% faster at four stars or 25% faster at five.
+
+### Claiming a site
+
+- **Mountain gangs** guard eligible wild mountains. You can pass through freely. Tap **Challenge** to inspect the gang. Leave peacefully or choose **Challenge the chief** for a nonlethal fight against the chief and one to three guards. Higher grades bring stronger chiefs. Existing homes, sects, guardians and unclaimed relics take priority.
+- After a win, you have **10 in-game years** to build a cave, establish a sect or move a sect you founded. Check the map for the time left and finish construction before the gang returns. The usual requirements still apply. Clan manors need a settlement.
+- **One personal cave per realm** raises your limit from one at Mortal to six at Spirit Transformation. Personal caves can expand to five growing beds each. Existing beds and crops stay in place. Headquarters keep their usual limits.
 
 ## Storehouse logistics
+
+Open **Cave → Storehouse → Logistics** to keep materials in stock while you travel. As clan head, choose a target quantity, then use **Restock now** for a single order or switch on **Monthly**. Vendors across the map can share an order. Under **Payment**, check your credit line, what you’ve used and what’s available.
 
 ### Set up a storehouse
 
@@ -125,7 +149,7 @@ At the **Apothecary**, tap a pill under **Order** to check its realm, effects an
 - **Battle.** Open **⚡ Auto** in eligible PvE fights and cycle past ×5 to ×10, ×20, ×40 or ×80. At high speeds you have less time to intervene. Hidden skills can still be used by Auto.
 - **Caves.** The optional **Faster cave herbs** setting speeds up new plantings by 10% in four-star caves and 25% in five-star caves. Reload after changing it.
 
-**Moving a save.** Logistics targets, shipments, outstanding credit and meridian set names travel with your save. Visit history, recipe tracking, family tending plans and local autosaves stay on the original device. Enable delivery on the new device if needed.
+**Moving a save.** Your remaining time to claim a mountain, Logistics targets, shipments, outstanding credit and meridian set names travel with your save. Visit history, recipe tracking, family tending plans and local autosaves stay on the original device. Enable delivery on the new device if needed.
 
 ## Version archive
 
@@ -133,6 +157,8 @@ Choose a version number to download the original installer. Each set of notes in
 
 | ZIP | Build date | Cumulative release notes |
 | --- | --- | --- |
+| [1.7.2 · English](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2.zip) | 30 December 2026 | [Spirit springs, mountain gangs and personal caves](notes/v1.7.2.md) |
+| [1.7.2 · Tiếng Việt](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2-vi.zip) | 30 December 2026 | [Linh tuyền, sơn trại và động phủ riêng](notes/v1.7.2-vi.md) |
 | [1.6.5 · English](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5.zip) | 30 December 2026 | [Storehouse logistics and clan credit](notes/v1.6.5.md) |
 | [1.6.5 · Tiếng Việt](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5-vi.zip) | 30 December 2026 | [Hậu cần kho đồ và hạn mức gia tộc](notes/v1.6.5-vi.md) |
 | [1.5.44 · English](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44.zip) | 30 December 2026 | [Prepaid deliveries and shop reloads](notes/v1.5.44.md) |

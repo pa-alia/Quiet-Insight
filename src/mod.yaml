@@ -1,10 +1,25 @@
 id: quiet_insight
 name: Quiet Insight
-version: "1.6.5"
+version: "1.7.2"
 api_version: 1
 author: "paalia"
 description: "Compare caves, plan production and manage sect and clan funds. Includes crafting and battle tools."
 options:
+  - key: cave_expansion
+    type: bool
+    default: false
+    label: "One personal cave per realm"
+    hint: "Start with one cave and add one per realm, up to six. Personal caves can expand to five beds. Existing beds and headquarters are unaffected. Reload to apply."
+  - key: spirit_springs
+    type: bool
+    default: false
+    label: "Geographic spirit springs"
+    hint: "Cultivate near major cities, sects and eight rare wilderness veins. The Spiritual qi map layer shows their strength. Enable Faster cave herbs for growth bonuses. Reload to apply."
+  - key: mountain_gangs
+    type: bool
+    default: false
+    label: "Mountain gangs"
+    hint: "Challenge independent gangs before claiming wild mountains. A victory opens the site for ten years. Existing homes are safe. Reload to apply."
   - key: herb_growth
     type: bool
     default: false

@@ -4,19 +4,45 @@
 
 ### English
 
-📦 [**Quiet-Insight-1.6.5.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5.zip)
+📦 [**Quiet-Insight-1.7.2.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2.zip)
 
-📋 [**Quiet-Insight-1.6.5.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5.md)
+📋 [**Quiet-Insight-1.7.2.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2.md)
 
 ### Tiếng Việt
 
-📦 [**Quiet-Insight-1.6.5-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5-vi.zip)
+📦 [**Quiet-Insight-1.7.2-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2-vi.zip)
 
-📋 [**Quiet-Insight-1.6.5-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5-vi.md)
+📋 [**Quiet-Insight-1.7.2-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2-vi.md)
 
-[English guide](https://github.com/pa-alia/Quiet-Insight/blob/v1.6.5/README.md) · [Hướng dẫn tiếng Việt](https://github.com/pa-alia/Quiet-Insight/blob/v1.6.5/notes/v1.6.5-vi.md) · [Version archive](https://github.com/pa-alia/Quiet-Insight#version-archive)
+[English guide](https://github.com/pa-alia/Quiet-Insight/blob/v1.7.2/README.md) · [Hướng dẫn tiếng Việt](https://github.com/pa-alia/Quiet-Insight/blob/v1.7.2/notes/v1.7.2-vi.md) · [Version archive](https://github.com/pa-alia/Quiet-Insight#version-archive)
 
 Chọn một bản cài. Sao lưu tiến trình rồi vào **Cấu hình → Mods → Cài mod**, chọn tệp ZIP còn nguyên và nhấn **Tải lại**. Hai bản dùng chung mã mod. Bật mod sẽ khóa **Tỉ thí PvP**. Hãy xử lý các đơn hàng đã trả trước khi tắt mod.
+
+## v1.7.2 · Spirit springs, mountain gangs and personal caves
+
+Three independent options are off by default. Enable them in **Settings → Mods → Quiet Insight** and reload.
+
+- With **Geographic spirit springs**, select **Spiritual qi** in the map layers to scout settlements, sects and eight rare mountain veins. Within your usual sensing range, deeper blue marks grade IV and a jade centre marks grade V. Stronger springs can improve cultivation in your caves and at headquarters. Stronger natural qi still applies. **Faster cave herbs** remains a separate option.
+- Enable **Mountain gangs** to challenge a chief and up to three guards. Victory in this nonlethal fight gives you **10 in-game years** to build a cave, establish a sect or relocate a sect you founded. Normal requirements still apply.
+- **One personal cave per realm** allows up to six caves and limits expansion to five growing beds per personal cave. Existing beds, crops and headquarters are unaffected.
+
+### Tiếng Việt
+
+Ba tùy chọn mới đều mặc định tắt. Vào **Cấu hình → Mods → Quiet Insight · Tiếng Việt**, bật từng mục tùy ý rồi tải lại game.
+
+- Bật **Linh tuyền theo địa thế** rồi xem lớp **Linh khí** trên bản đồ. Trong phạm vi cảm nhận vốn có, bậc IV hiện màu xanh lam đậm hơn, còn bậc V có tâm màu ngọc bích. Ngoài các khu dân cư và tông môn, bản đồ gốc có tám linh mạch quý trên núi. Linh tuyền mạnh giúp tu luyện nhanh hơn tại động phủ, phủ đệ và sơn môn. Linh khí tự nhiên cao hơn vẫn được giữ nguyên. Muốn cây lớn nhanh hơn, hãy bật riêng tùy chọn cho linh dược.
+- **Sơn trại** cho phép tỉ thí với trại chủ và tối đa ba hộ vệ. Thắng trận, ngươi có **10 năm trong game** để hoàn tất việc khai phủ, lập tông hoặc dời sơn môn của tông do mình lập. Các điều kiện khác vẫn giữ nguyên.
+- **Mỗi cảnh giới thêm một động phủ** nâng giới hạn lên tối đa sáu động phủ riêng, mỗi nơi mở rộng đến năm luống. Các luống, cây trồng hiện có và giới hạn tại phủ đệ, sơn môn vẫn được giữ nguyên.
+
+### Install or update
+
+1. Export a backup in **Settings → General → Progress → Save**.
+2. Choose one ZIP above. Both languages share a mod ID, so installing one replaces the other.
+3. In **Settings → Mods → Install mod**, select the intact ZIP, confirm and reload. Check for **1.7.2** in Mods.
+
+**PvP Sparring is unavailable while Quiet Insight is enabled.** Pause monthly orders, resolve pending deliveries and settle outstanding credit before disabling the mod.
+
+Designed for the **0.3.6g** web build. Native Android compatibility is unverified.
 
 ## v1.6.5 · Storehouse logistics and clan credit
 

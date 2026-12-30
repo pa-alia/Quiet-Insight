@@ -1,4 +1,4 @@
-// Quiet Insight 1.6.5  |  Myriad Fates, mod API v1
+// Quiet Insight 1.7.2  |  Myriad Fates, mod API v1
 // Display helpers and ingredient tracking. Optional prepaid deliveries, herbs, tending and stipends.
 (() => {
 'use strict';
@@ -43,6 +43,546 @@ function ownedCave(ctx,slot,lib) {
   const place=ctx?.run?.noiChon?.[slot];
   return place?.chuNhan==='nguoi_choi' ? place.dongPhu : undefined;
 }
+
+// Geographic spring grades belong to the original map, never to the faction
+// currently occupying a slot. No grade, owner or multiplier goes into a save.
+const qiSpringNames=['','I','II','III','IV','V'];
+const qiSpringFloors=[0,0.70,0.85,1.00,1.25,1.50];
+const qiSpringWorlds=new WeakMap();
+const qiSpringBand=24; // world units per grade lost away from a source
+const qiSpringCell=4*qiSpringBand;
+let qiSpringsOn=false;
+
+function qiSpringSource(world,point){
+  const place=world.diaDanhById.get(point.dia_danh);
+  if(!place)return 0;
+  switch(place.loai){
+    case 'thon':return 1;
+    case 'tran':case 'quan_ai':return 2;
+    case 'thanh':
+      if(place.cap==='fort'||place.cap==='town')return 2;
+      return world.majorCities?.has(point.id)?4:3;
+    case 'kinh_do':return 5;
+    case 'tong_mon':
+      return place.tang==='dai_tong_mon'?5:place.tang==='tong_mon'?4:place.tang==='mon_phai'?3:0;
+    default:return 0;
+  }
+}
+
+// Hand-placed wilderness landmarks on the original 0.3.6g map. The game
+// derives world.id from the complete slot layout. Other maps opt out, even
+// if they reuse these landmark IDs. Ownership, defeats and raids never move
+// a spring, and the names displayed by the game can change with the locale.
+const qiRemoteMountains=new Map([
+  ['hoang:19',5],  // Qilang Ridge
+  ['hoang:60',5],  // Hanlang Mountain
+  ['hoang:809',5], // She Valley
+  ['hoang:71',4],  // Wan Valley
+  ['hoang:268',4], // Youchan Gorge
+  ['hoang:677',4], // Chang Ridge
+  ['hoang:689',4], // Youlang Ridge
+  ['hoang:857',4]  // Moquan Gorge
+]);
+function qiRemoteGround(world,p){
+  return !p.co_dinh&&!p.an&&!p.dao&&!p.ngoaiHai&&!p.haven&&
+    world.diaDanhById.get(p.dia_danh)?.hoang_da===true;
+}
+function qiRemoteSource(world,p){
+  if(world.id!=='1678-fkz91w')return 0;
+  const grade=qiRemoteMountains.get(p.dia_danh);
+  if(!grade||!qiRemoteGround(world,p))return 0;
+  const info=world.info(p.id);
+  if(!info?.diaHinh?.includes('son_mach')||!(info.capNen>=(grade===5?4.5:3.5)))return 0;
+  // At least two ordinary spring bands from any original settlement or sect.
+  if(world.slots.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<2*qiSpringBand&&qiSpringSource(world,q)))return 0;
+  return grade;
+}
+function qiExceptionalGrade(world,slot){
+  if(world?.id!=='1678-fkz91w'||!world.slotById?.has(slot))return 0;
+  const index=qiSpringWorlds.get(world)??qiIndexSprings(world);
+  return index.exceptional.get(slot)?.grade??0;
+}
+
+function qiIndexSprings(world){
+  const grades=new Map(),buckets=new Map(),exceptional=new Map();
+  for(const point of world.slots){
+    const regular=qiSpringSource(world,point);
+    const grade=regular||qiRemoteSource(world,point);
+    if(!grade)continue;
+    // A village remains grade I even next to a capital. The stronger spring
+    // affects surrounding land, not the hierarchy of other named seats.
+    grades.set(point.id,grade);
+    if(!regular){
+      exceptional.set(point.id,{x:point.x,y:point.y,grade});
+      continue;
+    }
+    if(grade===1)continue;
+    const {x,y}=point,r=(grade-1)*qiSpringBand,source={x,y,grade};
+    for(let a=Math.floor((x-r)/qiSpringCell);a<=Math.floor((x+r)/qiSpringCell);a++){
+      for(let b=Math.floor((y-r)/qiSpringCell);b<=Math.floor((y+r)/qiSpringCell);b++){
+        const key=a+','+b;
+        if(!buckets.has(key))buckets.set(key,[]);
+        buckets.get(key).push(source);
+      }
+    }
+  }
+  const index={grades,buckets,exceptional};
+  qiSpringWorlds.set(world,index);
+  return index;
+}
+function qiSpringGrade(world,slot){
+  const point=world?.slotById?.get(slot);
+  if(!point||point.haven||point.ngoaiHai||!world.diaDanhById||!world.slots)return 0;
+  const {grades,buckets,exceptional}=qiSpringWorlds.get(world)??qiIndexSprings(world);
+  if(grades.has(slot))return grades.get(slot);
+  if(!grades.size)return 0;
+  const {x,y}=point;
+  const key=Math.floor(x/qiSpringCell)+','+Math.floor(y/qiSpringCell);
+  let grade=1;
+  for(const src of buckets.get(key)??[]){
+    const fall=Math.floor(Math.hypot(x-src.x,y-src.y)/qiSpringBand);
+    grade=Math.max(grade,src.grade-fall);
+  }
+  // Only the peak gets the exceptional grade. Nearby wilderness can
+  // reach III within 24 units or II within 32. Springs never stack.
+  if(grade<3&&exceptional.size&&qiRemoteGround(world,point)){
+    for(const src of exceptional.values()){
+      const d=Math.hypot(x-src.x,y-src.y);
+      grade=Math.max(grade,d<24?3:d<32?2:1);
+    }
+  }
+  grades.set(slot,grade);
+  return grade;
+}
+function qiSpringLabel(ctx,slot){
+  if(!qiSpringsOn)return '';
+  const grade=qiSpringGrade(ctx.world,slot);
+  return grade?(qiExceptionalGrade(ctx.world,slot)?'Rare vein ':'Spring ')+qiSpringNames[grade]:'';
+}
+function qiSpringQi(ctx,slot,qi){
+  if(!qiSpringsOn||!Number.isFinite(qi?.heSo))return qi;
+  const grade=qiSpringGrade(ctx.world,slot),floor=qiSpringFloors[grade];
+  if(!grade||qi.heSo>=qiSpringFloors[5])return qi;
+  const lib=tt.core.index,tiers=lib.SPIRIT_QI;
+  // Keep any extra qi supplied by the character or an active formation.
+  // A stronger native site wins. Only the spring contribution is capped.
+  const raw=lib.spiritQi(ctx,slot)-lib.playerRankHere(ctx.run.nhanVat);
+  const local=tiers[lib.qiTierOf(raw)]?.heSo;
+  if(!(local>0&&local<floor))return qi;
+  const heSo=Math.min(qiSpringFloors[5],floor+Math.max(0,qi.heSo-local));
+  if(!(heSo>qi.heSo))return qi;
+  // Native tiers are shared constants. Reuse their translated description
+  // without mutating the source or making the game's four-tier table larger.
+  const text=tiers[Math.min(grade-1,tiers.length-1)]??qi;
+  return {...qi,heSo,ten:text.ten,loi:text.loi};
+}
+// Spirit qi clouds use the game's own layer, camera, visibility and sense
+// radius. Each cell is a display value, never a change to outdoor qi.
+let qiTintActive=false,qiTintReady=false;
+function qiSetupCloudTint(handle){
+  if(!qiSpringsOn||!handle.patchable('map/').some(row=>
+      row.path==='map/QiLayer'&&row.names.includes('qiColor')))return;
+  handle.patch('map/QiLayer','qiColor',base=>function(gap){
+    if(!qiTintActive||!(gap>1))return base.apply(this,arguments);
+    // Native blues already saturate at gap +1. Use the extra interval for
+    // grade V alone, retaining the original maximum opacity and edge fade.
+    const navy=base.call(this,1),weight=Math.min(1,gap-1);
+    return [navy[0]+(8-navy[0])*weight,navy[1]+(127-navy[1])*weight,
+      navy[2]+(97-navy[2])*weight,navy[3]];
+  });
+  qiTintReady=true;
+}
+function qiCloudGrades(world,cols,rows,step){
+  const {buckets,exceptional}=qiSpringWorlds.get(world)??qiIndexSprings(world);
+  if(!buckets.size&&!exceptional.size)return;
+  const levels=new Float32Array(cols*rows);
+  // Feather the band boundaries by a single map cell. The summit has a
+  // small crown, then the same grade III and II shoulders as the site rules.
+  const fade=d=>{
+    const u=Math.min(1,Math.max(0,d/step+.5));
+    return u*u*(3-2*u);
+  };
+  for(let row=0;row<rows;row++){
+    const y=(row+.5)*step;
+    for(let col=0;col<cols;col++){
+      const x=(col+.5)*step;
+      let grade=1;
+      for(const p of buckets.get(Math.floor(x/qiSpringCell)+','+Math.floor(y/qiSpringCell))??[]){
+        const distance=Math.hypot(x-p.x,y-p.y);
+        if(distance>(p.grade-1)*qiSpringBand+step)continue;
+        let local=p.grade;
+        for(let n=1;n<p.grade;n++)local-=fade(distance-n*qiSpringBand);
+        grade=Math.max(grade,local);
+      }
+      for(const p of exceptional.values()){
+        const dx=x-p.x,dy=y-p.y;
+        if(Math.abs(dx)>32+step||Math.abs(dy)>32+step)continue;
+        const d=Math.hypot(dx,dy);
+        grade=Math.max(grade,1+fade(32-d)+fade(24-d)+(p.grade-3)*fade(11-d));
+      }
+      levels[row*cols+col]=grade;
+    }
+  }
+  // Respect named seats, including low-grade villages inside a larger
+  // source's radius. Keep each actual site's nearest cell true to its grade.
+  const best=new Float32Array(levels.length).fill(Infinity);
+  for(const p of world.slots){
+    if(p.an||p.haven||p.dao||p.ngoaiHai)continue;
+    const x=Math.floor(p.x/step),y=Math.floor(p.y/step);
+    if(x<0||y<0||x>=cols||y>=rows)continue;
+    const at=y*cols+x,d=(p.x-(x+.5)*step)**2+(p.y-(y+.5)*step)**2;
+    if(d>=best[at])continue;
+    const grade=qiSpringGrade(world,p.id);
+    if(grade){levels[at]=grade;best[at]=d}
+  }
+  return levels;
+}
+function qiCloudView(layer,rank,cache){
+  const {world,grid,cols,rows}=layer;
+  if(!world?.slots||!world.slotById||!world.diaDanhById||!Number.isFinite(rank)||
+     !(grid instanceof Float32Array)||grid.length!==cols*rows)return;
+  if(cache.base!==grid||cache.world!==world){
+    const step=tt.src?.['map/QiLayer']?.CELL??(layer.root?.width/cols);
+    if(!Number.isFinite(step)||!(step>0&&step<=12))return;
+    const [w,h]=world.data.meta.kich_thuoc;
+    if(Math.ceil(w/step)!==cols||Math.ceil(h/step)!==rows)return;
+    const grades=qiCloudGrades(world,cols,rows,step);
+    Object.assign(cache,{base:grid,world,grades,rank:null,view:grades?new Float32Array(grid.length):null});
+  }
+  if(!cache.grades)return;
+  if(cache.rank!==rank){
+    // The four native colour centres are -2, -1, 0 and +1 relative to
+    // the player. A stronger terrain value always wins up to native blue.
+    for(let j=0;j<grid.length;j++){
+      cache.view[j]=Math.max(Math.min(grid[j],rank+1),rank+cache.grades[j]-3);
+    }
+    cache.rank=rank;
+  }
+  return cache.view;
+}
+const qiPaintedLayers=new WeakSet();
+function qiConnectClouds(map){
+  const layer=map?.qi;
+  if(!qiSpringsOn||!layer||qiPaintedLayers.has(layer)||
+     typeof layer.setup!=='function'||typeof layer.redraw!=='function'||typeof layer.update!=='function')return;
+  const original=layer.redraw,cache={};
+  layer.redraw=function(x,y,radius,rank){
+    if(!this.grid)this.setup();
+    const view=safe('spring clouds',()=>qiCloudView(this,rank,cache));
+    if(!view)return original.apply(this,arguments);
+    const prior=this.grid,tint=qiTintActive;
+    try{
+      this.grid=view;
+      qiTintActive=qiTintReady;
+      return original.apply(this,arguments);
+    }finally{
+      qiTintActive=tint;
+      this.grid=prior;
+    }
+  };
+  qiPaintedLayers.add(layer);
+  // A saved layer may have rendered during startup before mod.ready.
+  if(layer.lastRun&&layer.lastShow){
+    const run=layer.lastRun;
+    layer.lastRun=undefined;
+    layer.key='';
+    layer.update(run,true);
+    map.requestRender?.();
+  }
+}
+function qiStartClouds(){
+  if(!qiSpringsOn)return;
+  qiConnectClouds(tt.map);
+  tt.subscribe(()=>{
+    if(tt.map?.qi&&!qiPaintedLayers.has(tt.map.qi))safe('spring map',()=>qiConnectClouds(tt.map));
+  });
+}
+// Append one swatch to the existing spiritual qi key, keeping the game's
+// four swatches and accessibility hints. The native palette is shared.
+function qiCloudLegend(handle){
+  const file='hud/Legend';
+  if(!qiTintReady||!handle.patchable(file).some(p=>p.path===file&&p.names.includes('Legend')))return;
+  handle.patch(file,'Legend',original=>function(){
+    const tree=original.apply(this,arguments);
+    if(!qiPaintedLayers.has(tt.map?.qi))return tree;
+    return safe('spring legend',()=>{
+      const R=tt.React,outer=tree?.props?.children;
+      if(!Array.isArray(outer))return tree;
+      const update=panel=>{
+        const parts=panel?.props?.children;
+        if(!Array.isArray(parts))return panel;
+        const i=parts.findIndex(list=>{
+          const items=list?.props?.children;
+          if(list?.type!=='ul'||list.props.className!=='cg-luoi'||!Array.isArray(items)||items.length!==4)return false;
+          return items.every(item=>{
+            const icon=item?.props?.children?.[0];
+            return icon?.type==='svg'&&icon.props.className==='cg-mau'&&icon.props.children?.[1]?.props?.fillOpacity!=null;
+          });
+        });
+        if(i<0)return panel;
+        const list=parts[i],items=list.props.children;
+        const svg=items[3].props.children[0],circles=svg.props.children;
+        const jade=R.cloneElement(svg,{},circles[0],R.cloneElement(circles[1],{fill:'rgb(8,127,97)'}));
+        const sample=R.createElement('li',{key:ID+'_grade_v'},jade,'Grade V spring');
+        const copy=parts.slice();
+        copy[i]=R.cloneElement(list,{},[...items,sample]);
+        return R.cloneElement(panel,{},...copy);
+      };
+      const panels=outer.map(panel=>{
+        const children=panel?.props?.children;
+        if(!Array.isArray(children)||panel.props['data-ui']!=='panel')return panel;
+        const scroller=children.findIndex(child=>child?.props?.className==='cuon');
+        if(scroller<0)return panel;
+        const next=update(children[scroller]);
+        if(next===children[scroller])return panel;
+        const copy=children.slice();
+        copy[scroller]=next;
+        return R.cloneElement(panel,{},...copy);
+      });
+      return panels.every((panel,i)=>panel===outer[i])?tree:R.cloneElement(tree,{},...panels);
+    },tree);
+  });
+}
+
+function qiSetupSprings(handle){
+  if(handle.options?.spirit_springs!==true)return;
+  const file=handle.patchable('core/progress/').find(f=>
+    (f.path==='core/progress/be_quan'||f.path==='core/progress/seclusion')&&
+    f.names?.includes('spiritQiAt'));
+  if(!file){
+    handle.log?.('Spirit springs unavailable on this game version.');
+    return;
+  }
+  handle.patch(file.path,'spiritQiAt',base=>function(ctx,slot,...args){
+    const qi=base.call(this,ctx,slot,...args);
+    return safe('spring cultivation',()=>{
+      // No buff for a stranger at an inn or a passing cultivator outdoors.
+      // Owned caves include the player's administrative seat caves.
+      if(ctx.run.tongMon?.slot!==slot&&!ownedCave(ctx,slot,tt.core.index))return qi;
+      return qiSpringQi(ctx,slot,qi);
+    },qi);
+  });
+  qiSpringsOn=true;
+  handle.log?.('Spirit springs enabled · Grades I to V · Cultivation at caves and headquarters');
+}
+
+// Independent mountain bands. No country, faction or holding is registered.
+// Generate identities from seed + terrain, without consuming gameplay RNG.
+// The pool draws on the mountain forts of Water Margin and the animal-style
+// sobriquets of The Seven Heroes and Five Gallants. Fresh English combinations.
+const qiBandTitles=[
+ 'Twin Dragon','Peach Blossom','Clear Wind','Nine Tiger','White Crane','Black Pine',
+ 'Red Lotus','Five Rat','Snow Leopard','Flying Fox','Iron Willow','Frost Wolf',
+ 'Silver Carp','Blue Heron','Shadow Plum','White Lotus','Grey Falcon','Golden Kite',
+ 'Black Tortoise','Thunder Reed','Fallen Star','Jade Rabbit','Copper Bell','Night Sparrow',
+ 'Bitter Bamboo','Storm Crow','Seven Sword','Autumn Rain','Vermilion Finch','Wild Goose',
+ 'Crimson Maple','Winter Moon','Mist Tiger','Heavenly Drum','Yellow Stone','Cloud Leopard',
+ 'Violet Peak','Stone Monkey','Green Dragon','Blood Plum'
+];
+const qiBandGroups=['Brotherhood','Band','Outlaws','Lodge','Company','Stronghold','Society','Watch'];
+const qiBandChief=['','enemy.ac_ba','enemy.luc_lam_khach','enemy.phi_vuong','enemy.hai_diem_la','enemy.phuc_hai_dao_chu'];
+const qiBandGuard=['','enemy.son_tac','enemy.ac_ba','enemy.luc_lam_khach','enemy.phi_vuong','enemy.hai_diem_la'];
+const qiBandSize=[null,[3,5],[5,8],[8,12],[12,18],[18,25]];
+const qiBandEscorts=[0,1,1,2,2,3];
+const qiClaimYears=10;
+const qiGangReason='Defeat the gang first · ';
+const qiBandEvent='ev.quiet_insight_mountain_';
+const qiBandWorlds=new WeakMap();
+let qiBandsReady=false;
+function qiBandRoster(ctx){
+  const w=ctx.world,seed=String(ctx.run.seed)+'|'+ctx.run.kiep+'|mountains';
+  const current=qiBandWorlds.get(w);
+  if(current?.seed===seed)return current.sites;
+  const sites=new Map(),rng=tt.core.index.Rng.fromSeed(seed);
+  const pool=rng.shuffle(qiBandGroups.flatMap(group=>qiBandTitles.map(style=>({style,group}))));
+  const ranks=tt.core['admin/found'];
+  for(const p of w.slots){
+    if(p.haven||p.co_dinh||p.an||p.dao||p.ngoaiHai||
+       !ranks.isOpenGround(ctx,p.id)||!ranks.isMountain(ctx,p.id))continue;
+    const grade=qiSpringGrade(w,p.id);
+    if(!grade||!qiBandSize[grade])continue;
+    // Shuffle once per life, then draw without replacement on the original map.
+    const {style,group}=pool[sites.size%pool.length];
+    const count=rng.int(...qiBandSize[grade]);
+    sites.set(p.id,{name:style+' '+group,chief:style+' Chief',grade,realm:grade,count,guards:qiBandEscorts[grade]});
+  }
+  qiBandWorlds.set(w,{seed,sites});
+  return sites;
+}
+function qiGangTime(run,slot){
+  const until=run?.modData?.[ID]?.mountains?.cleared?.[slot];
+  return Number.isFinite(until)&&until>run.nam?until-run.nam:0;
+}
+function qiBandSite(ctx,slot){
+  if(!qiBandsReady||!slot||!ctx?.world?.slots||!ctx.run?.nhanVat)return;
+  const band=qiBandRoster(ctx).get(slot);
+  if(!band)return;
+  const C=tt.core,L=C.index,r=ctx.run;
+  if(r.noiChon?.[slot]?.chuNhan||!L.isWild(ctx,slot,r)||L.dongPhuTai(ctx,slot))return;
+  if(C['world/relic_sites'].isUnclaimedRelicSite(ctx,slot)||
+      C['world/wild_master'].wildMasterAt(ctx,slot)||C['world/wild_master'].isWildMasterVacant(ctx,slot))return;
+  return band;
+}
+function qiGangAt(ctx,slot){
+  if(!qiBandsReady||!ctx?.run||qiGangTime(ctx.run,slot))return null;
+  return safe('mountain occupants',()=>qiBandSite(ctx,slot),null)??null;
+}
+function qiBandRank(g){
+  return tt.core.index.canhGioi(g.realm)?.ten||['','Qi Refining','Foundation Establishment','Core Formation','Nascent Soul','Spirit Transformation'][g.realm];
+}
+function qiBandInfo(g){
+  return g.count+' members · '+qiBandRank(g)+' chief';
+}
+function qiBandNotice(ctx,slot){
+  if(!qiBandsReady)return '';
+  const site=qiBandSite(ctx,slot);
+  if(!site)return '';
+  const left=qiGangTime(ctx.run,slot);
+  return left?'Gang defeated · '+duration(left)+' left to claim':site.name+' · '+qiBandInfo(site);
+}
+function qiBandChallenge(grade){
+  const n=qiBandEscorts[grade];
+  return {
+    id:qiBandEvent+grade,kind:'chien_dau',weight:0,ten:'Mountain challenge',
+    vars:Object.fromEntries(['lc_band','lc_site','lc_count','lc_rank','lc_chief','lc_mountain'].map(k=>[k,{from:'engine'}])),
+    text:'At {lc_site}, the {lc_band} number {lc_count}. Face their {lc_rank} chief and '+['','one guard','two guards','three guards'][n]+' in a nonlethal challenge. Victory clears the mountain for ten years. Normal settlement rules still apply.',
+    choices:[
+      {text:'Challenge the chief',effects:[
+        {combat:qiBandChief[grade],ten:'{lc_chief}',muc:grade>=3?'tinh_anh':'thuong',
+         kem:[{id:qiBandGuard[grade],so:n,muc:'thuong'}],
+         co_luat:true,thuong_toi_da:1,khong_gay_thu:true,xu_tri:false},
+        {quiet_insight_clear_camp:grade,if:'won'},
+        {log:'The gang keeps the mountain.',if:'lost'}
+      ]},
+      {text:'Leave peacefully',effects:[]}
+    ]
+  };
+}
+function qiBandVictory(grade,ctx,effect,h){
+  const r=ctx.run,enc=r.active;
+  // Called by the victory branch of our own encounter, never a global combat
+  // listener. Never grant two windows, including after an in-battle reload.
+  if(ctx.readOnly||!enc||enc.id!==qiBandEvent+grade||!enc.nodeFlags?.won||
+     enc.nodeFlags.lost||enc.nodeFlags.fled||enc.nodeFlags.enemy_fled||
+     enc.slot!==r.viTri||enc.vars?.lc_mountain!==enc.slot||qiGangTime(r,enc.slot))return;
+  const d=h.data()||{},old=d.mountains||{},cleared={};
+  for(const [id,date] of Object.entries(old.cleared||{})){
+    if(Number.isFinite(date)&&date>r.nam)cleared[id]=date;
+  }
+  cleared[enc.slot]=r.nam+qiClaimYears;
+  h.setData({...d,mountains:{...old,cleared}});
+  h.log(enc.vars.lc_band+' defeated at '+enc.vars.lc_site+'. The site is free of the gang for ten years. Other settlement rules still apply.');
+}
+function qiBandSetup(handle){
+  // Keep the encounter IDs available after switching gangs off. Otherwise
+  // an existing save reports the whole mod missing, even outside combat.
+  // Weight zero excludes them from the game's random encounter pool.
+  if(![handle.addPlaceRow,handle.addAction,handle.addEffect,handle.addContent].every(f=>typeof f==='function'))return;
+  handle.addEffect('quiet_insight_clear_camp',qiBandVictory);
+  handle.addContent({'encounters/quiet_insight_mountains.yaml':[1,2,3,4,5].map(qiBandChallenge)});
+  if(handle.options?.mountain_gangs!==true)return;
+  handle.addAction('challenge_gang',(ctx,args,h)=>{
+    const r=ctx.run,slot=r?.viTri;
+    if(ctx.readOnly||!r||r.ketThuc||r.active||r.tran||r.realmTrip||!slot||slot!==args?.slot)return 'khong_tick';
+    const band=qiGangAt(ctx,slot);
+    if(!band)return 'khong_tick';
+    const vars={lc_band:band.name,lc_chief:band.chief,lc_count:String(band.count),lc_rank:qiBandRank(band),
+      lc_mountain:slot,lc_site:tt.core.index.tenNoi(ctx,r,slot)||'this mountain'};
+    if(!h.openEncounter(qiBandEvent+band.grade,vars))h.refuse('The gang cannot be challenged right now.');
+    return 'khong_tick';
+  });
+  handle.addPlaceRow((ctx,place)=>{
+    if(place.closed||ctx.run?.viTri!==place.slot||ctx.run.realmTrip||ctx.run.ketThuc)return;
+    const g=qiGangAt(ctx,place.slot);
+    if(!g)return;
+    const guards=g.guards===1?'one guard':g.guards+' guards';
+    return [{key:'mountain_gang',label:'Challenge · '+g.name,
+      note:qiBandInfo(g)+' and '+guards,action:'challenge_gang',args:{slot:place.slot}}];
+  });
+  qiBandHooks=qiGangBlocks(handle);
+}
+let qiBandHooks=false;
+function qiBandReady(){
+  if(!qiBandHooks)return;
+  const C=tt.core,E=tt.content?.encounters;
+  const ok=[1,2,3,4,5].every(g=>E?.has(qiBandEvent+g)&&tt.content.enemies.has(qiBandChief[g])&&tt.content.enemies.has(qiBandGuard[g]));
+  const api=[C.index.Rng?.fromSeed,C.index.Rng?.prototype?.shuffle,C.index.Rng?.prototype?.int,C.index.isWild,C.index.dongPhuTai,C['admin/found']?.isMountain,C['admin/found']?.isOpenGround,
+    C['world/relic_sites']?.isUnclaimedRelicSite,C['world/wild_master']?.wildMasterAt,C['world/wild_master']?.isWildMasterVacant];
+  qiBandsReady=ok&&api.every(f=>typeof f==='function');
+  mod.log?.(qiBandsReady?'Mountain gangs ready · Defeat a chief to claim a site':'Mountain gangs unavailable · Original settlement rules retained');
+}
+
+// Only the player's three settlement routes. In particular, do not replace
+// isMountain, isOpenGround, wildMasterAt, or NPC faction expansion rules.
+function qiGangBlocks(handle){
+  if(handle.options?.mountain_gangs!==true)return false;
+  const hooks=handle.patchable('core/');
+  const cave=hooks.find(f=>['core/progress/dong_phu','core/progress/cave_dwelling'].includes(f.path))?.path;
+  const found='core/admin/found', move='core/admin/move_sect', encounter='core/encounter/encounter';
+  for(const [path,...names] of [
+    [cave,'foundCaveBlock'],[found,'foundBlock'],[encounter,'currentChoices'],
+    [move,'siteBlock','moveSectBlock','moveSectPlan','moveSect']
+  ]){
+    if(!hooks.some(f=>f.path===path&&names.every(name=>f.names.includes(name)))){
+      handle.log?.('Mountain gangs unavailable · Missing settlement hooks');
+      return false;
+    }
+  }
+  function reason(ctx,slot){
+    if(!slot||!ctx?.run)return;
+    const gang=qiGangAt(ctx,slot);
+    if(gang)return qiGangReason+gang.name;
+  }
+  handle.patch(cave,'foundCaveBlock',base=>function(ctx,slot){
+    return base.apply(this,arguments)??reason(ctx,slot);
+  });
+  // An encounter opened before enabling gangs can be resumed from a save.
+  // Recheck the native condition BEFORE its half-year excavation effect.
+  handle.patch(encounter,'currentChoices',base=>function(ctx,def,enc){
+    const choices=base.apply(this,arguments);
+    if(enc?.id!=='ev.khai_phu'||!Array.isArray(choices)||!reason(ctx,enc.slot??ctx.run.viTri))return choices;
+    return choices.map(c=>c.effects?.some(e=>e.lap_dong_phu)?
+      {...c,requires:{...c.requires,lap_dong_phu_duoc:true}}:c);
+  });
+  // Both the preview and the commit call foundBlock. The game checks again
+  // after construction and refunds the player if the destination changed.
+  handle.patch(found,'foundBlock',base=>function(ctx,route){
+    const why=base.apply(this,arguments);
+    return why??(route==='wild'?reason(ctx,ctx.run.viTri):undefined);
+  });
+  // Each of these synchronous checks calls the next one down. Defer the
+  // gang reason to the outermost check so site, war, cooldown and financial
+  // errors keep their native precedence. After payment the game calls
+  // siteBlock directly; its result then follows the native refund path.
+  let checkingSite=false,checkingPlan=false,paying;
+  handle.patch(move,'siteBlock',base=>function(ctx,key,st,slot){
+    const why=base.apply(this,arguments);
+    return why??(checkingSite?undefined:reason(ctx,slot));
+  });
+  handle.patch(move,'moveSectBlock',base=>function(ctx,slot=ctx.run.viTri){
+    const prior=checkingSite;
+    checkingSite=true;
+    let why;
+    try{why=base.apply(this,arguments)}finally{checkingSite=prior}
+    return why??(checkingPlan?undefined:reason(ctx,slot));
+  });
+  handle.patch(move,'moveSectPlan',base=>function(ctx,slot=ctx.run.viTri){
+    const prior=checkingPlan;
+    checkingPlan=true;
+    let plan;
+    try{plan=base.apply(this,arguments)}finally{checkingPlan=prior}
+    if(!plan||plan.why||(paying&&plan[paying]<plan.cost))return plan;
+    const why=reason(ctx,slot);
+    return why?{...plan,why}:plan;
+  });
+  handle.patch(move,'moveSect',base=>function(ctx,pay){
+    const prior=paying;
+    paying=pay==='treasury'?'treasury':'purse';
+    try{return base.apply(this,arguments)}finally{paying=prior}
+  });
+  return true;
+}
+
 function bedBonus(ctx,slot) {
   if (!gardens || !slot || !ctx?.run) return 0;
   const lib=tt.core.index;
@@ -209,24 +749,38 @@ function setupApothecary(handle){
 
 // Use the game's own upgrade quote for the button, confirmation, balance
 // checks and payment. Never alter a save, a storage price or a realm gate.
-let qiBedPrices=false;
+let qiBedPrices=false,qiCaveExpansion=false;
 function setupBedPrices(handle){
-  if(handle.options?.balanced_beds!==true)return;
+  const prices=handle.options?.balanced_beds===true;
+  const expansion=handle.options?.cave_expansion===true;
+  if(!prices&&!expansion)return;
   const path='core/progress/dong_phu';
   if(!handle.patchable('core/').some(f=>f.path===path&&f.names?.includes('upgradeCost'))){
-    handle.log?.('Bed price control unavailable. Original prices apply.');
+    handle.log?.('Cave expansion and bed pricing unavailable. Original rules apply.');
     return;
   }
+  // The same native quote feeds the field button, validation and payment.
+  // Never shrink an existing field or change tending, planting or storage.
   handle.patch(path,'upgradeCost',base=>function(kind,dp,...args){
     const quote=base.call(this,kind,dp,...args);
-    if(kind!=='field'||!quote||quote.add!==1)return quote;
+    if(kind!=='field'||!quote)return quote;
+    if(qiCaveExpansion&&dp&&dp.seatTier===undefined&&
+        tt.core.index.fieldBeds(dp)+quote.add>5)return undefined;
+    if(!prices||quote.add!==1)return quote;
     const level=dp?.fieldLevel??0;
     if(!Number.isSafeInteger(level)||level<0)return quote;
     const cost=750*(level+1);
     return cost<quote.cost?{...quote,cost}:quote;
   });
-  qiBedPrices=true;
-  handle.log?.('Balanced herb bed prices enabled · 750 stones more per extra bed');
+  qiBedPrices=prices;
+  if(prices)handle.log?.('Balanced herb bed prices enabled · 750 stones more per extra bed');
+  if(expansion&&typeof tt.core.index.fieldBeds==='function'){
+    // Leave native ownership, map restrictions and any custom realms alone.
+    const limits=[1,2,3,4,5,6];
+    handle.setBalance(Object.fromEntries(limits.map((n,i)=>['cultivation.CAVE_DWELLINGS_MAX.'+i,n])));
+    qiCaveExpansion=true;
+    handle.log?.('Personal caves enabled · One per realm · Five beds per cave');
+  }
 }
 
 function setupGardens(handle) {
@@ -1153,7 +1707,7 @@ function collectStipend(ctx) {
 }
 function StipendRow({identity,interval}) {
   const h=tt.React.createElement;
-  const stop=()=>!qiTreasuryOrders.size&&!qiBedPrices&&!qiDeliveryReady()&&stipendReady&&!stipends.size&&!orders.size&&!gardens;
+  const stop=()=>!qiTreasuryOrders.size&&!qiBedPrices&&!qiCaveExpansion&&!qiSpringsOn&&!qiDeliveryReady()&&stipendReady&&!stipends.size&&!orders.size&&!gardens;
   const start=()=>!stipendReady&&stipends.has(identity);
   return h('div',{className:'qi-stipend'},
     h('dt',null,'Stipend'),
@@ -2257,11 +2811,11 @@ function qiKnownCave(ctx,lib,slot){
     if (!(rate > 0 && Number.isFinite(rate))) return;
     const stars=caveStars(factor),growth=gardens?growthBonus(stars):0;
     return {
-      stars, speed:caveSpeed(factor), own:!!own,
+      stars, speed:caveSpeed(factor), own:!!own, spring:qiSpringLabel(ctx,slot),
       herbs:growth?'Herb growth +'+growth+'% · New plantings':'',
       rate:'≈ '+rounded(rate)+' cultivation/year', qi:qi.ten+' qi',
       breakdown:'Site '+times(site)+' · '+qi.ten+' qi '+times(qi.heSo)+' = '+times(factor),
-      warning:block ? 'Cannot build here now' : ''
+      warning:block && !(qiBandsReady && String(block).startsWith(qiGangReason)) ? (qiCaveExpansion?String(block):'Cannot build here now') : ''
     };
 }
 
@@ -5953,6 +6507,17 @@ function pouchView() {
 // uses its own data, so it does not depend on line breaks or markup there.
 const qiSummary='Compare caves, plan production and manage sect and clan funds. Includes crafting and battle tools.';
 const qiFeatures=[
+  ['Mountains','Rare veins and independent gangs',
+    'Geographic spirit springs','Eight isolated mountain sites have rare veins on the original map. Five are grade IV and three are grade V. Look for Rare vein on the map after visiting. Nearby wilderness receives a smaller bonus.',
+    'Spirit qi clouds','Enable Geographic spirit springs and turn on Spiritual qi in the map layers. Deeper blue shows stronger qi. Jade marks grade V springs. The clouds stop at your sensing range. Visit a site to see its exact grade.',
+    'Mountain gangs','At a guarded mountain, tap Challenge to meet the gang. You can leave before fighting. The chief’s realm follows the spring grade, from Qi Refining to Spirit Transformation. Only the chief and a few guards fight.',
+    'Claiming land','A win clears the gang for ten years. Found a cave or establish a sect before they return. Terrain, nearby sects, funds and realm still matter. A clan manor needs a settlement. Gangs have no allies or holdings.',
+    'Existing residents','An existing home, sect, guardian or unclaimed relic takes priority. Ordinary travel remains open. Turn on Geographic spirit springs separately to benefit from the veins.'],
+  ['Territory','Personal caves and spirit springs',
+    'Settings → Mods → Quiet Insight','Turn on either option and reload. One personal cave per realm raises the limit from one at Mortal to six at Spirit Transformation. A personal cave can grow to five beds. Existing beds, crops and headquarters keep their capacity.',
+    'Reading a spring','I marks a village, II a town or fort, III a city, IV a major city and V the capital. Small, medium and great sect sites have grades III, IV and V. Nearby land takes the strongest nearby spring, fading by one grade every 24 map units.',
+    'Spring grade and stars','The grade stays with the land. Stars show the resulting speed for your character, including the site and formations. Grades I to V give minimum qi factors of ×0.70, ×0.85, ×1.00, ×1.25 and ×1.50 at your caves and headquarters. Stronger native qi still applies.',
+    'Growing herbs','Faster cave herbs is separate. It gives new plantings a 10% growth bonus at four stars or 25% at five stars.'],
   ['Logistics','Storehouse logistics',
     'Cave → Storehouse → Logistics','Set targets and choose Monthly or Restock now. Tap a name for details. Set a target to 0 to remove it. The arrows set priority. Up to six eligible offers per material are compared across the map.',
     'Paying vendors','Clan heads get 1,000 stones of credit per living member. Credit used includes deliveries in transit and what you owe the clan. The clan pays on arrival. Repay the clan under Payment at any cave or mansion.'],
@@ -6425,12 +6990,13 @@ function qiManorRating(ctx,lib,slot,own){
   // Residents have gate access. Keep the town kind intact (particularly
   // the capital qi floor), without founding a cave or recording a visit.
   const view={...ctx,run:{...run,viTri:slot,gateInside:slot}};
-  const qi=lib.linhKhiTai(view,slot,arrays,true);
+  const nativeQi=lib.linhKhiTai(view,slot,arrays,true);
+  const qi=own||run.tongMon?.slot===slot?nativeQi:qiSpringQi(view,slot,nativeQi);
   const factor=site*qi.heSo;
   if(!Number.isFinite(factor)||factor<=0)return;
   const stars=caveStars(factor),growth=gardens?growthBonus(stars):0;
   const active=arrays.some(a=>a.kind==='tu_linh'&&a.f>0);
-  return {stars,speed:caveSpeed(factor),own:here,manor:true,active,
+  return {stars,speed:caveSpeed(factor),own:here,manor:true,active,spring:qiSpringLabel(ctx,slot),
     label:here?'Your manor':'Manor preview',
     rate:qi.ten+' qi',qi:times(factor)+' cave speed',
     breakdown:'Site '+times(site)+' · '+qi.ten+' qi '+times(qi.heSo)+' = '+times(factor)+
@@ -6441,7 +7007,7 @@ function qiSetupManors(handle){
   const R=tt.React,h=R.createElement;
   function score(view,label){
     return h('div',{className:'qi-site-score','data-stars':view.stars},
-      h('span',null,label),
+      h('span',null,view.spring?label+' · '+view.spring:label),
       h('span',{className:'qi-site-stars',ref:el=>{
         if(el)el.replaceChildren(starBadge(el.ownerDocument,view));
       }}));
@@ -9952,7 +10518,8 @@ function addPlace(host) {
     if (!view.rate) return;
     const row=doc.createElement('div'),btn=doc.createElement('button'),info=doc.createElement('div');
     row.className='qi-cave-row';
-    row.textContent=(view.label?view.label+' · ':view.own?'Your cave · ':'')+view.rate;
+    row.textContent=(view.label?view.label+' · ':view.own?'Your cave · ':'')+
+      (view.spring?view.spring+' · ':'')+view.rate;
     info.className='qi-cave-help';
     info.textContent=[
       view.breakdown,
@@ -11364,7 +11931,7 @@ function qiBootHandle(handle){
 }
 
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight', version:'1.6.5', apiVersion:1,
+  id:ID, name:'Quiet Insight', version:'1.7.2', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
     handle=safe('game hook names',()=>qiBootHandle(handle),handle);
@@ -11379,6 +11946,10 @@ function qiBootHandle(handle){
     safe('sect plot watch',()=>qiSetupCouncilWatch(handle));
     safe('sect cave evacuation',()=>qiSetupEvacuation(handle));
     safe('sect spirit vein',()=>qiSetupVein(handle));
+    safe('geographic springs',()=>qiSetupSprings(handle));
+    safe('spring colours',()=>qiSetupCloudTint(mod));
+    safe('spring legend',()=>qiCloudLegend(handle));
+    safe('mountain challenges',()=>qiBandSetup(handle));
     safe('meridian layout reserve',()=>setupLayoutReserve(handle));
     safe('layout protection at other sellers',()=>qiOtherLayoutSales(handle));
     safe('apothecary preview',()=>setupApothecary(handle));
@@ -11426,7 +11997,18 @@ function qiBootHandle(handle){
     });
     displayHook('mapTooltip',(rows,info)=>{
       if (!info.slot) return rows;
-      const label=caveTooltip(caveAt(info.slot));
+      const rating=caveAt(info.slot),label=caveTooltip(rating);
+      if(qiSpringsOn){
+        const spring=rating?.spring||read(ctx=>{
+          if(ctx.run.viTri===info.slot||ctx.run.daKhamPha?.includes(info.slot))
+            return qiSpringLabel(ctx,info.slot);
+        });
+        if(spring)label.push(spring);
+      }
+      if(qiBandsReady){
+        const band=safe('map gang',()=>read(ctx=>(ctx.run.viTri===info.slot||ctx.run.daKhamPha?.includes(info.slot))?qiBandNotice(ctx,info.slot):''));
+        if(band)label.push(band);
+      }
       const fishing=safe('fishing card',()=>fishingText(info.slot));
       if(fishing?.length) label.unshift(...fishing);
       if(compactVisits()) {
@@ -11447,6 +12029,7 @@ function qiBootHandle(handle){
   ready(api,handle) {
     if (live) return;
     tt=api;mod=handle;live=true;
+    safe('mountain camp availability',qiBandReady);
     for(const fn of estateReadyListeners)fn();
     // Restoring a save can mount the location panel before the map finishes
     // loading. Register it here so its first render can read and subscribe.
@@ -11457,6 +12040,7 @@ function qiBootHandle(handle){
       id:'fishing',title:'Fishing spots',mount:fishingLayer
     }));
     safe('map filters',qiStartPlaceFilters);
+    safe('spring map',qiStartClouds);
     safe('autosaves',()=>{qiSaveHistory=qiAutosaves()});
     safe('mobile interface',attach);
     safe('tending status',()=>handle.ui.addPanel({id:'tending_status',title:'Tending status',mount:tendingStatus}));
