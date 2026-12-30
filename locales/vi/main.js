@@ -1,4 +1,4 @@
-// Quiet Insight 1.5.44  |  Myriad Fates, mod API v1
+// Quiet Insight 1.6.5  |  Myriad Fates, mod API v1
 // Display helpers and ingredient tracking. Optional prepaid deliveries, herbs, tending and stipends.
 (() => {
 'use strict';
@@ -480,7 +480,7 @@ function BrewOrders({run,dp,plan,change,stores}) {
   }).length;
   const count=plan.vessels.filter(Boolean).length;
   return h('details',{className:'qi-plan'},h('summary',null,'Ủ chế liên tục'+(count?' · Đã đặt '+count:'')+(waiting?' · Đang chờ '+waiting:'')),
-    h('p',null,'Chọn linh dược. Số lượng không tính phần bị khóa hoặc giữ lại. Ủ chế tự động không dùng đồ trong túi.'),
+    h('p',null,'Không tính linh dược đã khóa và hạt giống giữ lại để trồng. Ủ chế tự động chỉ dùng nguyên liệu trong kho.'),
     dp.brew.map((batch,i)=>{
       const jar=lib.brewVesselAt(i)==='jar',label=jar?'Vò rượu '+(i+1):'Chảo sao trà';
       const v=plan.vessels[i], r=tt.content.brewRecipes.get(v?.recipe);
@@ -512,7 +512,8 @@ function BrewOrders({run,dp,plan,change,stores}) {
 // The native estate deposits harvest minus one seed. Stock mode returns
 // that seed if it does not need the automatically renewed bed.
 function qiCropYield(){
-  const value=tt.core['balance/cultivation']?.SO_THU??tt.core.index.SO_THU??3;
+  const balance=tt.core['balance/cultivation'];
+  const value=balance?.HARVEST_COUNT??balance?.SO_THU??tt.core.index.HARVEST_COUNT??tt.core.index.SO_THU??3;
   return Number.isSafeInteger(value)&&value>0?value:3;
 }
 function qiStock(run,dp,id){
@@ -781,7 +782,8 @@ function QiStockTable({run,dp,zone,place,plan,change,stores}){
           h('small',null,h('span',{className:'qi-grade-text'},g.name),state?' · '+state:'')))),
       h('td',null,browsing?h('span',{className:'qi-stock-rank','aria-label':'Ưu tiên '+(i+1)},'#'+(i+1)):h('div',{className:'qi-rank'},arrow(i,-1),arrow(i,1))),
       h('td',{className:'qi-current','data-met':target?(now>=target?'yes':expected>=target?'soon':'no'):'off',
-        title:'Kho '+stored+' · Túi '+pouch},now),
+        title:stored+' trong kho · '+pouch+' trong túi'},now,
+        field&&expected>now&&h('small',{className:'qi-harvest-total','aria-label':expected+' sau thu hoạch'},'→ '+expected)),
       h('td',null,h(QiTargetInput,{id,target,set,editing:sort==='gap'||filter!=='all'?edit:null}))),
       expanded&&h('tr',{className:'qi-stock-expanded'},h('td',{colSpan:4},
         h('div',{className:'qi-stock-counts'},h('b',null,'Kho '+stored+' · Túi '+pouch),
@@ -791,7 +793,9 @@ function QiStockTable({run,dp,zone,place,plan,change,stores}){
   });
   return h('details',{ref:root,className:'qi-plan qi-stock-plan','data-qi-zone':zone},
     h('summary',null,'Mức dự trữ'+(active.length?' · Dự kiến đủ '+covered+'/'+active.length+' loại':'')+(!on&&active.length?' · Tạm dừng':'')),
-    h('p',null,(browsing?'':'Ưu tiên từ trên xuống. ')+(field&&dp.locations?'Cột “Có” tính túi đồ một lần và kho của mọi động phủ. Nhấn vào linh dược để xem chi tiết.':stores?.rows.length>1?'Cột “Có” tính túi đồ một lần và mọi kho liên kết. Nhấn vào tên để xem chi tiết.':'Cột “Có” tính túi đồ và kho tại đây. Nhấn vào biểu tượng để xem công dụng.')),
+    h('p',null,(browsing?'':'Ưu tiên từ trên xuống. ')+(field?
+      'Cột “Có” tính túi đồ và '+(dp.locations?'kho của mọi động phủ.':'kho tại đây.')+' → cho biết số lượng sau thu hoạch ('+qiCropYield()+' mỗi luống). Nhấn vào linh dược để xem chi tiết.':
+      stores?.rows.length>1?'Cột “Có” tính túi đồ một lần và mọi kho liên kết. Nhấn vào tên để xem chi tiết.':'Cột “Có” tính túi đồ và kho tại đây. Nhấn vào biểu tượng để xem công dụng.')),
     !!legacy&&h('p',{className:'qi-notice'},'Vẫn gieo theo số luống cũ cho đến khi ngươi đổi mức dự trữ hoặc xóa kế hoạch.'),
     !!hasRepeats&&h('p',{className:'qi-notice'},active.length?'Tạm dừng ủ chế liên tục khi đang có mức dự trữ.':'Đặt mức dự trữ sẽ tạm dừng ủ chế liên tục.'),
     rows.length||browsing?tools:null,
@@ -807,9 +811,11 @@ function QiStockTable({run,dp,zone,place,plan,change,stores}){
       h('colgroup',null,h('col'),h('col',{className:'qi-col-prio'}),h('col',{className:'qi-col-now'}),h('col',{className:'qi-col-goal'})),
       h('thead',null,h('tr',null,...[kind,browsing?'Hạng':'Ưu tiên','Có','Mức'].map(name=>h('th',{scope:'col',key:name},name)))),
       h('tbody',null,cells.length?cells:h('tr',{className:'qi-no-results'},h('td',{colSpan:4},'Không có kết quả. Hãy đổi bộ lọc hoặc chọn Đặt lại.')))):h('p',null,field?'Mang theo linh dược gieo được hoặc cất vào kho ở đây.':zone==='pond'?'Mang theo cá giống hoặc thả cá vào ao.':'Mang theo linh cầm hoặc thả vào chuồng.'),
-    h('small',null,browsing?'Nhấn “Đặt lại” để hiện toàn bộ danh sách và mũi tên ưu tiên. Đặt 0 để bỏ mức dự trữ.':field&&dp.locations&&!plan.extraBeds?'Đặt 0 để bỏ mức dự trữ. Khi đủ mọi loại, các luống dư sẽ để trống.':'Đặt 0 để bỏ mức dự trữ. Khi đủ mọi loại, tiếp tục sản xuất từ đầu danh sách.'),
+    h('small',null,browsing?'Nhấn “Đặt lại” để hiện toàn bộ danh sách và mũi tên ưu tiên. Đặt 0 để bỏ mức dự trữ.':field&&dp.locations?
+      'Đặt 0 để bỏ mức dự trữ. '+(plan.extraBeds?'Luống dư dùng hạt giống theo thứ tự ưu tiên, kể cả khi đã vượt mức.':'Khi đủ mọi loại, các luống dư sẽ để trống.'):
+      'Đặt 0 để bỏ mức dự trữ. Khi đủ mọi loại, tiếp tục sản xuất từ đầu danh sách.'),
     h('small',null,field?(dp.donors?.length?'Mức riêng tính kho tại đây và túi đồ. Lấy giống ở đây trước, rồi mới dùng kho liên kết.':'Tính cả linh dược đang trồng. Mỗi luống dùng một cây giống chưa khóa trong kho.'):
-      brew?'Mỗi mẻ dùng linh dược chưa khóa, ưu tiên kho tại đây. Mỗi kho giữ riêng phần dự trữ.':
+      brew?'Ủ chế ưu tiên linh dược tại đây, bỏ qua linh dược đã khóa và hạt giống để dành.':
       'Đặt mức lớn hơn 0 để tự thả con giống. Khi đã bù đủ, ô trống tiếp tục được thả theo thứ tự ưu tiên nếu có giống. Con giống ngươi đã thả được giữ nguyên.'),
     !on&&h('small',null,field?'Bật chăm sóc ở linh điền nào để gieo trồng tại đó.':'Bật chăm sóc để dùng mức dự trữ.'),
     !browsing&&(active.length>0||!!legacy)&&h('button',{className:'qi-clear',type:'button',onClick:()=>put(ids,[])},legacy?'Xóa kế hoạch gieo trồng':'Xóa các mức dự trữ'),
@@ -1251,6 +1257,7 @@ const qiWorkshopSources=new Map();
 const qiMaterials=new Set(['linh_duoc','yeu_tai','nguyen_lieu','dan_duoc']);
 // Recipe projections contain only counts. The split below references the
 // individual physical stores for this action only, never a synthetic save.
+// The workshop and manual brewing share the same per-store seed reserve.
 function qiRecipeStores(run,dp,source){
   const store={},depots=[];
   if(source!=='pouch'){
@@ -1289,9 +1296,9 @@ function qiRecipeSplit(stock,id,n){
 // charging a store. The native routine is responsible for the pouch part.
 function qiRecipeSpend(run,parts){
   for(const {d,id,take} of parts){
-    const have=d.dp.kho[id];
+    const have=d.dp.kho[id],keep=qiReserveCount(run,d.dp,id,d.slot);
     if(!Number.isSafeInteger(take)||take<1||!Number.isSafeInteger(have)||
-       run.nhanVat.lockedItems?.includes(id)||have-qiReserveCount(run,d.dp,id,d.slot)<take)
+       run.nhanVat.lockedItems?.includes(id)||have-keep<take)
       throw Error('Nguyên liệu trong kho đã thay đổi');
   }
   for(const {d,id,take} of parts){
@@ -1424,7 +1431,7 @@ function setupLocalRecipes(handle){
     }
     return h('div',{className:'qi-local-craft',key:'qi-local-craft'},
       h('div',{className:'qi-source-title'},'Nguyên liệu',h('small',null,linked?frame.depots.length+' kho · Ưu tiên tại đây · Bỏ qua đồ khóa':source==='both'?'Ưu tiên kho · Bỏ qua đồ khóa':'Bỏ qua đồ khóa')),
-      buttons,frame.reserved&&source!=='pouch'&&h('small',null,linked?'Mỗi kho giữ riêng phần dự trữ.':'Giữ lại một nguyên liệu mỗi loại trong kho.'),detail,missing&&reset&&h('button',{type:'button',className:'qi-reset',onClick:reset},'Đặt lại nguyên liệu'));
+      buttons,frame.reserved&&source!=='pouch'&&h('small',null,linked?'Mỗi kho bật “Giữ 1 hạt mỗi loại” sẽ để dành một hạt giống cho mỗi loại linh dược.':'Kho giữ lại một hạt giống cho mỗi loại linh dược trồng được.'),detail,missing&&reset&&h('button',{type:'button',className:'qi-reset',onClick:reset},'Đặt lại nguyên liệu'));
   }
   handle.patch(page,'KhungLuyenChe',original=>function(){
     const [,update]=R.useReducer(v=>v+1,0);
@@ -1545,7 +1552,7 @@ function setupManualBrewing(handle){
         const from=stock.linked?tx.parts.flatMap(({d,id,take})=>lines(d.name,[[id,take]],d.slot)):lines('Kho đồ',tx.store);
         return clone(row,{actions:action},summary,separator,time==='1 years'?'1 năm':time,...from,...lines('Túi đồ',tx.pouch));
       });
-      const note='Dùng linh dược chưa khóa rẻ nhất trước.'+(stock.linked?' Cùng loại thì ưu tiên kho tại đây, rồi kho liên kết'+(source==='both'?' rồi túi đồ.':'.'):source==='both'?' Cùng loại thì ưu tiên kho.':'')+(stock.reserved?' Giữ lại phần dự trữ trong kho.':'');
+      const note='Dùng linh dược chưa khóa rẻ nhất trước.'+(stock.linked?' Cùng loại thì ưu tiên kho tại đây, rồi kho liên kết'+(source==='both'?' rồi túi đồ.':'.'):source==='both'?' Cùng loại thì ưu tiên kho.':'')+(stock.reserved?' Hạt giống để dành vẫn ở trong kho.':'');
       return clone(dialog,{},filter,buttons,clone(list,{},...cards),clone(hint,{},note));
     },dialog);
   });
@@ -1734,10 +1741,10 @@ function qiSetupStockPicker(handle){
       }
       if(!locked&&held>0)parts.push({n:held,label:'Túi đồ'});
       const first=parts[0],available=parts.reduce((sum,x)=>sum+x.n,0);
-      const reason=locked?'Đã khóa':!available?'Dự trữ · Giữ lại 1 nguyên liệu mỗi loại':'';
+      const reason=locked?'Đã khóa':!available?'Không khả dụng':'';
       counts[id]=available||owned;
       const key=JSON.stringify([place,zone,index,id,source,first?.d?qiReserveKey(run,first.d.dp,first.d.slot):'pouch',first?.d?.slot]);
-      choices.set(id,{key,parts,first,reason,kept:locked?0:owned-available,available});
+      choices.set(id,{key,parts,first,reason,available});
     }
     return {dp,stores,choices,counts,linked:stores.rows.length>1};
   }
@@ -1790,13 +1797,12 @@ function qiSetupStockPicker(handle){
           }});
           const origin=choice.reason||('Lấy từ '+choice.first.label);
           const detail=choice.parts.length>1?choice.parts.map(p=>p.label+' ×'+p.n).join(' · '):'';
-          const info=[detail,choice.kept?choice.kept+' giữ lại':''].filter(Boolean).join(' · ');
           const pen=qiNewPen({run,content:tt.content},zone,id);
           const desc=pen?.every?'Thu lần đầu sau '+duration(pen.nextAt-run.nam)+', sau đó cứ mỗi '+duration(pen.every)+'.':
             typeof row.props.children==='string'?row.props.children.replace(/\b1 years\b/g,'1 năm'):row.props.children;
           return clone(row,{actions:button},desc,
             h('div',{className:'qi-pen-origin'+(choice.reason?' qi-blocked':''),'data-qi-item':id},
-              h('b',null,origin),info&&h('small',null,info)));
+              h('b',null,origin),detail&&h('small',null,detail)));
         });
       }
       return clone(dialog,{},buttons,clone(list,{children:cards}),
@@ -3071,15 +3077,15 @@ function mountTargets(root,api,seed){
   const filters=qiNode(panel,'div','qi-controls');
   const list=qiNode(panel,'div','qi-results');
   const data=tt.content,items=data.items;
-  let mode=seed?'Orders':'Tracked',kind='All groups',type='All crafts',term='',learned=false,missing=false,edit=null,limit=18,shopping=false;
+  let mode=seed?.standing?'Logistics':seed?'Orders':'Tracked',kind='All groups',type='All crafts',term='',learned=false,missing=false,edit=null,limit=18,shopping=false;
   let order=seed||{},jump=false;
   const recipes=[...data.donPhuong.values()].filter(dp=>formulaType(dp)&&items.has(dp.ra));
   const searchIndex=new Map(recipes.map(dp=>[dp.id,qiNorm([dp.ten,qiName(dp),...dp.chu.map(p=>herbName(p.id)),...(dp.phu||[]).map(sideName)].join(' '))]));
-  const views=['Tracked','Recipes','Orders'];
+  const views=['Tracked','Recipes','Orders','Logistics'];
   function switchTo(name){
     if(mode!==name){mode=name;edit=null;jump=true;render()}
   }
-  const buttons=views.map(name=>qiButton(tabs,{Tracked:'Theo dõi',Recipes:'Bí phương',Orders:'Đơn hàng'}[name],()=>switchTo(name)));
+  const buttons=views.map(name=>qiButton(tabs,{Tracked:'Theo dõi',Recipes:'Bí phương',Orders:'Đơn hàng',Logistics:'Hậu cần'}[name],()=>switchTo(name)));
   function browse(){
     const known=new Set(run.nhanVat.donPhuong||[]);
     const search=qiNode(filters,'input','qi-input qi-find');
@@ -3211,6 +3217,7 @@ function mountTargets(root,api,seed){
     filters.replaceChildren();list.replaceChildren();
     if(mode==='Recipes')browse();
     else if(mode==='Orders')qiOrderForm(list,order,render);
+    else if(mode==='Logistics')qiStandingForm(list,book,order,render);
     else overview();
     list.scrollTop=pos;
   }
@@ -3406,7 +3413,7 @@ function qiOtherStock(run){
       for(const [id,n] of Object.entries(dest.stock))if(n>0)add(id,(dest.type==='Quiet Room'?'Tĩnh thất':'Kho phủ đệ')+' ×'+n);
     }
   });
-  for(const p of qiPackets(run))add(p.itemId,(p.held?'Chờ chỗ trống':'Đã đặt')+' ×'+p.qty);
+  for(const p of [...qiPackets(run),...qiStanding(run).transit])add(p.itemId,(p.held?'Tạm giữ':'Đã đặt')+' ×'+p.qty);
   return map;
 }
 function qiReceipt(ctx,text,slot){
@@ -3549,6 +3556,7 @@ function qiSetupAvailable(){
     typeof tt.core['encounter/shop/orderActions']?.shopOrderOptions==='function';
 }
 async function qiSetDelivery(on){
+  if(!on&&(qiStanding(tt.state().run).transit.length||qiStanding(tt.state().run).plans.some(p=>p.enabled)))return 'Hãy tạm dừng Hậu cần và xử lý hết đơn đang giao trước.';
   if(!on&&qiPackets(tt.state().run).length)return 'Hãy xử lý hết các đơn đang chờ trước.';
   if(on&&!qiSetupAvailable())return 'Phiên bản này chưa hỗ trợ giao hàng.';
   try{
@@ -3565,7 +3573,7 @@ const qiBlock=run=>!run?.nhanVat||run.ketThuc?'Hãy mở bản lưu có nhân v�
   run.tran?'Hãy kết thúc trận đấu trước khi đặt hàng.':
   qiUsed(run)>=qiMaxOrders()?'Đã đủ số đơn tối đa, kể cả đơn nhận tại cửa hàng.':'';
 function qiDuplicate(run,shop,id){
-  return [ ...(run.orders||[]), ...qiPackets(run)].some(o=>o.slot===shop.slot&&o.encId===shop.encId&&o.itemId===id);
+  return [ ...(run.orders||[]), ...qiPackets(run), ...qiStanding(run).transit].some(o=>o.slot===shop.slot&&o.encId===shop.encId&&o.itemId===id);
 }
 function qiAtCounter(ctx,q) {
   const {active,viTri}=ctx.run;
@@ -3652,6 +3660,864 @@ function setupDelivery(handle){
 }
 // Only show existing parcels here. Purchases and prepayment require a visit
 // to an eligible shop. A held parcel can be refunded from this panel.
+// Cave orders use a read-only view of the market. Never move the player,
+// enter an encounter, advance a live RNG, or reuse the open shop's caches.
+function qiVendorContext(ctx,slot,encId) {
+  const L=tt.core.index,R=L.Rng,streams=new Map();
+  const enc=encId?{id:encId,slot,taiNoi:true,vars:{},nodeFlags:{},transcript:[]}:undefined;
+  const run={...ctx.run,viTri:slot,oNoi:slot,subPlace:undefined,active:enc,tran:undefined};
+  return {content:ctx.content,world:ctx.world,meta:ctx.meta,run,noi:slot,enc,
+    noticeLines:[],transcript:enc?.transcript,readOnly:true,injuryAtStart:ctx.injuryAtStart,
+    readCache:new Map(),sharedCache:new Map(),rng:new R(run.rng),
+    rngFor(key){
+      if(!streams.has(key)){
+        const seed=run.rngKeys?.[key];
+        streams.set(key,typeof seed==='number'?new R(seed):R.fromSeed(run.seed+'|rng|'+key));
+      }
+      return streams.get(key);
+    }};
+}
+function qiVendorPlace(ctx,slot) {
+  const L=tt.core.index;
+  if(!ctx.world.slotById.has(slot)||ctx.world.slot(slot).an)return false;
+  const type=L.placeKind(ctx,ctx.run,slot);
+  if(!type||!L.khopNoi(type,['thanh_tri','phuong_thi','sao_huyet','noi_con'])||
+     L.conDong(ctx,ctx.run,slot)>0)return false;
+  if(ctx.world.haven(slot)&&!L.havenKnownTo(ctx,slot))return false;
+  if(L.khopNoi(type,['sao_huyet','noi_con'])&&!L.tribeAccess(ctx,slot)?.open)return false;
+  return true;
+}
+function qiVendorMarket(def){
+  return def?.kind==='cua_hang'&&def.tien_ich&&def.thu_mua!==false&&
+    (!def.thu_mua?.kieu||['cho_lon','chuyen'].includes(def.thu_mua.kieu));
+}
+function qiVendorOpen(shadow,def,slot) {
+  const L=tt.core.index;
+  return L.isShopEncounter(shadow.content,shadow.run)&&L.keeperStanding(shadow,def,slot)?.st?.standing!=='sworn';
+}
+function qiVendorLabel(ctx,slot,def){
+  const seen=ctx.run.viTri===slot||ctx.run.daKhamPha?.includes(slot)||ctx.run.havenKnown?.includes(slot);
+  return {slot,encId:def.id,shop:def.ten,place:seen?ctx.world.info(slot).ten:''};
+}
+// Only static specialties survive a pass. Always query current eligibility,
+// supply, wait and price; never cache a character's actual quotes.
+const qiVendorRules=new WeakMap();
+function qiVendorOffers(ctx,ids) {
+  const L=tt.core.index,A=tt.core['encounter/shop/orderActions'],O=tt.core['encounter/shop/order'];
+  const items=[...new Set(ids)].map(id=>ctx.content.items.get(id)).filter(Boolean);
+  const result=new Map(items.map(item=>[item.id,[]]));
+  if(!items.length||ctx.run.tran||ctx.run.ketThuc)return result;
+  const markets=[...ctx.content.encounters.values()].filter(qiVendorMarket);
+  const places=[...ctx.world.slotById.keys()];
+  if(!places.length)return result;
+  const eligible=new Map();
+  // Spread searches across the map. Native maxQty depends only on the
+  // item, so once we have several quotes for it no shop can offer more.
+  const start=Math.floor(ctx.run.nam*12+1e-5)%places.length;
+  // Map slots are geographically clustered. Use a prime stride to sample
+  // different regions, falling back to unit steps for a multiple of 149.
+  const stride=places.length%149?149:1;
+  for(let i=0;i<places.length;i++){
+    const slot=places[(start+i*stride)%places.length];
+    if(!qiVendorPlace(ctx,slot))continue;
+    const tier=L.placeTier(ctx,slot),evil=!!ctx.world.info(slot).phe,key=tier+'|'+evil;
+    if(!eligible.has(key))eligible.set(key,items.filter(item=>O.orderableAt(item,tier,evil)));
+    const wanted=eligible.get(key).filter(item=>result.get(item.id).length<6);
+    if(!wanted.length)continue;
+    const loc=qiVendorContext(ctx,slot);
+    for(const def of markets){
+      let rule=qiVendorRules.get(def);
+      if(rule&&(!rule.allowed||rule.kinds&&!wanted.some(item=>rule.kinds.includes(item.loai))))continue;
+      if(!L.eligible(loc,def,slot)||!L.chotDuocBien(loc,def,slot))continue;
+      const shadow=qiVendorContext(ctx,slot,def.id);
+      if(!qiVendorOpen(shadow,def,slot))continue;
+      if(!rule){
+        rule=L.withChoiceMemo(()=>A.orderRule(shadow));
+        if(!def.choices?.some(c=>c.nguon))qiVendorRules.set(def,rule);
+      }
+      if(!rule.allowed)continue;
+      for(const item of wanted){
+        const list=result.get(item.id);
+        if(list.length>=6||rule.kinds&&!rule.kinds.includes(item.loai)||!L.orderOffered(shadow,item,def.id,slot))continue;
+        list.push({...qiVendorLabel(ctx,slot,def),itemId:item.id,offered:true,
+          price:A.orderPrice(shadow,item.id),maxQty:L.orderMaxQty(item),wait:L.orderWait(shadow,item,slot)});
+      }
+      if(wanted.every(item=>result.get(item.id).length>=6))break;
+    }
+    if(items.every(item=>result.get(item.id).length>=6))break;
+  }
+  for(const list of result.values())list.sort((a,b)=>a.price-b.price||a.wait-b.wait||b.maxQty-a.maxQty);
+  return result;
+}
+// Checkout uses the complete game activity list and order options. This
+// also respects rotating utilities, modded locks, and changed specialties.
+function qiVendorQuote(ctx,q){
+  const L=tt.core.index,def=ctx.content.encounters.get(q.encId);
+  if(ctx.run.tran||ctx.run.ketThuc||!qiVendorMarket(def)||!qiVendorPlace(ctx,q.slot))return;
+  const loc=qiVendorContext(ctx,q.slot);
+  if(!L.placeActivities(loc,q.slot).some(a=>a.id===q.encId&&!a.lockedReason))return;
+  const shadow=qiVendorContext(ctx,q.slot,q.encId);
+  if(!qiVendorOpen(shadow,def,q.slot))return;
+  const o=L.withChoiceMemo(()=>L.shopOrderOptions(shadow)).find(x=>x.itemId===q.itemId);
+  if(o?.offered)return {...qiVendorLabel(ctx,q.slot,def),...o};
+}
+// Call exactly once for an accepted purchase, never to rank offers.
+function qiVendorFound(ctx,q){
+  return tt.core.index.orderFound(qiVendorContext(ctx,q.slot,q.encId),ctx.content.items.get(q.itemId),q.encId,q.slot);
+}
+
+// Standing orders are save-local. A clan parcel reserves credit, never cash.
+// Only successful delivery moves money out of the same clan's treasury.
+const qiPerMember=1000;
+const qiStandingLimit=100;
+const qiStandingInt=(x,max=1000000000)=>Number.isSafeInteger(x)&&x>=0&&x<=max;
+const qiStandingMaterial=id=>typeof id==='string'&&qiMaterials.has(tt.content.items.get(id)?.loai);
+const qiMonth=run=>Math.floor(run.nam*12+1e-6);
+const qiMoney=n=>Math.floor(n).toLocaleString('vi-VN');
+function qiStanding(run){
+  const old=run?.modData?.[ID]?.standing;
+  if(old?.schema===2){
+    // Never bill a personal plan in the background or change its payer
+    // without a new action. Retain prior parcels for delivery and refunds.
+    if(!old.plans.some(x=>x.payer!=='clan'&&x.enabled))return old;
+    return {...old,plans:old.plans.map(x=>x.payer==='clan'?x:{...x,enabled:false})};
+  }
+  // Preview 1 only bought at the counter. Require fresh consent for automation.
+  const s={schema:2,plans:[],transit:[],debts:[],serial:0,history:[],
+    reserve:qiStandingInt(old?.reserve)?old.reserve:1000,budget:qiStandingInt(old?.budget)?old.budget:0,
+    spent:qiStandingInt(old?.spent)?old.spent:0,year:old?.year??0};
+  if(old?.targets?.length||old?.destination)s.plans.push({destination:old.destination||'',payer:'personal',
+    enabled:false,pouch:true,targets:old.targets||[],legacy:true});
+  return s;
+}
+function qiLogisticsDestinations(ctx){
+  const all=qiDestinations(ctx),L=tt.core.index;
+  for(const c of qiAllCaves(ctx)){
+    const {dp,slot}=c;let d=all.find(x=>x.stock===dp.kho);
+    if(!d){
+      d={key:qiReserveKey(ctx.run,dp,slot),slot,name:'Kho đồ · '+c.name,stock:dp.kho,
+        room:id=>L.khoConCho(dp,id),put(id,n){dp.kho[id]=(dp.kho[id]||0)+n}};
+      all.push(d);
+    }
+    d.cave=true;d.capacity=L.khoSucChua(dp);
+  }
+  for(const d of all)if(!d.cave)d.capacity=L.sectStorageCapacity(ctx.run.tongMon.capBac);
+  return all;
+}
+function qiClanLine(ctx,s){
+  const own=qiTreasuryHead(ctx,'clan'),list=tt.core['encounter/awe_tribute']?.liveMembers;
+  if(!own||typeof list!=='function'||!Number.isFinite(own.st.treasury))return;
+  const {key,st}=own,members=list(ctx,key).length,limit=qiPerMember*members;
+  const owed=s.debts.find(x=>x.key===key)?.amount||0;
+  const reserved=s.transit.reduce((a,p)=>a+(p.clan===key?p.total:0),0);
+  const cash=Math.max(0,Math.floor(st.treasury));
+  const free=Math.max(0,limit-owed-reserved);
+  return {key,st,members,limit,cash,reserved,owed,free,available:Math.max(0,Math.min(free,cash-reserved))};
+}
+function qiShortage(ctx,s,plan,d,row){
+  const {run}=ctx,id=row.id,store=d.stock[id]||0,pouch=plan.pouch?(run.nhanVat.tuiDo?.[id]||0):0;
+  let pending=0,other=0;
+  const projected={...d.stock};
+  for(const p of [...qiPackets(run),...s.transit]){
+    if(p.destination===d.key){
+      projected[p.itemId]=(projected[p.itemId]||0)+p.qty;
+      if(p.itemId===id)pending+=p.qty;
+    }else if(p.itemId===id&&plan.pouch)other+=p.qty;
+  }
+  const pickup=(run.orders||[]).filter(x=>x.itemId===id).reduce((a,x)=>a+(x.qty??1),0);
+  const need=Math.max(0,row.qty-store-pouch-pending-(plan.pouch?pickup+other:0));
+  let reason='';
+  if(!need)reason=pending?'Đang giao':'Đã đủ';
+  else if(pending||plan.pouch&&pickup||other)reason='Đang chờ đơn đã đặt';
+  else if(!d.room(id)||!tt.core.index.storageHasRoom(projected,d.capacity,id))reason='Nơi nhận đã hết ô trống';
+  return {store,pouch,pending,pickup,other,need,reason};
+}
+function qiStandingLog(ctx,s,msg,slot){
+  s.history.unshift({at:ctx.run.nam,msg});
+  s.history.length=Math.min(s.history.length,16);
+  safe('nhật ký hậu cần',()=>qiReceipt(ctx,msg,slot));
+}
+function qiCloseFreight(ctx,s,p,why){
+  const n=s.transit.indexOf(p);
+  if(n<0)return;
+  s.transit.splice(n,1);
+  if(!p.clan)ctx.run.nhanVat.linhThach+=p.total;
+  qiStandingLog(ctx,s,herbName(p.itemId)+' ×'+p.qty+' · '+why+' · '+qiMoney(p.total)+(p.clan?' linh thạch đã được hoàn lại vào hạn mức.':' linh thạch đã được hoàn trả.'),p.slot);
+}
+function qiSettleFreight(ctx,s,dests,account){
+  for(const p of s.transit.slice()){
+    if(!qiArrived(ctx.run,p))continue;
+    const d=dests.find(x=>x.key===p.destination);
+    if(!p.found||!ctx.content.items.has(p.itemId)||!d||(p.clan&&account?.key!==p.clan)){
+      qiCloseFreight(ctx,s,p,!d?'Nơi nhận không còn':p.clan&&account?.key!==p.clan?'Đã mất quyền sử dụng tín dụng gia tộc':'Thương nhân không tìm được hàng');
+      continue;
+    }
+    const money=p.clan&&account.st.treasury<p.total;
+    if(!d.room(p.itemId)||money){
+      const reason=money?'Ngân khố không đủ':'Kho đã đầy';
+      if(p.held!==reason)qiStandingLog(ctx,s,herbName(p.itemId)+' bị giữ lại · '+reason+' tại '+d.name+'.',d.slot);
+      p.held=reason;
+      continue;
+    }
+    if(!Number.isSafeInteger((d.stock[p.itemId]||0)+p.qty))continue;
+    d.put(p.itemId,p.qty);
+    if(p.clan){
+      account.st.treasury-=p.total;
+      let debt=s.debts.find(x=>x.key===p.clan);
+      if(!debt){debt={key:p.clan,amount:0};s.debts.push(debt)}
+      debt.amount+=p.total;
+    }
+    s.transit.splice(s.transit.indexOf(p),1);
+    qiStandingLog(ctx,s,herbName(p.itemId)+' ×'+p.qty+' đã đến '+d.name+' · '+(p.clan?'gia tộc đã trả ':'đã trả trước ')+qiMoney(p.total)+'.',d.slot);
+  }
+}
+function qiSourceFreight(ctx,s,dests,plans){
+  const {run}=ctx,line=qiClanLine(ctx,s),jobs=[];
+  let orders=0,cost=0,first='';
+  function skip(row,reason){
+    row.note=reason;
+    if(!first)first=herbName(row.id)+' · '+reason;
+  }
+  for(const plan of plans){
+    const d=dests.find(x=>x.key===plan.destination);
+    if(!d){plan.enabled=false;first||='Không thể giao đến nơi này.';continue}
+    if(plan.payer!=='clan'||!line||line.key!==plan.clan){plan.enabled=false;first||='Không thể dùng tín dụng gia tộc.';continue}
+    for(const row of plan.targets){
+      delete row.note;
+      if(!qiStandingMaterial(row.id)){skip(row,'Không có nguyên liệu');continue}
+      const check=qiShortage(ctx,s,plan,d,row);
+      if(!check.need)continue;
+      if(check.reason){skip(row,check.reason);continue}
+      if(!line.available){skip(row,'Đã hết hạn mức hoặc cạn ngân khố');continue}
+      jobs.push({plan,d,row});
+    }
+  }
+  if(jobs.length){
+    const quotes=qiVendorOffers(ctx,[...new Set(jobs.map(j=>j.row.id))]);
+    // The engine limits each mod's data to 256 KiB. Keep room for its
+    // other records and for the receipt written when a parcel settles.
+    const encoded=x=>{const t=JSON.stringify(x);return typeof TextEncoder==='function'?new TextEncoder().encode(t).length:t.length*3};
+    let bytes=encoded({...run.modData?.[ID],standing:s});
+    for(const {plan,d,row} of jobs){
+      // Reserve slots, gold and credit incrementally across all locations.
+      const check=qiShortage(ctx,s,plan,d,row);
+      if(!check.need)continue;
+      if(check.reason){skip(row,check.reason);continue}
+      const funds=line;
+      const offers=quotes.get(row.id)||[];
+      let left=check.need;
+      // A large request may be split among independent vendors. An existing
+      // contract for this material at a counter already uses its allocation.
+      const full=o=>o.maxQty>=check.need&&o.price*check.need<=funds.available;
+      for(const o of [...offers.filter(full),...offers.filter(o=>!full(o))]){
+        if(!left||!funds.available)break;
+        if(o.price>funds.available)continue;
+        if(s.transit.some(p=>p.itemId===row.id&&p.slot===o.slot&&p.encId===o.encId))continue;
+        if(bytes>=228*1024){skip(row,'Đang chờ chỗ trống trong bản lưu');break}
+        const q=safe('đặt hàng với thương nhân',()=>qiVendorQuote(ctx,o));
+        if(!q?.offered||q.itemId!==row.id||q.price!==o.price||!qiStandingInt(q.price)||!q.price||
+           !qiStandingInt(q.maxQty)||!q.maxQty||!(q.wait>0&&Number.isFinite(q.wait)))continue;
+        const qty=Math.min(left,q.maxQty,Math.floor(funds.available/q.price));
+        if(!qty)continue;
+        const total=q.price*qty;
+        const found=safe('thương nhân tìm hàng',()=>qiVendorFound(ctx,q));
+        if(typeof found!=='boolean')continue;
+        const order={key:++s.serial,encId:q.encId,itemId:row.id,qty,total,clan:line.key,destination:d.key,
+          slot:q.slot,from:[o.shop,o.place].filter(Boolean).join(' · ')||q.slot,
+          due:Math.round((run.nam+q.wait)*1e6)/1e6,found};
+        bytes+=encoded(order)+1;
+        s.transit.push(order);
+        funds.available-=total;
+        orders++;cost+=total;left-=qty;
+        qiStandingLog(ctx,s,order.from+' · '+herbName(row.id)+' ×'+qty+' → '+d.name+' · '+qiMoney(total)+' linh thạch đã được tạm giữ trong hạn mức.',d.slot);
+      }
+      if(left===check.need&&!row.note)skip(row,!offers.length?'Không có thương nhân phù hợp':offers.every(o=>o.price>funds.available)?
+        'Hạn mức hoặc ngân khố không đủ':'Chưa có báo giá');
+    }
+  }
+  return orders?'Đã đặt '+orders+' đơn' + ' với tổng giá '+qiMoney(cost)+' linh thạch.':first||'Đã đủ mọi mục tiêu.';
+}
+// Only parcels addressed to the same administrative store follow a move.
+// Personal caves, shop origins and historical receipts keep their identities.
+function qiMoveFreight(ctx,event,data){
+  const run=ctx.run,st=run.admin?.[data?.key],tm=run.tongMon;
+  if(!data?.from||!data.to||data.from===data.to)return;
+  const sect=event==='sectMoved';
+  if(sect?(!tm||tm.slot!==data.to||!Number.isFinite(tm.namVao)):
+    (st?.kind!=='clan'||st.seatSlot!==data.to||!Number.isFinite(st.seatCave?.namLap)))return;
+  const id=slot=>JSON.stringify(sect?['sect',slot,tm.namVao]:['manor',slot,st.seatCave.namLap]);
+  const before=id(data.from),after=id(data.to),s=run.modData?.[ID]?.standing;
+  for(const p of [...qiPackets(run),...(s?.plans||[]),...(s?.transit||[]),s]){
+    if(p?.destination!==before)continue;
+    p.destination=after;
+    if(p.to)p.to=(sect?'Tĩnh thất tông môn · ':'Kho phủ đệ · ')+qiDestLabel(ctx,data.to);
+  }
+}
+function qiFreightTick(ctx){
+  const run=ctx.run,s=run.modData?.[ID]?.standing;
+  if(!qiCourier||s?.schema!==2||!run.nhanVat||run.tran)return;
+  for(const p of s.plans)if(p.payer!=='clan'&&p.enabled)p.enabled=false;
+  const month=qiMonth(run);
+  const plans=s.plans.filter(p=>p.enabled&&p.targets.length&&p.checked!==month);
+  const due=s.transit.some(p=>qiArrived(run,p));
+  if(!due&&!plans.length)return;
+  const dests=qiLogisticsDestinations(ctx);
+  if(due)qiSettleFreight(ctx,s,dests,qiClanLine(ctx,s));
+  if(plans.length){
+    for(const p of plans)p.checked=month;
+    qiSourceFreight(ctx,s,dests,plans);
+  }
+}
+function qiNewPlan(d,line){
+  return {destination:d.key,targets:[],payer:'clan',clan:line?.key||null,enabled:false,pouch:false};
+}
+function qiStandingUpdate(ctx,p,data){
+  const {run}=ctx;
+  if(!p||typeof p!=='object'||run.tran||!run.nhanVat)return qiReject('Hãy kết thúc trận đấu trước khi chỉnh Hậu cần.');
+  const s=JSON.parse(JSON.stringify(qiStanding(run))),dests=qiLogisticsDestinations(ctx),line=qiClanLine(ctx,s);
+  const d=dests.find(x=>x.key===p.destination);
+  let plan=s.plans.find(x=>x.destination===p.destination);
+  let message='Đã lưu thiết lập.';
+  if(p.kind==='repay'){
+    if(!line||line.key!==p.clan||!line.owed||!dests.some(x=>x.cave&&x.slot===run.viTri))
+      return qiReject('Hãy về động phủ hoặc phủ đệ để trả nợ gia tộc.');
+    const n=p.amount;
+    if(!qiStandingInt(n)||!n||n>line.owed||run.nhanVat.linhThach<n)return qiReject('Hãy kiểm tra số dư và khoản nợ còn lại.');
+    line.st.treasury+=n;
+    run.nhanVat.linhThach-=n;
+    s.debts.find(x=>x.key===line.key).amount-=n;
+    message='Đã trả '+qiMoney(n)+' linh thạch cho gia tộc.';
+    qiStandingLog(ctx,s,message,run.viTri);
+  }else if(p.kind==='cancel'){
+    const parcel=s.transit.find(x=>x.key===p.key&&x.held&&qiArrived(run,x));
+    if(!parcel)return qiReject('Đơn giao này không còn bị giữ lại.');
+    qiCloseFreight(ctx,s,parcel,'Đã hủy');message=s.history[0].msg;
+  }else if(p.kind==='pause'){
+    if(!plan)return qiReject('Kho này chưa có kế hoạch.');
+    plan.enabled=false;message='Đã tạm dừng đặt hàng định kỳ. Các đơn đã đặt vẫn sẽ được giao.';
+  }else{
+    if(!d)return qiReject('Hãy chọn một kho khả dụng.');
+    if(!plan){plan=qiNewPlan(d,line);s.plans.push(plan)}
+    if(p.kind==='settings'){
+      if(p.payer!=='clan'||!line||line.key!==p.clan)return qiReject('Không thể dùng tín dụng gia tộc.');
+      if(typeof p.enabled!=='boolean'||typeof p.pouch!=='boolean')return qiReject('Hãy kiểm tra thiết lập.');
+      if(p.enabled&&!qiCourier)return qiReject('Hãy bật giao hàng trước.');
+      Object.assign(plan,{payer:'clan',clan:line.key,enabled:p.enabled,pouch:p.pouch,legacy:false,checked:qiMonth(run)});
+      for(const row of plan.targets)delete row.note;
+      message=p.enabled?'Đã bật đặt hàng hằng tháng.':'Đã tắt đặt hàng hằng tháng.';
+    }else if(p.kind==='pouch'){
+      if(typeof p.pouch!=='boolean')return qiReject('Hãy kiểm tra nguồn hàng đã chọn.');
+      plan.pouch=p.pouch;
+      for(const row of plan.targets)delete row.note;
+    }else if(p.kind==='priority'){
+      // Reorder only. Never replace quantities or drop hidden rows.
+      const ids=p.ids,byId=new Map(plan.targets.map(r=>[r.id,r]));
+      if(!Array.isArray(ids)||ids.length!==plan.targets.length||new Set(ids).size!==ids.length||
+         ids.some(id=>!byId.has(id)))return qiReject('Mục tiêu đã thay đổi. Hãy mở lại Hậu cần.');
+      plan.targets=ids.map(id=>byId.get(id));
+      message='Đã lưu thứ tự ưu tiên.';
+    }else if(p.kind==='targets'){
+      if(!Array.isArray(p.rows)||!p.rows.length||p.rows.length>qiStandingLimit||p.rows.some(r=>!r||!qiStandingInt(r.qty,99999)||!qiStandingMaterial(r.id)&&r.qty))return qiReject('Hãy kiểm tra nguyên liệu và số lượng (từ 1 đến 99.999).');
+      const map=new Map(plan.targets.map(r=>[r.id,r.qty]));
+      for(const r of p.rows){
+        if(!r.qty)map.delete(r.id);
+        else map.set(r.id,p.merge?Math.max(map.get(r.id)||0,r.qty):r.qty);
+      }
+      if(map.size>qiStandingLimit)return qiReject('Mỗi kho được chọn tối đa 100 loại nguyên liệu.');
+      const oldRows=new Map(plan.targets.map(row=>[row.id,row]));
+      plan.targets=[...map].map(([id,qty])=>oldRows.get(id)?.qty===qty?oldRows.get(id):{id,qty});
+      if(!plan.targets.length)plan.enabled=false;
+      message=p.merge?'Đã gộp nguyên liệu đang theo dõi.':'Đã lưu mục tiêu.';
+    }else if(p.kind==='recover'){
+      const old=s.plans.find(x=>x.destination===p.old);
+      if(!old||dests.some(x=>x.key===p.old)||plan.targets.length)return qiReject('Trước tiên hãy chọn kho chưa đặt mục tiêu.');
+      plan.targets=old.targets;plan.enabled=false;plan.pouch=old.pouch;
+      s.plans=s.plans.filter(x=>x!==old);message='Đã chuyển mục tiêu. Đặt hàng hằng tháng đang tắt.';
+    }else if(p.kind==='run'){
+      if(!qiCourier||!plan.targets.length)return qiReject('Hãy bật giao hàng và thêm nguyên liệu trước.');
+      if(p.payer!=='clan'||!line||line.key!==p.clan)return qiReject('Không thể dùng tín dụng gia tộc.');
+      // Explicit one-time order. A previously paused plan stays paused.
+      if(plan.payer!=='clan'||plan.clan!==line.key)plan.enabled=false;
+      Object.assign(plan,{payer:'clan',clan:line.key,legacy:false});
+      plan.checked=qiMonth(run);
+      message=qiSourceFreight(ctx,s,dests,[plan]);
+    }else return qiReject('Thao tác Hậu cần không hợp lệ.');
+  }
+  data.setData({...data.data(),standing:s});
+  return {ok:true,message};
+}
+let qiStandingResult;
+function qiStandingAction(payload){
+  qiStandingResult=undefined;
+  safe('thao tác hậu cần',()=>tt.game.modAction(ID,'stock_targets',payload));
+  return qiStandingResult||qiReject('Không thể thực hiện. Hãy kiểm tra số dư.');
+}
+function setupStanding(handle){
+  if(typeof handle.addAction!=='function')return;
+  handle.addAction('stock_targets',(ctx,payload,data)=>{
+    if(live&&!ctx.readOnly&&ctx.run&&!ctx.run.ketThuc)qiStandingResult=qiStandingUpdate(ctx,payload,data);
+    return 'khong_tick';
+  });
+  if(!qiCourier)return;
+  handle.patch('core/kernel/modHooks','emitModEvent',original=>function(ctx,event,data){
+    const result=original.apply(this,arguments);
+    if(live&&!ctx.readOnly&&ctx.run&&!ctx.run.ketThuc){
+      if(event==='timePass'&&data?.years>0)safe('cập nhật hậu cần',()=>qiFreightTick(ctx));
+      if(event==='sectMoved'||event==='manorMoved')safe('di dời kho hậu cần',()=>qiMoveFreight(ctx,event,data));
+    }
+    return result;
+  });
+}
+function qiStandingRecipeTargets(run,book){
+  const map=new Map();let skipped=0;
+  for(const [id,e] of book.entries){
+    const recipe=qiFormula(id);if(!recipe)continue;
+    for(const r of qiRecipeNeeds(run,recipe,e.batches,e.picks,e.only)){
+      if(e.only&&!e.only.includes(r.key))continue;
+      if(!r.id||!qiStandingMaterial(r.id)){skipped++;continue}
+      map.set(r.id,Math.min(99999,(map.get(r.id)||0)+r.need));
+    }
+  }
+  return {rows:[...map].map(([id,qty])=>({id,qty})),skipped};
+}
+
+// Share the game's Kind dropdown typography, surface, arrow and selection
+// treatment. Native <select> would hand the open list to the Android theme.
+let qiPickerSerial=0;
+function qiFreightArrow(host,up=false){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('width','1em');svg.setAttribute('height','1em');
+  svg.setAttribute('viewBox','0 0 16 16');svg.setAttribute('aria-hidden','true');
+  const path=document.createElementNS(svg.namespaceURI,'path');
+  path.setAttribute('d',up?'M3 10.5 8 5.5 13 10.5':'M3 5.5 8 10.5 13 5.5');
+  path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');
+  path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linecap','round');
+  path.setAttribute('stroke-linejoin','round');svg.append(path);host.append(svg);
+}
+function qiFreightSelect(host,label,options,value,change,cls=''){
+  const id='qi-freight-options-'+(++qiPickerSerial);
+  const button=qiButton(host,'',open,'ui-select ui-field-sm qi-freight-pick '+cls);
+  button.setAttribute('aria-haspopup','listbox');button.setAttribute('aria-label',label);
+  button.setAttribute('aria-expanded','false');
+  const caption=qiNode(button,'span','ui-select-label',options.find(x=>x[0]===value)?.[1]||'');
+  qiFreightArrow(qiNode(button,'span','ui-select-arrow'));
+  button.disabled=!options.length;
+  let close;
+  function open(){
+    if(close){close();return}
+    const native=typeof HTMLElement.prototype.showPopover==='function';
+    const popup=qiNode(host,native?'div':'dialog','ui-popup qi-freight-popup');
+    if(native)popup.setAttribute('popover','auto');
+    const menu=qiNode(popup,'div','ui-option-list has-selection');
+    menu.id=id;menu.tabIndex=0;menu.setAttribute('role','listbox');menu.setAttribute('aria-label',label);
+    let current=Math.max(0,options.findIndex(e=>e[0]===value)),prefix='',last=0;
+    const rows=options.map(([key,name],i)=>{
+      const el=qiNode(menu,'div','ui-option'+(key===value?' selected':''),name);
+      el.id=id+'-'+i;el.setAttribute('aria-selected',String(key===value));el.setAttribute('role','option');
+      el.onclick=e=>{e.stopPropagation();choose(i)};
+      el.onpointermove=e=>{if(e.pointerType==='mouse')mark(i,false)};
+      return el;
+    });
+    function mark(i,scroll=true){
+      rows[current].classList.remove('active');current=Math.max(0,Math.min(rows.length-1,i));
+      const el=rows[current];el.classList.add('active');menu.setAttribute('aria-activedescendant',el.id);
+      if(scroll){
+        const top=el.offsetTop,bot=top+el.offsetHeight;
+        if(top<popup.scrollTop)popup.scrollTop=top;
+        if(bot>popup.scrollTop+popup.clientHeight)popup.scrollTop=bot-popup.clientHeight;
+      }
+    }
+    function choose(i){
+      const [next,name]=options[i];close();
+      caption.textContent=name;value=next;change(next);
+    }
+    function place(){
+      if(!popup.isConnected)return;
+      const v=window.visualViewport,r=button.getBoundingClientRect(),x=v?.offsetLeft||0,y=v?.offsetTop||0;
+      const w=v?.width||innerWidth,h=v?.height||innerHeight;
+      const width=Math.min(w-12,Math.max(r.width,Math.min(172,Math.max(140,...options.map(o=>o[1].length*8+38)))));
+      const below=h+y-r.bottom-8,above=r.top-y-8;
+      const up=below<Math.min(248,options.length*32+12)&&above>below;
+      const space=Math.max(86,Math.min(320,up?above:below,h-16));
+      Object.assign(popup.style,{width:width+'px',maxHeight:space+'px',
+        left:Math.max(x+6,Math.min(r.left,x+w-width-6))+'px'});
+      const top=up?r.top-3-popup.offsetHeight:r.bottom+3;
+      popup.style.top=Math.max(y+4,Math.min(top,y+h-popup.offsetHeight-4))+'px';
+    }
+    const v=window.visualViewport;
+    function cleanup(){
+      if(!close)return;
+      close=null;button.setAttribute('aria-expanded','false');button.removeAttribute('aria-controls');
+      v?.removeEventListener('resize',place);window.removeEventListener('resize',place);
+      observer.disconnect();popup.remove();
+    }
+    const observer=new MutationObserver(()=>{if(!popup.isConnected)cleanup()});
+    close=()=>{
+      if(native&&popup.matches(':popover-open'))popup.hidePopover();
+      else if(!native&&popup.open)popup.close();
+      cleanup();if(button.isConnected)button.focus({preventScroll:true});
+    };
+    popup.addEventListener('toggle',e=>{if(e.newState==='closed')cleanup()});
+    popup.addEventListener('close',cleanup);
+    popup.addEventListener('click',e=>{if(e.target===popup&&!native)close()});
+    popup.addEventListener('keydown',e=>{
+      e.stopPropagation();
+      if(e.key==='Tab'||e.key==='Escape'){if(e.key==='Escape')e.preventDefault();close();return}
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(current);return}
+      const jump={ArrowUp:current-1,ArrowDown:current+1,Home:0,End:rows.length-1,PageUp:current-8,PageDown:current+8};
+      if(Object.hasOwn(jump,e.key)){e.preventDefault();mark(jump[e.key]);return}
+      if(e.key.length===1&&!e.ctrlKey&&!e.metaKey){
+        const now=Date.now();prefix=(now-last>800?'':prefix)+qiNorm(e.key);last=now;
+        const ix=options.findIndex(o=>qiNorm(o[1]).startsWith(prefix));
+        if(ix>=0)mark(ix);
+      }
+    });
+    if(native)popup.showPopover();else popup.showModal();
+    button.setAttribute('aria-controls',id);button.setAttribute('aria-expanded','true');
+    observer.observe(document.body,{childList:true,subtree:true});
+    v?.addEventListener('resize',place);window.addEventListener('resize',place);
+    place();menu.focus({preventScroll:true});mark(current);
+  }
+  button.onkeydown=e=>{if((e.key==='ArrowDown'||e.key==='ArrowUp')&&!close){e.preventDefault();open()}};
+  return button;
+}
+
+// The Storehouse tab uses the native scroll area. Tracker shares the same
+// contents and uses its own scroll area. Both use the same saved targets.
+function qiMountLogistics(host,slot){
+  const state={slot},panel=qiNode(host,'section','qi-targets qi-freight-panel');
+  const render=()=>{
+    const book=targets(tt.state().run);
+    panel.replaceChildren();
+    if(!book){panel.textContent='Hãy tải một nhân vật còn sống trước.';return}
+    qiStandingForm(panel,book,state,render);
+  };
+  for(const event of ['keydown','keyup'])panel.addEventListener(event,e=>{if(e.key!=='Escape')e.stopPropagation()});
+  render();
+  return ()=>panel.remove();
+}
+function qiStandingForm(parent,book,state,render){
+  const run=tt.state().run,s=qiStanding(run);
+  const root=qiNode(parent,'section','qi-delivery qi-freight');
+  const scroll=parent.closest('.ui-trade-custom')||parent;
+  const note=(host,txt,cls='qi-meta')=>qiNode(host,'div',cls,txt);
+  const primary=(host,txt,fn)=>qiButton(host,txt,fn,'qi-btn qio-primary');
+  const status=state.freightMessage;delete state.freightMessage;
+  const page=state.freightPage||'Targets';
+  const view=read(ctx=>{
+    const ds=qiLogisticsDestinations(ctx),credit=qiClanLine(ctx,s);
+    const d=ds.find(x=>x.key===state.freightKey)||ds.find(x=>x.cave&&x.slot===state.slot)||
+      ds.find(x=>x.key===s.plans[0]?.destination)||ds.find(x=>x.cave&&x.slot===run.viTri)||ds[0];
+    const plan=d&&(s.plans.find(x=>x.destination===d.key)||qiNewPlan(d,credit));
+    const rows=plan?.targets.map(row=>{
+      const check=qiShortage(ctx,s,plan,d,row),now=check.store+check.pouch;
+      const expected=now+check.pending+(plan.pouch?check.pickup+check.other:0);
+      return {id:row.id,now,target:row.qty,expected,check,note:row.note};
+    });
+    return {ds,d,credit,plan,rows};
+  });
+  if(!view){note(root,'Không thể dùng Hậu cần.');return}
+  const {ds,d,credit,plan,rows}=view;
+  const active=!!(plan?.enabled&&plan.payer==='clan'&&credit&&plan.clan===credit.key);
+  const refresh=(top=false)=>{
+    const pos=top?0:scroll.scrollTop;
+    render();scroll.scrollTop=pos;
+  };
+  function change(which){state.freightPage=which;refresh(true)}
+  const act=(payload,announce=false)=>{
+    const r=qiStandingAction({destination:d?.key,...payload});
+    if(!r.ok||announce)state.freightMessage=r;
+    refresh(!r.ok||announce);return r.ok;
+  };
+  const tabs=qiNode(root,'div','qi-modes qi-freight-tabs');
+  for(const name of ['Targets','Payment','Deliveries']){
+    const b=qiButton(tabs,{Targets:'Mục tiêu',Payment:'Thanh toán',Deliveries:'Giao hàng'}[name]+(name==='Deliveries'&&s.transit.length?' ('+s.transit.length+')':''),()=>change(name));
+    b.setAttribute('aria-pressed',String(name===page));
+  }
+  if(status)note(root,status.message,'qio-status '+(status.ok?'qi-ok':'qi-short')).setAttribute('role','status');
+  if(page==='Payment'){
+    // Membership sets the line. An order moves from reserved to owed on
+    // delivery, so it counts exactly once before and after the handover.
+    const used=credit?credit.reserved+credit.owed:0;
+    const ledger=qiNode(root,'table','qi-ledger');
+    ledger.setAttribute('aria-label','Tín dụng gia tộc tính bằng linh thạch');
+    const header=qiNode(qiNode(ledger,'thead'),'tr');
+    for(const text of ['Tài khoản gia tộc','Linh thạch'])qiNode(header,'th','',text).scope='col';
+    const body=qiNode(ledger,'tbody');
+    function entry(kind,name,value){
+      const row=qiNode(body,'tr','qi-line-'+kind);
+      const title=qiNode(row,'th','',name);title.scope='row';
+      qiNode(row,'td','',credit?qiMoney(value):'—');
+      return title;
+    }
+    const basis=entry('limit','Hạn mức',credit?.limit);
+    if(credit)qiNode(basis,'small','',credit.members+' '+(credit.members===1?'thành viên':'thành viên')+' × '+qiMoney(qiPerMember));
+    entry('used','Đã sử dụng',used);
+    if(credit){
+      entry('reserved','Tạm giữ cho đơn hàng',credit.reserved);
+      entry('owed','Nợ gia tộc',credit.owed);
+    }
+    entry('available','Còn khả dụng',credit?.free);
+    if(!credit){note(root,'Phải là gia chủ mới dùng được tín dụng gia tộc.');return}
+    if(used>credit.limit)note(root,'Đã vượt hạn mức hiện tại '+qiMoney(used-credit.limit)+' linh thạch.','qi-short');
+    // Available credit and spendable treasury funds can differ.
+    if(credit.available<credit.free)note(root,'Ngân khố còn đủ trả '+qiMoney(credit.available)+' linh thạch cho đơn mới.','qi-meta');
+    const home=ds.some(x=>x.cave&&x.slot===run.viTri);
+    const amount=Math.max(0,Math.min(credit.owed,Math.floor(run.nhanVat.linhThach)));
+    const pay=qiNode(root,'div','qi-credit-pay');
+    const partial=amount>0&&amount<credit.owed;
+    const label=partial?'Trả '+qiMoney(amount)+' từ túi đồ':'Trả nợ gia tộc';
+    primary(pay,label,()=>act({kind:'repay',clan:credit.key,amount},true)).disabled=!amount||!home;
+    if(credit.owed&&!home)note(pay,'Hãy về động phủ hoặc phủ đệ để trả nợ.');
+    else if(credit.owed&&!amount)note(pay,'Túi đồ không có linh thạch.');
+    else if(partial)note(pay,qiMoney(credit.owed-amount)+' linh thạch vẫn còn phải trả.');
+    else if(!credit.owed&&credit.reserved)note(pay,'Khoản nợ phát sinh khi nhận hàng.');
+    return;
+  }
+  if(!qiCourier){
+    const group=qiNode(root,'div','qi-freight-enable');
+    note(group,'Bật giao hàng sẽ lưu và tải lại trò chơi, đồng thời khóa Tỉ thí.');
+    const b=primary(group,'Bật giao hàng và tải lại',async()=>{
+      b.disabled=true;
+      const err=await qiSetDelivery(true);
+      if(err){note(group,err,'qi-short');b.disabled=false}
+    });
+  }
+  if(page==='Deliveries'){
+    note(root,'Mọi kho · '+s.transit.length+' đơn chưa giao');
+    const incoming=qiNode(root,'ul','qi-freight-log');
+    for(const p of s.transit){
+      const g=qiNode(incoming,'li'),dest=ds.find(x=>x.key===p.destination);
+      qiNode(g,'strong','qi-headtext',herbName(p.itemId)+' ×'+p.qty);
+      note(g,p.from+' → '+(dest?.name||'Kho không khả dụng'));
+      note(g,qiMoney(p.total)+(p.clan?' linh thạch tạm giữ trong hạn mức':' linh thạch đã trả trước')+' · '+(p.held||'Đến sau '+duration(Math.max(0,p.due-run.nam))),p.held?'qi-short':'qi-ok');
+      if(p.held){
+        note(g,'Hãy dọn kho hoặc bổ sung ngân khố rồi để thời gian trôi tiếp. Tạm dừng đặt hàng hằng tháng để tránh đặt lại.');
+        qiButton(g,p.clan?'Hủy và hoàn hạn mức':'Hủy và hoàn tiền',()=>act({kind:'cancel',key:p.key},true));
+      }
+    }
+    if(s.history.length){
+      qiNode(root,'strong','qi-subhead','Hoạt động gần đây');
+      const history=qiNode(root,'ul','qi-freight-log');
+      for(const a of s.history)qiNode(history,'li','qi-meta','Năm '+Math.floor(a.at)+' · '+a.msg);
+    }else if(!s.transit.length)note(root,'Lịch sử đặt hàng, giao hàng và trả nợ sẽ hiện ở đây.');
+    return;
+  }
+  if(!d){note(root,'Hãy xây động phủ có kho đồ để đặt mục tiêu.');return}
+  const reset=()=>{state.freightSort='priority';state.freightGrade='all';state.freightFilter='all';state.expandedId=null};
+  state.freightKey=d.key;
+  qiFreightSelect(root,'Nơi nhận hàng',ds.map(x=>[x.key,x.name]),d.key,v=>{state.freightKey=v;reset();refresh(true)});
+  for(const old of s.plans.filter(x=>!ds.some(y=>y.key===x.destination)&&x.targets.length)){
+    const lost=qiNode(root,'div','qio-line');note(lost,'Kho không khả dụng · '+old.targets.length+' mục tiêu','qi-short');
+    if(old.enabled)qiButton(lost,'Tạm dừng kế hoạch cũ',()=>act({kind:'pause',destination:old.destination}));
+    if(!rows.length)qiButton(lost,'Chuyển mục tiêu đến đây',()=>act({kind:'recover',old:old.destination},true));
+  }
+  const add=qiNode(root,'details','qi-freight-add');add.open=!rows.length;
+  qiNode(add,'summary','qi-headtext','Thêm nguyên liệu hoặc nhập bí phương');
+  const fields=qiNode(add,'div','qio-group');
+  const search=qiNode(fields,'input','qi-input qi-find');search.type='search';search.placeholder='Tìm nguyên liệu';search.setAttribute('aria-label','Tìm nguyên liệu');
+  const choices=qiNode(fields,'div');let selected='';
+  const catalog=[...tt.content.items.values()].filter(i=>qiStandingMaterial(i.id)).sort((a,b)=>a.ten.localeCompare(b.ten));
+  const quantity=qiNode(fields,'div','qi-freight-quantity');
+  const lab=qiNode(quantity,'label','qio-field','Số lượng mục tiêu'),target=qiNode(lab,'input','qi-input');
+  Object.assign(target,{type:'number',min:1,max:99999,step:1,inputMode:'numeric',value:'1'});
+  target.setAttribute('aria-label','Số lượng mục tiêu');
+  const error=note(fields,'','qi-short');
+  const submit=primary(quantity,'Thêm mục tiêu',()=>{
+    const qty=Number(target.value);
+    if(!selected||!qiStandingInt(qty,99999)||qty<1){error.textContent='Hãy chọn nguyên liệu và nhập số từ 1 đến 99.999.';return}
+    reset();state.movedId=selected;
+    act({kind:'targets',rows:[{id:selected,qty}]});
+  });
+  const choose=id=>{
+    selected=id;
+    const old=rows.find(r=>r.id===id);
+    target.value=old?.target??1;
+    submit.textContent=old?'Cập nhật mục tiêu':'Thêm mục tiêu';
+    submit.disabled=!id;error.textContent='';
+  };
+  function filter(){
+    const query=qiNorm(search.value.trim());
+    // The native selector must include the entire catalogue on Android.
+    const matches=query?catalog.filter(i=>qiNorm(i.ten).includes(query)):catalog;
+    choices.replaceChildren();
+    const next=matches.some(i=>i.id===selected)?selected:matches[0]?.id||'';
+    if(next!==selected||!next)choose(next);
+    if(matches.length)qiFreightSelect(choices,'Nguyên liệu',matches.map(i=>[i.id,i.ten]),selected,choose);
+    else note(choices,'Không tìm thấy nguyên liệu phù hợp.');
+  }
+  search.oninput=filter;filter();
+  const found=qiStandingRecipeTargets(run,book);
+  const imp=qiButton(fields,'Nhập bí phương đang theo dõi',()=>{reset();act({kind:'targets',rows:found.rows,merge:true},true)});
+  imp.disabled=!found.rows.length||found.rows.length>qiStandingLimit;
+  if(found.skipped)note(fields,'Ghim nguyên liệu tùy chọn trong mục Theo dõi. Đã bỏ qua '+found.skipped+'.');
+  if(!rows.length)return;
+  const tools=qiNode(root,'div','qi-freight-actions');
+  const monthly=qiCheck(tools,'Hằng tháng',active,on=>act(on?
+    {kind:'settings',clan:credit?.key,payer:'clan',enabled:true,pouch:plan.pouch}:{kind:'pause'}));
+  monthly.disabled=!active&&(!credit||!qiCourier);
+  monthly.setAttribute('title','Đặt hàng hằng tháng bằng tín dụng gia tộc');
+  qiCheck(tools,'Tính cả túi',plan.pouch,on=>act({kind:'pouch',pouch:on}));
+  primary(tools,'Đặt ngay',()=>act({kind:'run',payer:'clan',clan:credit?.key},true)).disabled=!credit||!qiCourier;
+  if(!credit)note(root,'Chỉ gia chủ mới được đặt hàng bằng tín dụng.');
+  else if(plan.payer==='personal')note(root,'Đã tạm dừng các mục tiêu cũ. Chọn “Hằng tháng” để đặt hàng bằng tín dụng gia tộc.');
+  else if(!credit.available)note(root,credit.free?'Ngân khố đã dành hết cho các đơn hàng.':'Đã hết hạn mức. Hãy xem mục Thanh toán.','qi-short');
+  const area=qiNode(root,'section','qi-plan qi-stock-plan qi-freight-stock');
+  const sort=state.freightSort||'priority',filterBy=state.freightFilter||'all';
+  const grades=qiStockGrades(rows);
+  const grade=grades.some(g=>String(g.id)===state.freightGrade)?state.freightGrade:'all';
+  const visible=qiStockView(rows,sort,grade,filterBy,null);
+  const browsing=sort!=='priority'||grade!=='all'||filterBy!=='all';
+  const controls=qiNode(area,'div','qi-stock-tools');
+  function pick(key,label,options,value,field){
+    const sel=qiFreightSelect(controls,label,options,value,v=>{state[field]=v;state.expandedId=null;refresh()},'qi-stock-'+key);
+    sel.dataset.active=String(value!==options[0][0]);
+  }
+  pick('sort','Sắp xếp theo',[['priority','Ưu tiên'],['high','Phẩm ↓'],['low','Phẩm ↑'],['name','Tên A–Z'],['gap','Thiếu nhất'],['stock','Hiện có ↑']],sort,'freightSort');
+  pick('grade','Lọc theo phẩm',[['all','Mọi phẩm'],...grades.map(g=>[String(g.id),g.name])],grade,'freightGrade');
+  pick('filter','Lọc theo trạng thái mục tiêu',[['all','Tất cả'],['short','Thiếu'],['covered','Đã đủ']],filterBy,'freightFilter');
+  const ids=rows.map(r=>r.id);
+  const reorder=list=>act({kind:'priority',ids:list});
+  if(browsing){
+    const bar=qiNode(area,'div','qi-stock-status');
+    qiNode(bar,'span','',visible.length+' / '+rows.length);
+    if(sort!=='priority'){
+      const ordered=[...ids],slots=visible.map(v=>v.index).sort((a,b)=>a-b);
+      visible.forEach((v,i)=>ordered[slots[i]]=v.row.id);
+      qiButton(bar,'Đặt thứ tự ưu tiên',()=>{reset();reorder(ordered)},'qi-use-priority').disabled=ordered.every((id,i)=>id===ids[i]);
+    }
+    qiButton(bar,'Đặt lại',()=>{reset();refresh()},'qi-stock-reset');
+  }
+  const table=qiNode(area,'table','qi-stock-table'+(browsing?' qi-browsing':''));
+  table.setAttribute('aria-label','Mức dự trữ nguyên liệu');
+  const cg=qiNode(table,'colgroup');
+  for(const cls of ['','qi-col-prio','qi-col-now','qi-col-goal'])qiNode(cg,'col',cls);
+  const tr=qiNode(qiNode(table,'thead'),'tr');
+  for(const text of ['Nguyên liệu',browsing?'Hạng':'Ưu tiên','Có','Mức'])qiNode(tr,'th','',text).scope='col';
+  const body=qiNode(table,'tbody');
+  if(!visible.length)qiNode(qiNode(body,'tr','qi-no-results'),'td','','Không có kết quả. Hãy đổi bộ lọc hoặc chọn Đặt lại.').colSpan=4;
+  const moved=state.movedId;delete state.movedId;
+  for(const {row:r,index:i} of visible){
+    const {id,now,target:n,expected,grade:g,check:c}=r,name=herbName(id);
+    const open=state.expandedId===id;
+    const item=qiNode(body,'tr','qi-planned'+(open?' qi-shown':'')+(moved===id?' qi-moved':''));
+    item.dataset.qiStockId=id;item.dataset.qiGrade=g.id;
+    if(g.id>1)item.style.setProperty('--qi-grade','var(--pham-'+g.id+',var(--muc,#302e26))');
+    const cell=qiNode(item,'th');cell.scope='row';
+    const group=qiNode(cell,'div','qi-stock-label');
+    const toggle=()=>{state.expandedId=open?null:id;refresh()};
+    const icon=safe('biểu tượng nguyên liệu',()=>tt.src['hud/art/assets']?.itemIcon?.(id));
+    if(icon){
+      const b=qiButton(group,'',toggle,'qi-stock-icon');
+      b.setAttribute('aria-label','Chi tiết về '+name);b.setAttribute('aria-expanded',String(open));
+      const img=qiNode(b,'img','qi-freight-icon');
+      img.alt='';img.loading='lazy';img.onerror=()=>b.remove();img.src=icon;
+    }
+    const label=qiNode(group,'div');
+    qiButton(label,name,toggle,'qi-stock-name').setAttribute('aria-expanded',String(open));
+    const problem=c.need&&(c.reason||r.note);
+    const sub=problem&&problem!=='Đang chờ đơn đã đặt'?problem:c.need?'Thiếu '+c.need:c.pending?'Đã đặt':'Đã đủ';
+    const detail=qiNode(label,'small');
+    qiNode(detail,'span','qi-grade-text',g.name);detail.append(' · '+sub);
+    const priority=qiNode(item,'td');
+    if(browsing)qiNode(priority,'span','qi-stock-rank','#'+(i+1));
+    else{
+      const rank=qiNode(priority,'div','qi-rank');
+      for(const step of [-1,1]){
+        const dest=i+step;
+        const b=qiButton(rank,'',()=>{
+          const copy=ids.slice();copy.splice(i,1);copy.splice(dest,0,id);
+          state.movedId=id;reorder(copy);
+        },step<0?'qi-up':'qi-down');
+        qiFreightArrow(b,step<0);
+        b.disabled=dest<0||dest>=ids.length;
+        b.setAttribute('aria-label','Chuyển '+name+(step<0?' lên':' xuống'));
+      }
+    }
+    const current=qiNode(item,'td','qi-current',now);
+    current.dataset.met=now>=n?'yes':expected>=n?'soon':'no';
+    current.title=c.store+' trong kho · '+c.pouch+' tính từ túi đồ';
+    if(expected>now)qiNode(current,'small','qi-harvest-total','→ '+expected);
+    const input=qiNode(qiNode(item,'td'),'input');
+    Object.assign(input,{type:'number',inputMode:'numeric',min:0,max:99999,step:1,value:n});
+    input.setAttribute('aria-label','Mục tiêu cho '+name);
+    input.onfocus=()=>input.select();
+    input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();input.blur()}else if(e.key==='Escape'){input.value=n;input.blur()}};
+    input.onblur=()=>{
+      if(input.value===''||Number(input.value)===n){input.value=n;return}
+      const qty=Number(input.value);
+      if(!qiStandingInt(qty,99999)){input.value=n;input.reportValidity();return}
+      const result=qiStandingAction({destination:d.key,kind:'targets',rows:[{id,qty}]});
+      if(!result.ok)state.freightMessage=result;
+      // Let the next control receive its tap before replacing the table.
+      setTimeout(()=>{
+        if(!root.isConnected)return;
+        if(root.contains(document.activeElement)&&document.activeElement?.matches('input[type=number],input[type=search]')){
+          document.activeElement.addEventListener('blur',()=>setTimeout(()=>{if(root.isConnected)refresh()},120),{once:true});
+        }else refresh(!result.ok);
+      },120);
+    };
+    if(open){
+      const info=qiNode(qiNode(body,'tr','qi-stock-expanded'),'td');info.colSpan=4;
+      const details=qiNode(info,'div','qi-stock-counts');
+      qiNode(details,'b','',c.store+' trong kho'+(plan.pouch?' · '+c.pouch+' trong túi':'')+' · '+c.pending+' đã đặt');
+      if(plan.pouch&&(c.pickup||c.other))note(details,c.pickup+' chờ đến lấy · '+c.other+' đang giao đến kho khác');
+      qiButton(details,'Xóa mục tiêu',()=>{state.expandedId=null;act({kind:'targets',rows:[{id,qty:0}]})},'qi-remove');
+    }
+    if(moved===id)requestAnimationFrame(()=>{if(item.isConnected)item.scrollIntoView({block:'nearest'})});
+  }
+  note(area,'Nhấn vào nguyên liệu để xem chi tiết. Đặt mức về 0 để xóa mục tiêu.');
+}
+
+// Register outside linked storage and mansion transfer so the native tabs
+// remain intact and the destination always starts at the physical store.
+function qiSetupLogisticsEntry(handle){
+  const path='hud/screens/ManDongPhu',R=tt.React,h=R.createElement,L=tt.core.index;
+  if(!handle.patchable(path).some(f=>f.path===path&&f.names?.includes('StorageModal'))||
+     !['dongPhuCua','dongPhuTai'].every(k=>typeof L[k]==='function'))return;
+  // Keep the same host through save updates so typing and scrolling survive.
+  function Logistics({slot}){
+    const ref=R.useRef(null);
+    R.useLayoutEffect(()=>{
+      const host=ref.current;
+      const off=safe('hiển thị hậu cần',()=>qiMountLogistics(host,slot));
+      return ()=>{if(typeof off==='function')off();host.replaceChildren()};
+    },[slot]);
+    return h('div',{ref,className:'qi-logistics-inline'});
+  }
+  // Only compact this store's native tab bar. Other menus share TradeModal.
+  const style=h('style',null,`
+    .ui-trade .ui-tabs.ui-tabs-box:has(.qi-logistics-tab)>button[role=tab]{
+      padding-inline:clamp(3px,calc(6vw - 14px),14px);flex:1 0 auto;min-height:36px
+    }
+    @media(max-width:359px){
+      .ui-trade .ui-tabs.ui-tabs-box:has(.qi-logistics-tab)>button[role=tab]{
+        padding-inline:2px;font-size:calc(12px * var(--co-chu,1))
+      }
+    }`);
+  handle.patch(path,'StorageModal',original=>function(props){
+    const panel=original.apply(this,arguments);
+    const ready=R.useSyncExternalStore(watchEstate,()=>live);
+    const [selected,select]=R.useState(null);
+    if(!ready||!panel?.props?.tabs||!props?.store||!props.run)return panel;
+    return safe('hậu cần kho đồ',()=>{
+      const {run,store}=props,slot=run.viTri,ctx={...tt.game.env,run,content:tt.content};
+      // The sect Quiet Room shares StorageModal but is a separate inventory.
+      if(!qiAllCaves(ctx).some(c=>c.slot===slot&&c.dp.kho===store))return panel;
+      const p=panel.props,key='qi-logistics-'+slot,active=selected===key;
+      const logistics={key,label:h('span',{className:'qi-logistics-tab'},'Hậu cần'),
+        entries:[],custom:h(Logistics,{slot}),quickAction:false,filters:false};
+      const tabs=[...p.tabs];
+      const mansion=tabs.findIndex(t=>typeof t?.key==='string'&&t.key.startsWith('qi-mansion-'));
+      tabs.splice(mansion<0?tabs.length:mansion,0,logistics);
+      return R.cloneElement(panel,{tabs,tab:active?key:p.tab,
+        onTabChange:id=>{select(id===key?key:null);p.onTabChange?.(id)},
+        notice:h(R.Fragment,null,style,!active&&p.notice),
+        ...(active?{intro:null,headerActions:null}:{})});
+    },panel);
+  });
+}
+
 function qiOrderForm(parent,state,render){
   const run=tt.state().run;
   const pending=qiPending(run),enabled=qiDeliveryReady(),supported=qiSetupAvailable();
@@ -3671,6 +4537,7 @@ function qiOrderForm(parent,state,render){
   let busy=false;
   const title=add(root,'div','qio-line');
   add(title,'b','qi-subhead','Giao hàng trả trước');
+  if(qiStanding(run).transit.length)note(root,'Đơn định kỳ · '+qiStanding(run).transit.length+' đơn đang chờ. Xem Hậu cần → Giao hàng.');
   add(title,'span','qi-amount qi-ok',cost(run.nhanVat.linhThach));
   const status=add(root,'div','qio-status');
   status.setAttribute('role','status');
@@ -3784,7 +4651,8 @@ function setupStoreUI(handle) {
           safe('lựa chọn giao hàng',()=>qiOpenDelivery(id,qty,slot,encId));
         }
       },ready?'Trả trước và giao hàng…':'Tùy chọn giao hàng');
-      const block=R.cloneElement(pick.props.children,{},...rows,button);
+      const standing=R.createElement('button',{key:'qi_standing',type:'button',className:'nut-nho',style:{minHeight:34},onClick:e=>{e.stopPropagation();qiOpenTracker({standing:true})}},'Hậu cần');
+      const block=R.cloneElement(pick.props.children,{},...rows,button,standing);
       const next=R.cloneElement(pick,{},block);
       const group=R.cloneElement(fields,{},...fields.props.children.map(el=>el===pick?next:el));
       return R.cloneElement(tree,{},...body.map(el=>el===fields?group:el));
@@ -3999,6 +4867,165 @@ function identify(cls,item) {
   if(!item?.id) return cls;
   return (cls ? cls+' ' : '')+'qi-item qi-id-'+encodeURIComponent(item.id);
 }
+// Ghost Market • extend only the game's filtered offer bag. The shelf, tray,
+// onAdd, Shift+click, availability checks and trade settlement stay native.
+function qiGhostMarket(handle){
+  const path='hud/screens/shop/BlackMarketPanel',R=tt.React,h=R.createElement;
+  if(!handle.patchable(path).some(f=>f.path===path&&f.names.includes('BagPanel')))return;
+  const panels=tt.src['hud/screens/character/ItemInfo'];
+  const Dialog=panels?.ItemFrame||panels?.KhungVat||tt.src['hud/ui/Modal']?.Modal;
+  const Card=tt.src['hud/ui/ItemCard']?.ItemCard;
+  if(!Dialog||!Card)return;
+  const tagCache=new WeakMap();
+  function tagsFor(it){
+    if(tagCache.has(it))return tagCache.get(it);
+    const lib=tt.core.index, filters=tt.core['character/item_filter'];
+    const kinds=tt.core['character/meridians']||tt.core['character/kinh_mach'];
+    const kind=(lib.itemKindName||kinds?.itemKindName)?.(it)||'Vật phẩm';
+    const grade=(lib.gradeOfItem||tt.core['character/grades']?.gradeOfItem)?.(it)?.ten;
+    const subs=filters?.subKindsPresent?.(it.loai,[it])||[];
+    const elements=filters?.elementsPresent?.([it])||[];
+    const traits=[...elements,...subs].filter(([k])=>k!=='rest').map(([,name])=>name);
+    const short=traits.includes('Yêu đan')?'Yêu đan':({
+      'Yêu tài':'Yêu tài','Đan dược':'Đan','Phù lục':'Phù','Linh dược':'Dược'
+    }[kind]||kind);
+    const extras=[...new Set(traits.filter(t=>t&&t!==kind&&t!==grade))];
+    const tags={short,all:[kind,grade,...extras].filter(Boolean),extras};
+    tagCache.set(it,tags);
+    return tags;
+  }
+  function labels(tags,marked){
+    return h('span',{className:'qi-gm-tags'},
+      marked>0&&h('span',{className:'qi-gm-sale'},'Đánh dấu bán ×'+marked),
+      ...tags.all.map(name=>h('span',{key:name},name)));
+  }
+  // Capture on the tile, not on its artwork. On Android the resulting
+  // click can still land on the new dialog instead of the original tile.
+  // Scrolling, cancellation and unmounting all dispose of pending timers.
+  function usePress(inspect){
+    const press=R.useRef(null);
+    return R.useMemo(()=>{
+      function stop(){
+        clearTimeout(press.current?.timer);
+        press.current=null;
+        window.removeEventListener('click',guard,true);
+        window.removeEventListener('pointerdown',stop,true);
+      }
+      function guard(e){
+        const p=press.current;
+        if(!p||!e.detail||e.pointerId>0&&e.pointerId!==p.pid)return;
+        // A single synthesized click may hit the backdrop, the close button
+        // or even an action inside the item card. Never forward that click.
+        e.preventDefault();e.stopImmediatePropagation();stop();
+      }
+      function block(p){
+        if(!p||p.block)return;
+        clearTimeout(p.timer);p.block=true;
+        // All three exit paths remove both listeners, even if no click fires.
+        window.addEventListener('click',guard,true);
+        window.addEventListener('pointerdown',stop,true);
+      }
+      function start(e){
+        stop();
+        const tile=e.target.closest?.('.ui-item-tile');
+        if(!tile||e.button!==0||!e.isPrimary)return;
+        const row=tile.closest('.qi-gm-row');
+        if(!row)return;
+        const p=press.current={pid:e.pointerId,x:e.clientX,y:e.clientY};
+        try{tile.setPointerCapture(p.pid)}catch{}
+        p.timer=setTimeout(()=>{
+          if(press.current!==p||!tile.isConnected)return;
+          block(p);
+          inspect(row.dataset.goods);
+        },450);
+      }
+      function move(e){
+        const p=press.current;
+        if(p&&e.pointerId===p.pid&&Math.hypot(e.clientX-p.x,e.clientY-p.y)>10)block(p);
+      }
+      function finish(e){
+        const p=press.current;
+        if(p?.pid!==e.pointerId)return;
+        clearTimeout(p.timer);
+        // Touch browsers can synthesize a click after pointerup and lost capture.
+        // Keep a guard ONLY for this gesture. A fresh press resets it immediately.
+        if(p.block)p.timer=setTimeout(stop,750);
+        else stop();
+      }
+      return {stop,events:{onPointerDownCapture:start,onPointerMoveCapture:move,onPointerUpCapture:finish,
+        onPointerCancelCapture:finish,onLostPointerCapture:finish,onScroll:()=>block(press.current),
+        onContextMenu:e=>{
+          const row=e.target.closest?.('.qi-gm-row');
+          if(!row)return;
+          e.preventDefault();
+          if(!press.current&&e.button===2&&e.nativeEvent.pointerType!=='touch')inspect(row.dataset.goods);
+        }}};
+    },[inspect]);
+  }
+  function Details({tile,bag,marked,close}){
+    const {it,count,footer,dim}=tile.props;
+    const row=bag.view.bag.find(r=>r.itemId===it.id);
+    if(!row)return null;
+    const reason=bag.reasonOf?.(row);
+    const offered=row.count-count;
+    // The native header already displays the kind and grade.
+    const extras=tagsFor(it).extras;
+    const status=h('div',{className:'qi-gm-status'},
+      h('b',null,count+' còn lại · '+offered+' đã chọn'),
+      reason?h('span',{className:'chu-do'},reason):!count?h('span',null,'Đã chọn cả chồng'):
+      !dim&&h('span',null,'Giá trị trao đổi · ',footer,' mỗi món'));
+    return h(Dialog,{title:'Chi tiết vật phẩm',modal:true,onClose:close,closeOnBackdrop:true,
+        size:'sm',fit:true,className:'qi-gm-detail',
+        footer:h('button',{className:'qi-sale-btn',type:'button',onClick:close},'Trở lại danh sách hàng')},
+      h(Card,{it}),(marked>0||extras.length>0)&&labels({all:extras},marked),status);
+  }
+  let preferList=false;
+  function Bag({grid,bag}){
+    const [list,setList]=R.useState(preferList),[id,inspect]=R.useState(null);
+    const {events,stop}=usePress(inspect);
+    R.useLayoutEffect(()=>{window.addEventListener('blur',stop);
+      return ()=>{stop();window.removeEventListener('blur',stop)};
+    },[stop]);
+    const marks=qiSaleMarks(tt.state().run);
+    const tiles=grid.props.children;
+    const selected=id&&Array.isArray(tiles)&&tiles.find(tile=>tile.props?.it?.id===id);
+    const close=()=>inspect(null);
+    const view=(name,value)=>h('button',{type:'button','aria-pressed':value===list,
+      onClick:()=>setList(preferList=value)},name);
+    return safe('nhãn ở Quỷ thị',()=>{
+      const rows=!Array.isArray(tiles)?tiles:tiles.map(tile=>{
+        const it=tile.props?.it;
+        if(!it?.id)return tile;
+        const tags=tagsFor(it),marked=marks[it.id];
+        return h('div',{key:it.id,'data-goods':it.id,className:'qi-gm-row'},tile,
+          h('button',{type:'button',className:'qi-gm-info','aria-haspopup':'dialog',
+              'aria-label':'Chi tiết về '+it.ten+' · '+tags.all.join(' · '),
+              onClick:()=>inspect(it.id)},
+            list?h(R.Fragment,null,h('b',{className:'qi-gm-name'},it.ten),labels(tags,marked)):
+              h('span',null,tags.short)));
+      });
+      return h(R.Fragment,null,
+        h('div',{className:'qi-gm-bar'},h('span',null,'Nhấn để chọn · Giữ để xem'),
+          h('div',{className:'qi-gm-views',role:'group','aria-label':'Cách hiển thị hàng'},
+            view('Danh sách',true),view('Lưới',false))),
+        R.cloneElement(grid,{...events,role:'group',
+          className:grid.props.className+(list?' qi-gm-list':' qi-gm-grid'),children:rows}),
+        selected&&h(Details,{tile:selected,bag,marked:marks[id],close}));
+    },grid);
+  }
+  handle.patch(path,'BagPanel',base=>function(props,...rest){
+    const tree=base.call(this,props,...rest);
+    const ready=R.useSyncExternalStore(watchEstate,()=>live);
+    if(!ready||!tree||!Array.isArray(props?.view?.bag))return tree;
+    return safe('túi đồ ở Quỷ thị',()=>{
+      const kids=tree.props.children;
+      const grid=Array.isArray(kids)&&kids.find(el=>el?.props?.className?.split?.(' ').includes('ui-bm-bag'));
+      if(!grid)return tree;
+      return R.cloneElement(tree,{},...kids.map(el=>el!==grid?el:h(Bag,{grid,bag:props,key:'qi-goods'})));
+    },tree);
+  });
+}
+
 function setupItems(handle) {
   safe('dấu trên ô vật phẩm',()=>handle.patch('hud/ui/itemTileLook','itemTileLook',base=>function(item,...args){
     const look=base.call(this,item,...args);
@@ -4749,7 +5776,7 @@ function decorateItems() {
     const use=id && !tagOnTitle && safe('nhu cầu của ngự linh',()=>tags.get(id));
     applyBadge(cell,(!named||use?.craft)?use:null);
     if(cell.matches('.bnv-o,.bnv-tt-anh')||cell.hasAttribute('data-qi-sale')){
-      const show=id&&marks[id]>0&&(cell.hasAttribute('data-tui')||cell.closest('.ui-trade:has(.qi-sell-marked)'));
+      const show=id&&marks[id]>0&&(cell.hasAttribute('data-tui')||cell.closest('.qi-gm-grid,.ui-trade:has(.qi-sell-marked)'));
       qiSaleBadge(cell,show?marks[id]:0);
     }
     // One match per item per pass, independent of tracking and pet ownership.
@@ -4926,6 +5953,9 @@ function pouchView() {
 // uses its own data, so it does not depend on line breaks or markup there.
 const qiSummary='So sánh động phủ, lên kế hoạch sản xuất và quản lý ngân khố tông môn, gia tộc. Hỗ trợ luyện chế và chiến đấu.';
 const qiFeatures=[
+  ['Hậu cần','Hậu cần kho đồ',
+    'Động phủ → Kho đồ → Hậu cần','Đặt mục tiêu rồi chọn “Hằng tháng” hoặc “Đặt ngay”. Nhấn vào tên để xem chi tiết. Đặt mức về 0 để xóa mục tiêu. Dùng mũi tên để đổi thứ tự ưu tiên. Mỗi nguyên liệu được so sánh tối đa sáu báo giá hợp lệ trên toàn bản đồ.',
+    'Thanh toán cho thương nhân','Gia chủ được cấp hạn mức 1.000 linh thạch cho mỗi thành viên còn sống. Mục “Đã sử dụng” gồm tiền hàng đang giao và nợ gia tộc. Gia tộc trả cho thương nhân khi nhận hàng. Hãy vào mục Thanh toán ở bất kỳ động phủ hoặc phủ đệ nào để trả nợ gia tộc.'],
   ['Vật phẩm','Tìm công pháp và công cụ chưa dùng',
     'Túi đồ hoặc Kho đồ → Bộ lọc → Chưa dùng','Chọn Công pháp, Công cụ hoặc cả hai. Công cụ gồm cả pháp khí và dụng cụ luyện chế. Túi đồ tính cả các ô nhẫn. Nhấn “Xóa bộ lọc” để đặt lại.',
     'Thế nào là chưa dùng?','Bộ lọc ẩn trang bị, pháp bảo bản mệnh và mọi món trong bộ kinh mạch đang dùng hoặc đã lưu. Từng phẩm chất được xét riêng. Nếu một món đang dùng, cả chồng cùng phẩm chất sẽ ẩn đi. Đồ đã khóa vẫn giữ nguyên khóa.'],
@@ -4942,7 +5972,7 @@ const qiFeatures=[
     'Bế quan → Trước khi bế quan','Xem các loại đan phù hợp với cảnh giới và thời gian đã chọn. Nút Chọn dùng chức năng chọn đan của trò chơi. Có thể chỉnh số lượng trong mục Đan tu luyện trước khi nhập định.',
     'Kinh mạch → Bộ','Nếu có bộ nhanh hơn, trò chơi sẽ hỏi trước khi nhập định. Chọn Thôi để xem lại các bộ hoặc Tiếp tục để giữ bộ đang dùng. Mở Công pháp để so sánh tốc độ trước khi dùng đan. Đột phá so sánh riêng phần cộng từ công pháp.'],
   ['Động phủ','Gieo trồng và kho dùng chung',
-    'Sơn trang → Linh điền','Bật “Dùng chung kế hoạch cho mọi động phủ”. Bật chăm sóc ở từng nơi muốn gieo trồng. Kế hoạch riêng vẫn được giữ lại. Đặt mức dự trữ một lần, rồi nhấn “Trồng vào luống trống” hoặc để thời gian trôi tiếp.',
+    'Sơn trang → Linh điền','Bật “Dùng chung kế hoạch cho mọi động phủ” rồi bật chăm sóc ở từng linh điền. Nhấn “Trồng vào luống trống” hoặc để thời gian trôi tiếp. Hệ thống ưu tiên bù những loại còn thiếu. Nếu bật “Trồng cả luống dư”, hệ thống sẽ dùng hạt giống còn trong kho theo thứ tự ưu tiên, kể cả khi hết giống của loại khác.',
     'Kho đồ → Liên kết','Lắp Truyền tống trận ở Trận nhãn của cả hai động phủ. Chỉ có cổng tông môn thì chưa đủ. Chọn “Tại đây” để xem riêng động phủ này. Mở danh sách linh điền để xem các kho đã nối. Tĩnh thất tông môn vẫn tách riêng.'],
   ['Sơn trang','Ưu tiên sản xuất',
     'Sơn trang → Mức dự trữ','Sắp xếp theo phẩm, tên, số còn thiếu hoặc số lượng. Nhấn “Đặt thứ tự ưu tiên” để lưu. Các món đang ẩn giữ nguyên thứ hạng.',
@@ -4950,9 +5980,9 @@ const qiFeatures=[
     'Ô trống ở ao và chuồng','Chọn con giống cho ô trống. Chọn “Cả hai” để tìm ở kho tại đây trước, rồi kho liên kết, cuối cùng là túi đồ. Chọn “Kho liên kết” để không dùng đồ trong túi. Đặt mức dự trữ lớn hơn 0 để tự động thả giống.'],
   ['Kho đồ','Nhập số lượng chính xác',
     'Kho đồ → Trong kho hoặc Trong túi','Chọn một chồng, nhấn vào số giữa − và + rồi nhập số lượng muốn chuyển. Nhấn Lấy hoặc Cất để xác nhận. Cũng có thể nhập số lượng trong mục Phủ đệ.',
-    'Giới hạn','Nhập số nguyên từ 1 đến số lượng dùng được. “Tối đa” vẫn chừa phần dự trữ. Nhấn Enter để nhập xong hoặc Esc để trả về số cũ.'],
-  ['Kho đồ','Dự trữ nguyên liệu',
-    'Kho đồ → Trong kho','Bật “Giữ lại 1 nguyên liệu mỗi loại”. Khi lấy, luyện chế hay ủ chế đều chừa lại một phần. Gieo trồng có thể dùng cây giống cuối cùng.'],
+    'Giới hạn','Nhập số nguyên từ 1 đến số lượng hiện có. Khi lấy đồ, nút “Tối đa” vẫn giữ lại hạt giống để dành. Nhấn Enter để xác nhận hoặc Esc để khôi phục số lượng trước đó.'],
+  ['Kho đồ','Dự trữ hạt giống',
+    'Kho đồ → Trong kho','Bật “Giữ 1 hạt mỗi loại” tại từng kho muốn để dành hạt giống. Luyện chế, ủ chế (kể cả tự động) và lấy đồ đều giữ lại một hạt giống cho mỗi loại linh dược trồng được. Vẫn có thể trồng hoặc chuyển hạt cuối cùng về phủ đệ.'],
   ['Gia tộc','Phân công nhân sự',
     'Gia vụ → Người','“Hiện tại” chỉ người đang giữ chức đã chọn. “Đã bổ nhiệm” chỉ người đang giữ chức khác. Bổ nhiệm vào chức mới sẽ bỏ trống chức cũ. Chi nhánh và nhiệm vụ tạm thời hiện riêng.'],
   ['Nhân sự','Gặp người tham gia nghị sự',
@@ -4982,6 +6012,9 @@ const qiFeatures=[
     'Gia vụ → Ngoại giao','Nhấn “Mức cống ⓘ” để so sánh khoản cống nạp, mức thay đổi lòng trung và mục tiêu.'],
   ['Luyện chế','Theo dõi bí phương',
     'Luyện chế → Chọn bí phương','Nhấn “Theo dõi bí phương” để xem còn thiếu nguyên liệu nào. Khi ở nhà, ngươi có thể dùng nguyên liệu từ túi đồ, kho hoặc cả hai.'],
+  ['Mua bán','Quỷ thị',
+    'Chọn hàng để trao đổi','Nhấn vào biểu tượng để thêm một món. Nhấn giữ biểu tượng hoặc nhấn vào nhãn để xem chi tiết kể cả khi vật phẩm đã khóa. Giữ Shift và nhấp chuột để thêm cả chồng có thể dùng.',
+    'Danh sách và Lưới','Chế độ Danh sách hiện tên, phẩm và nhãn. Nhấn vào tên để xem thẻ vật phẩm đầy đủ. Có thể bỏ món đã chọn khỏi khay như thường lệ.'],
   ['Mua bán','Bán đồ và giao hàng',
     'Túi đồ → Đánh dấu bán','Tại cửa hàng, chọn “Bán đồ đã đánh dấu”. Mỗi công pháp dùng trong bộ kinh mạch đã lưu sẽ được giữ lại một bản.',
     'Theo dõi và giao hàng → Đơn hàng','Xem tiến độ giao hàng và biên nhận.'],
@@ -5026,10 +6059,10 @@ function qiModOverview(){
   }
 }
 
-// A reserve belongs to this life and this storehouse. Use full quantities
-// for capacity, inventory cards and planting. Only limit spending and taking.
+// Keep the per-life, per-store settings. Use the Spirit Field's own
+// planting rule so fish and other non-plantable ingredients stay available.
 const qiReservePref=ID+'.storehouse.1';
-let qiReserves=new Set(),qiPillInputs;
+let qiReserves=new Set();
 function qiReserveKey(run,dp,slot){
   for(const [id,st] of Object.entries(run.admin||{})){
     if(st.seatCave===dp)return 'seat:'+orderKey(run,id,dp);
@@ -5039,21 +6072,12 @@ function qiReserveKey(run,dp,slot){
 function qiKeepOne(run,dp,slot=run?.viTri){
   return !!(qiReserves.size&&slot&&dp&&qiReserves.has(qiReserveKey(run,dp,slot)));
 }
-function qiReserveMaterial(id){
+function qiIsSeed(id){
   const item=tt.content.items.get(id);
-  if(!item||!qiMaterials.has(item.loai))return false;
-  if(item.loai!=='dan_duoc')return true;
-  // A few drinks are also ingredients. Ordinary finished pills stay available.
-  if(!qiPillInputs){
-    qiPillInputs=new Set();
-    for(const recipe of tt.content.donPhuong.values()){
-      for(const i of recipe.chu||[])if(i.id)qiPillInputs.add(i.id);
-    }
-  }
-  return qiPillInputs.has(id);
+  return !!item&&tt.core.index.canSow(item);
 }
 function qiReserveCount(run,dp,id,slot=run?.viTri){
-  return qiKeepOne(run,dp,slot)&&qiReserveMaterial(id)?1:0;
+  return qiKeepOne(run,dp,slot)&&qiIsSeed(id)?1:0;
 }
 // Storage uses the same trade panel and stepper as shops. Mark only the
 // quantity of the selected storage stack. Let the game handle every move.
@@ -5167,7 +6191,7 @@ function qiSetupReserve(handle){
     const dp=L.dongPhuTai(ctx,ctx.run.viTri);
     if(!qiReserveCount(ctx.run,dp,id))return original.apply(this,arguments);
     const n=Math.min(qty,(dp.kho[id]||0)-1);
-    if(!Number.isSafeInteger(n)||n<=0)return 'Giữ lại 1 trong kho.';
+    if(!Number.isSafeInteger(n)||n<=0)return 'Đã giữ lại hạt giống cuối cùng để trồng.';
     return original.call(this,ctx,id,n,...rest);
   });
   handle.patch(panel,'StorageModal',original=>function(props,...args){
@@ -5195,25 +6219,25 @@ function qiSetupReserve(handle){
       const control=h('div',{className:'qi-keep-one'},
         h('label',{className:'ui-toggle'+(enabled?' bat':'')},
           h('input',{type:'checkbox',checked:enabled,onChange:e=>change(e.target.checked)}),
-          h('b',{className:'ui-toggle-gat','aria-hidden':true}),h('span',null,'Giữ lại 1 nguyên liệu mỗi loại')),
+          h('b',{className:'ui-toggle-gat','aria-hidden':true}),h('span',null,'Giữ 1 hạt mỗi loại')),
         error&&h('small',{role:'alert',className:'chu-do'},error),
-        enabled&&h('small',null,'Khi lấy, luyện chế hoặc ủ chế đều chừa lại một phần. Gieo trồng có thể dùng cây giống cuối cùng.'));
+        enabled&&h('small',null,'Khi luyện chế, ủ chế hoặc lấy đồ, kho giữ lại một hạt giống cho mỗi loại linh dược trồng được. Có thể dùng hạt cuối cùng để trồng.'));
       const header=filter=>h(R.Fragment,null,typeof tab.header==='function'?tab.header(filter):tab.header,control);
       const next={...tab,header};
       if(enabled){
         const held=new Set();
         next.maxLabel='Tối đa';
         next.entries=tab.entries.map(entry=>{
-          if(!qiReserveMaterial(entry.key))return entry;
+          if(!qiIsSeed(entry.key))return entry;
           const maxQty=Math.max(0,Math.min(entry.maxQty,entry.count-1));
           if(!maxQty)held.add(entry.key);
-          return {...entry,maxQty,lockedReason:entry.lockedReason||(!maxQty?'Giữ lại 1 trong kho':undefined),
-            notes:maxQty?[...(entry.notes||[]),maxQty+' có thể lấy · Giữ lại 1 trong kho']:entry.notes};
+          return {...entry,maxQty,lockedReason:entry.lockedReason||(!maxQty?'Giữ lại hạt giống cuối cùng để trồng':undefined),
+            notes:maxQty?[...(entry.notes||[]),maxQty+' có thể lấy · Giữ lại 1 hạt']:entry.notes};
         });
         if(tab.footerStart)next.footerStart=filter=>{
           const all=tab.footerStart(filter),ids=all?.props?.ids;
           if(!Array.isArray(ids))return all;
-          return clone(all,{ids:ids.filter(id=>!held.has(id)),tip:'Lấy các chồng vật phẩm đang hiển thị, giữ lại trong kho 1 nguyên liệu mỗi loại.'});
+          return clone(all,{ids:ids.filter(id=>!held.has(id)),tip:'Lấy các chồng đang hiện, giữ lại một hạt giống cho mỗi loại linh dược trồng được.'});
         };
       }
       return clone(base,{tabs:tabs.map(t=>t===tab?next:t)});
@@ -5371,8 +6395,11 @@ function qiSetupTribute(handle){
   });
 }
 
-function qiBrewSupply(run,dp,id,slot=run.viTri){
-  return Math.max(0,supply(run,dp,id)-qiReserveCount(run,dp,id,slot));
+// Use the same limit before harvest, when choosing ingredients and at
+// debit. Planting still uses the full unlocked stack.
+function qiBrewSupply(run,dp,id,slot){
+  const n=supply(run,dp,id);
+  return n>0?n-qiReserveCount(run,dp,id,slot):0;
 }
 function qiIngredientStock(run,dp,slot=run.viTri){
   const raw=dp.kho||{};
@@ -6477,19 +7504,19 @@ function qiSetupSharedStorage(handle){
         h('details',null,h('summary',null,here?'Kho tại đây':used+' / '+capacity+' ô'),
           h('div',{className:'qi-shared-sites'},
             ...group.map((x,i)=>h('div',{key:x.slot},(i?'':'Tại đây · ')+x.name+' · '+
-              Object.keys(x.dp.kho).length+' / '+L.khoSucChua(x.dp)+(qiKeepOne(run,x.dp,x.slot)?' · Giữ 1':''))),
-            h('div',null,'Ưu tiên lấy đồ tại đây. Khi cất, gộp vào chồng có sẵn rồi mới dùng ô trống đầu tiên. Chọn Tại đây để nâng cấp hoặc đặt lượng giữ lại.'))),
+              Object.keys(x.dp.kho).length+' / '+L.khoSucChua(x.dp)+(qiKeepOne(run,x.dp,x.slot)?' · Giữ 1 hạt mỗi loại':''))),
+            h('div',null,'Ưu tiên lấy từ kho tại đây. Khi cất, gộp vào chồng cùng loại trước rồi dùng ô trống đầu tiên. Chọn “Tại đây” để nâng cấp và dự trữ hạt giống.'))),
         message&&h('small',{role:'status'},message));
       if(here)return R.cloneElement(panel,{notice,intro:null});
       const tabs=panel.props.tabs.map(tab=>{
         const take=tab.key==='kho',blocked=new Set();
         const entries=tab.entries.map(e=>{
           const id=e.key,limit=take?free[id]:e.maxQty;
-          const reason=e.locked?'Vật phẩm đã khóa':e.lockedReason||(!limit?'Giữ lại trong kho':undefined);
+          const reason=e.locked?'Vật phẩm đã khóa':e.lockedReason||(!limit?(take?'Để dành hạt giống để trồng':'Không khả dụng'):undefined);
           if(reason)blocked.add(id);
           const dest=take?null:qiStoreTarget(group,id);
           const lines=take?group.filter(x=>x.dp.kho[id]>0).map(x=>x.name+' ×'+x.dp.kho[id]+
-            (qiReserveCount(run,x.dp,id,x.slot)?' · Giữ lại 1':'')):dest?['Cất tại '+dest.name]:[];
+            (qiReserveCount(run,x.dp,id,x.slot)?' · Giữ lại 1 hạt':'')):dest?['Cất tại '+dest.name]:[];
           return {...e,maxQty:limit,lockedReason:reason,qiLocations:lines};
         });
         function filterButtons(el){
@@ -6604,11 +7631,12 @@ function qiBedOrders(ctx,frames,manualSlot){
     }
     const gap=t=>t.count-stock.get(t.id);
     const available=group.filter(c=>c.active&&Number.isSafeInteger(c.limit)&&c.limit>0&&c.beds.length<=c.limit);
-    function sow(t,surplus){
+    function sow(t,surplus,allowRenewed=true){
       const id=t.id;if(r.nhanVat.lockedItems?.includes(id))return;
       // Fill vacant beds before replacing any successfully renewed surplus.
       // Prefer local seed, then use an authorized link. Never touch the pouch.
-      for(const reassign of [false,true])for(const local of [true,false])for(const c of available){
+      const passes=allowRenewed?[false,true]:[false];
+      for(const reassign of passes)for(const local of [true,false])for(const c of available){
         for(;;){
           if(!surplus&&gap(t)<=0)return;
           let i=c.beds.indexOf(null);
@@ -6630,7 +7658,14 @@ function qiBedOrders(ctx,frames,manualSlot){
       }
     }
     for(const t of targets)if(gap(t)>0)sow(t,false);
-    if(extra&&targets.every(t=>gap(t)<=0))for(const t of targets)sow(t,true);
+    // A missing seed, lock or disconnected cave can leave a target short
+    // indefinitely. The shared spare-bed switch still permits vacant beds
+    // after every reachable shortage has had its turn. Keep local rules and
+    // leave other renewed crops alone until all targets are covered.
+    if(extra){
+      const covered=targets.every(t=>gap(t)<=0);
+      if(shared||covered)for(const t of targets)sow(t,true,covered);
+    }
   }
   if(shared)fill(entries,entries[0].goals,shared.extraBeds===true);
   else for(const c of entries)if(c.active)fill([c],c.goals,true);
@@ -6682,8 +7717,19 @@ function QiFieldPlan({run,dp,place}){
          (orders.get(key)||null)!==plan||r.ketThuc||next.readOnly)return reason='Linh điền đã thay đổi. Hãy mở lại.';
       count=qiBedOrders(next,null,slot);
     });
-    const met=shared&&!plan.extraBeds&&plan.targets.every(t=>qiStock(run,view,t.id).projected>=t.count);
-    write(reason||(count?'Đã trồng '+count+(count===1?' luống.':' luống.'):met?'Linh dược đang trồng và trong kho đã đủ mọi mục tiêu.':'Chưa trồng được luống nào. Kiểm tra vật phẩm bị khóa, hạt giống trong kho và liên kết truyền tống.'));
+    if(reason||count)return write(reason||'Đã trồng '+count+(count===1?' luống.':' luống.'));
+    const goals=plan.targets.filter(t=>L.canSow(tt.content.items.get(t.id)));
+    const short=goals.filter(t=>qiStock(run,view,t.id).projected<t.count);
+    if(shared&&!plan.extraBeds&&goals.length&&!short.length)return write('Linh dược đang trồng và số hiện có đã đủ mọi mức dự trữ.');
+    const wanted=shared?(plan.extraBeds?goals:short):(short.length?short:goals);
+    const stored=wanted.filter(t=>rows.some(c=>c.dp.kho[t.id]>0));
+    const locked=t=>run.nhanVat.lockedItems?.includes(t.id);
+    const inPouch=wanted.some(t=>!locked(t)&&run.nhanVat.tuiDo[t.id]>0);
+    write(!goals.length?'Chưa đặt mức dự trữ cho loại linh dược trồng được nào.':
+      stored.some(t=>!locked(t))?'Không thể đưa hạt giống chưa khóa đến luống trống. Hãy kiểm tra chế độ chăm sóc và Truyền tống trận.':
+      stored.length?'Tất cả hạt giống trong kho cho các mục tiêu này đều đã khóa.':
+      inPouch?'Hãy chuyển hạt giống từ túi đồ vào kho. Đồ trong túi được tính vào lượng dự trữ nhưng không thể trồng trực tiếp ở đây.':
+      wanted===short?'Kho không có hạt giống của các loại linh dược còn thiếu.':'Kho không có hạt giống của các loại linh dược đã chọn.');
   }
   return h('div',{className:'qi-field-plan'},
     h('div',{className:'qi-cave-plan'},
@@ -6694,10 +7740,10 @@ function QiFieldPlan({run,dp,place}){
           h('b',null,c.name+(c.slot===slot?' · Tại đây':'')),
           h('span',null,c.dp.linhDien.length+'/'+L.fieldBeds(c.dp)+' luống · '+(qiTends(run,c)?'Tự chăm sóc':'Thủ công') +(!c.dp.truyenTong?.pham?' · Chưa đặt trận':c.slot===slot?' · Đã đặt trận':group.has(c.slot)?' · Đã liên kết':' · Kho riêng')))),
         h('small',null,'Bật chăm sóc ở từng linh điền. Linh điền riêng sẽ tự thu hoạch và trồng lại khi bật. Muốn dùng chung kho, cả hai động phủ phải đặt Truyền tống trận trong Trận nhãn. Chỉ có cổng tông môn thì chưa đủ.')),
-      shared?h('small',null,'Tính cả đồ trong mọi kho và cây đang trồng. Chỉ linh điền đã bật chăm sóc mới tự trồng. Muốn dùng chung hạt giống, hai đầu đều phải đặt trận.'):
+      shared?h('small',null,'Chỉ linh điền bật chăm sóc mới tự trồng bằng hạt giống trong kho. Muốn dùng chung kho, cả hai nơi phải có Truyền tống trận.'):
         orders.get(qiWholeKey(run))?.started?h('small',null,'Đang dùng mục tiêu riêng. Bật lại để khôi phục kế hoạch chung.'):
         h('small',null,'Kế hoạch riêng vẫn được lưu. Lần đầu dùng chung, mỗi loại linh dược sẽ lấy mục tiêu cao nhất trong các kế hoạch.'),
-      shared&&toggle('Trồng kín luống trống sau khi đủ mục tiêu',!!plan.extraBeds,extraBeds=>editOrder(key,{extraBeds}),'qi-spare'),
+      shared&&toggle('Trồng cả luống dư khi có mục tiêu chưa thể đạt',!!plan.extraBeds,extraBeds=>editOrder(key,{extraBeds}),'qi-spare'),
       !!(plan.targets.length&&plan.cropMode==='stock'&&tt.game.actKinhMach)&&h('div',{className:'qi-cave-fill'},
         h('button',{type:'button',disabled:!free,onClick:plant},'Trồng vào luống trống'),h('small',null,free+' luống trống')),
       note&&h('small',{role:'status'},note),error&&h('small',{role:'alert',className:'chu-do'},error)),
@@ -7885,6 +8931,39 @@ dialog.qi-popup.qi-set-dialog{width:min(372px,calc(100vw - 18px));max-height:88d
 .qi-pill-realm[data-fit="future"]{color:#78521a;background:#a6781814}
 .qi-pill-realm[data-fit="past"],.qi-pill-realm[data-fit="blocked"]{color:#872e26;background:#a1312010}
 .qi-pill-realm .qi-pill-note{color:var(--muc,#403730);font-size:.94em;margin-top:1px}
+/* Ghost Market. Leave the offer shelf and tray at their native sizes. */
+.qi-gm-bar,.qi-gm-views,.qi-gm-tags{display:flex;align-items:center}
+.qi-gm-bar{flex:none;justify-content:space-between;gap:4px;margin:1px 3px 2px;color:var(--muc-nhat);font-size:calc(12px * var(--co-chu,1));line-height:1.25}
+.qi-gm-views{flex:none;border:1px solid var(--vien-muc)}
+.qi-gm-views button,.qi-gm-info{font:inherit;color:var(--muc);background:transparent;border:0;cursor:pointer;touch-action:manipulation}
+.qi-gm-views button{min-height:30px;min-width:43px;font-weight:bold;padding:3px 6px}
+.qi-gm-views button[aria-pressed=true]{background:var(--chu-do,#812b24);color:#fff9e7}
+.qi-gm-row{min-width:0;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.qi-gm-row .ui-item-tile{touch-action:pan-y pinch-zoom}
+.qi-gm-row .ui-item-tile img{-webkit-user-drag:none}
+.qi-gm-row .ui-item-tile-footer{line-height:1.2;min-height:14px;height:auto}
+.qi-gm-row .ui-item-tile-footer svg{vertical-align:middle}
+.qi-gm-row button.qi-gm-info{display:block;border:0;box-shadow:none;box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+.qi-gm-views button:focus-visible,.qi-gm-info:focus-visible,.qi-gm-row .ui-item-tile:focus-visible{outline:2px solid #17634e;outline-offset:1px}
+:is(.ui-bm-pick,.ui-bm-col) .ui-item-grid.ui-bm-bag.qi-gm-grid{grid-template-columns:repeat(auto-fill,minmax(calc(60px * var(--co-chu,1)),1fr));gap:7px 5px;padding:4px}
+.qi-gm-grid .qi-gm-row{display:flex;flex-direction:column;gap:1px}
+.qi-gm-grid .qi-gm-row .qi-gm-info{width:100%;font-size:calc(11px * var(--co-chu,1));line-height:1.15;padding:2px 1px;border-bottom:1px solid #9679516b;color:#51432e;background:#957c471a;min-height:24px;border-radius:2px;flex:1}
+.qi-gm-grid .qi-gm-info:active,.qi-gm-list .qi-gm-info:active{background:#37795c1d}
+:is(.ui-bm-pick,.ui-bm-col) .ui-item-grid.ui-bm-bag.qi-gm-list{grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:0 10px}
+.qi-gm-list .qi-gm-row{display:grid;grid-template-columns:54px minmax(0,1fr);gap:10px;align-items:center;border-bottom:1px solid #92794d59;padding:6px 2px}
+.qi-gm-list .qi-gm-row .qi-gm-info{background:transparent;text-align:left;padding:2px 3px;align-self:stretch;white-space:normal}
+.qi-gm-name{display:block;margin-bottom:4px;font-size:calc(14px * var(--co-chu,1));line-height:1.2}
+.qi-gm-tags{gap:3px 4px;flex-wrap:wrap;line-height:1.25;font-size:calc(12px * var(--co-chu,1))}
+.qi-gm-tags>span{background:#957c471c;color:var(--muc);padding:2px 5px;border-radius:3px}
+.qi-gm-tags>span:first-child{background:#25614916;color:#185640}
+.qi-gm-tags>.qi-gm-sale:first-child{background:#8c480e;color:#fff9e8}
+.hud-khung.ui-modal.qi-gm-detail{background:var(--ui-paper,#f0e9d6)}
+.qi-gm-detail .ui-modal-body{overflow-y:auto;gap:8px;overflow-wrap:anywhere}
+.qi-gm-detail .ui-modal-body>*{flex:none}
+.qi-gm-detail .ui-the-vat{display:flow-root;min-width:0}
+.qi-gm-detail .qi-gm-status{padding-top:7px;border-top:1px solid var(--vien-muc);display:grid;gap:3px;font-size:calc(13px * var(--co-chu,1))}
+.qi-gm-detail .ui-modal-footer button{min-height:38px;padding:5px 15px}
+
 .qi-sale-btn{display:inline-flex;justify-content:center;align-items:center;gap:.36em;box-sizing:border-box;min-height:32px;border:1px solid #806f55;background:#fffcf46b;color:#554432;font:inherit;font-weight:600;line-height:1.2;padding:5px 8px;cursor:pointer;touch-action:manipulation}
 .qi-sale-btn:disabled{opacity:.52;cursor:default}
 .qi-sale-btn:focus-visible{outline:2px solid #14624d;outline-offset:2px}
@@ -7973,6 +9052,8 @@ dialog.qi-popup.qi-set-dialog{width:min(372px,calc(100vw - 18px));max-height:88d
 .qi-stock-table .qi-stock-label small{font-size:.84em;margin:1px 0 0;line-height:1.16}
 .qi-stock-table .qi-stock-icon{flex:none;padding:0}
 .qi-stock-table .qi-current{font-weight:600}
+.qi-stock-table .qi-harvest-total{display:block;margin:2px 0 0;font-size:.83em;font-weight:500;line-height:1.1;color:inherit}
+.qi-stock-table .qi-current[data-met=soon] .qi-harvest-total{color:#15583f}
 .qi-stock-table .qi-current[data-met=yes]{color:#15583f}
 .qi-stock-table .qi-current[data-met=no]{color:#873416}
 .qi-stock-table .qi-rank{display:flex;gap:2px;justify-content:center}
@@ -8093,7 +9174,83 @@ dialog.qi-popup::backdrop{background:#20181070}
 .qi-targets button:focus-visible,.qi-targets summary:focus-visible{outline:2px solid #196753;outline-offset:-3px}
 .qi-targets .qi-btn,.qi-targets .qi-input{border:1px solid #998f79;background:#fff8;min-height:34px;padding:5px 7px;white-space:normal}
 .qi-targets .qi-input{display:block;max-width:100%}
-.qi-modes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}
+.qi-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.qi-logistics-inline,.qi-freight-panel{width:100%;min-width:0;max-width:100%}
+.qi-targets .qi-freight .qi-freight-tabs{grid-template-columns:1fr 1fr 1.16fr}
+.qi-targets .qi-freight .qi-input{width:100%;text-overflow:ellipsis;min-height:38px}
+.qi-targets .qi-freight .qi-btn{font-size:14px;min-height:38px}
+.qi-targets .qi-freight :is(select,.qi-freight-tabs button){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-inline:4px}
+.qi-freight summary{cursor:pointer;color:#702820;min-height:36px;padding:8px 0}
+.qi-freight .qi-freight-add{border-block:1px solid #998f7966}
+.qi-freight .qi-freight-add[open]{padding-bottom:8px}
+.qi-freight .qi-freight-actions{display:flex;align-items:center;justify-content:space-between;gap:3px;flex-wrap:wrap}
+.qi-targets .qi-freight .qi-check{gap:4px;font-size:13px}
+.qi-freight .qi-freight-actions .qi-btn{min-height:34px;padding:4px 7px}
+.qi-freight .qi-freight-quantity{display:grid;grid-template-columns:1fr 1fr;align-items:end;gap:8px}
+.qi-freight .qi-freight-enable{display:grid;gap:6px}
+.qi-freight .qi-ledger{
+  width:100%;max-width:100%;margin:4px 0;border-collapse:collapse;table-layout:auto;
+  color:var(--muc,#302e26);font-family:inherit;font-size:calc(14px * var(--co-chu,1));
+  line-height:1.3;font-variant-numeric:lining-nums tabular-nums;
+}
+.qi-freight .qi-ledger :is(th,td){text-align:left;padding:10px 9px;vertical-align:baseline;white-space:normal;line-height:1.32}
+.qi-freight .qi-ledger :is(th:last-child,td){text-align:right}
+.qi-freight .qi-ledger td{white-space:nowrap}
+.qi-freight .qi-ledger thead th{padding:7px 9px;border-block:1px solid #99805a82;background:#82662c13;font-size:.9em;color:#67583d;font-weight:600}
+.qi-freight .qi-ledger tbody tr{font-weight:650}
+.qi-freight .qi-ledger tbody th{font-weight:inherit}
+.qi-freight .qi-ledger tbody td{font-size:1.08em}
+.qi-freight .qi-ledger .qi-line-limit{border-bottom:1px solid #99805a55}
+.qi-freight .qi-ledger small{display:block;margin:2px 0 0;font-size:.88em;color:#665940;font-weight:400}
+.qi-freight .qi-ledger .qi-line-used :is(th,td){padding-bottom:4px}
+.qi-freight .qi-ledger .qi-line-used td{color:#7d3023}
+.qi-freight .qi-ledger :is(.qi-line-reserved,.qi-line-owed) :is(th,td){padding-block:4px;font-size:.94em;font-weight:400;color:#574d38}
+.qi-freight .qi-ledger :is(.qi-line-reserved,.qi-line-owed) th{padding-left:23px}
+.qi-freight .qi-ledger .qi-line-owed :is(th,td){padding-bottom:11px}
+.qi-freight .qi-ledger .qi-line-available{border-top:1px solid #766950;border-bottom:3px double #879380;background:#296c4e0d;color:#175744;font-size:1.06em}
+.qi-freight .qi-credit-pay{display:grid;gap:6px;margin-top:5px;text-align:center}
+@media(max-width:355px){.qi-freight .qi-ledger :is(th,td){padding-inline:6px}.qi-freight .qi-ledger :is(.qi-line-reserved,.qi-line-owed) th{padding-left:15px}}
+.qi-freight .qi-freight-log{list-style:none;margin:0;padding:0}
+.qi-freight .qi-freight-log li{padding:7px 2px;border-bottom:1px solid #998f796b}
+.qi-freight .qi-plan.qi-freight-stock{margin:0;padding:0;background:none;border:0}
+.qi-freight-stock .qi-stock-table .qi-stock-name{white-space:normal;height:auto}
+.qi-freight-stock .qi-stock-label small{display:block;font-size:12px}
+.qi-freight-stock .qi-stock-tools select{margin-block:2px;font-size:13px;min-height:34px;padding-right:17px}
+.qi-freight-stock .qi-rank button{font:600 18px/1 system-ui,sans-serif}
+.qi-freight-stock .qi-stock-table .qi-stock-icon{min-width:32px;width:32px;height:34px;background:transparent;border:0}
+.qi-freight-stock .qi-freight-icon{height:30px;width:30px;object-fit:contain}
+.qi-freight .qi-short:empty{display:none}
+.qi-freight-stock>.qi-meta{margin-top:7px}
+@container stock (max-width:300px){.qi-freight-stock .qi-stock-label .qi-stock-icon{display:none}}
+@media(max-width:355px){.qi-targets .qi-freight .qi-freight-tabs button,.qi-targets .qi-modes .qi-btn,.qi-targets .qi-freight .qi-freight-actions .qi-btn,.qi-targets .qi-freight .qi-check{font-size:12px;padding-inline:2px}.qi-freight .qi-freight-actions{gap:2px}}
+.ui-trade-custom:has(>.qi-logistics-inline){background:color-mix(in srgb,var(--giay,#f0e9d6) 88%,transparent)}
+.qi-targets .qi-freight button.ui-select.qi-freight-pick{
+  display:flex;align-items:center;justify-content:space-between;width:100%;max-width:100%;min-width:0;
+  gap:5px;min-height:35px;margin:0;padding:0 8px;line-height:1.28;
+  color:var(--muc,#2b2b2b);background:rgba(250,246,234,.92);border:1px solid rgba(43,43,43,.25);
+  border-radius:0;text-align:left;font-family:inherit;font-size:calc(12.5px * var(--co-chu,1));font-weight:400;color-scheme:only light
+}
+.qi-freight .qi-freight-pick .ui-select-label{flex:1;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.qi-freight .qi-freight-pick .ui-select-arrow{display:inline-flex;align-items:center;font-size:1em;color:var(--chu-do,#851716);opacity:1;flex:none}
+.qi-targets .qi-freight .qi-freight-pick[aria-expanded=true],.qi-targets .qi-freight .qi-freight-pick[data-active=true]{border-color:var(--chu-do,#851716)}
+.qi-freight .qi-freight-pick[aria-expanded=true] svg{transform:rotate(180deg)}
+.qi-freight .qi-stock-tools button.ui-select.qi-freight-pick{padding-inline:5px;gap:2px;min-height:32px}
+.ui-popup.qi-freight-popup{
+  box-sizing:border-box;margin:0;position:fixed;inset:auto;overflow-y:auto;overflow-x:hidden;
+  padding:4px;overscroll-behavior:contain;touch-action:pan-y;color-scheme:only light;
+  color:var(--muc,#2b2b2b);background-color:#f0e9d6;
+  font-family:inherit;font-size:calc(12px * var(--co-chu,1));font-weight:400;line-height:1.35;
+  border-radius:0;border:1px solid #887b61;box-shadow:0 4px 14px #38291840
+}
+.qi-freight-popup .ui-option-list{outline:none;text-align:left}
+.qi-freight-popup .ui-option-list .ui-option{display:flex;align-items:center;min-height:32px;padding-block:5px;line-height:1.35;white-space:normal}
+.qi-freight-popup .ui-option.active{background-color:#ae5e381c}
+.qi-freight-popup .ui-option.selected{color:#801d16}
+.qi-freight-popup::backdrop{background:transparent}
+.qi-freight .qi-stock-table .qi-rank button svg{width:16px;height:16px}
+.qi-freight-stock .qi-stock-table .qi-stock-name{font-size:calc(13px * var(--co-chu,1))}
+.qi-freight-stock .qi-stock-table .qi-stock-label small{font-size:calc(11.5px * var(--co-chu,1))}
+
 .qi-modes .qi-btn[aria-pressed=true]{background:#852523;color:#fff9e6;border-color:#631816;font-weight:bold}
 .qi-targets .qi-find{width:100%;font-size:16px}
 .qi-filters,.qi-ghead,.qi-meta-line,.qi-stat,.qi-tot{display:flex;align-items:center;justify-content:space-between;gap:6px}
@@ -9958,8 +11115,10 @@ function qiSetupManorTransfer(handle){
       if(!item||!Number.isSafeInteger(raw)||raw<=0)continue;
       const count=pouch?qiPouchLoose(ctx,id):raw;
       if(!Number.isSafeInteger(count)||count<1)continue;
-      const retain=pouch?Number(qiReserveForSale(nv,id)||nv.fire?.id===id):qiReserveCount(r,src.dp,id,src.slot);
-      const note=pouch?'Giữ lại trong túi':'Giữ lại một món trong kho';
+      // Direct transfers leave seeds in storage. Keep the separate pouch
+      // safeguards for equipped flames and saved meridian layouts.
+      const retain=pouch?Number(qiReserveForSale(nv,id)||nv.fire?.id===id):0;
+      const note='Giữ lại trong túi đồ';
       let maxQty=count-retain;
       const locked=L.isItemLocked(nv,id);
       let lockedReason=locked?'Vật phẩm đã khóa':maxQty<1?note:
@@ -9980,7 +11139,7 @@ function qiSetupManorTransfer(handle){
   function move(ctx,q){
     const v=view(ctx,q.from);
     if(!v||v.block||v.key!==q.key||!q.rows?.length||v.pouch&&q.rows.length!==1)return stale;
-    // Recheck the route, ownership, locks, reserve and both quantities
+    // Recheck the route, ownership, locks, equipment and both quantities
     // against the live draft after the confirmation, before changing anything.
     const byId=new Map(v.entries.map(e=>[e.key,e]));
     let slots=v.free;
@@ -10053,7 +11212,7 @@ function qiSetupManorTransfer(handle){
               onChange:e=>{source(e.target.value);report('')}},
               ...sources.map(d=>h('option',{key:d.slot,value:d.slot},d.label)))),
           h('div',{style:{color:'var(--ngoc-luc)',marginTop:3}},'→ ',dest.name,' · ',used,' / ',cap,' ô',
-            !free?' · Chỉ gộp':'',!pouch&&qiKeepOne(props.run,src.dp,src.slot)?' · Giữ 1':''),
+            !free?' · Chỉ gộp chồng':''),
           msg&&h('div',{role:'status'},msg));
         transfer.onAction=(e,qty)=>send([row(e,qty)]);
         if(!pouch&&handle.ui?.confirm)transfer.footerStart=(filter,subset)=>{
@@ -10065,7 +11224,7 @@ function qiSetupManorTransfer(handle){
           const picks=merge?allowed.filter(e=>e.there):allowed;
           const n=picks.reduce((x,e)=>x+e.maxQty,0),left=visible.length-picks.length;
           const summary=n+' vật phẩm trong '+picks.length+' chồng từ '+src.name+' đến '+dest.name+
-            '. Vật phẩm đã khóa và phần giữ lại vẫn ở đây.'+(left?' Bỏ qua '+left+' chồng.':'')+
+            '. Vật phẩm đã khóa vẫn ở đây.'+(left?' Bỏ qua '+left+' chồng.':'')+
             (merge?' Chỉ có thể gộp vào chồng cùng loại. Hãy lọc hoặc chọn từng món cho các ô còn lại.':'');
           return h('button',{type:'button',className:'nut-nho qi-mansion-bulk',disabled:!picks.length,
             style:{minHeight:36},onClick:()=>send(picks.map(e=>row(e,e.maxQty)),summary)},
@@ -10206,11 +11365,12 @@ function qiBootHandle(handle){
 }
 
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight · Tiếng Việt', version:'1.5.44', apiVersion:1,
+  id:ID, name:'Quiet Insight · Tiếng Việt', version:'1.6.5', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
     handle=safe('tên hàm của game',()=>qiBootHandle(handle),handle);
     setupItems(handle);
+    safe('chọn vật phẩm ở Quỷ thị',()=>qiGhostMarket(handle));
     safe('cảnh giới dùng đan',()=>setupPillRealms(handle));
     safe('nhắc nhở bình cảnh',()=>qiSetupPillWarning(handle));
     safe('chuẩn bị bế quan',()=>qiSetupRetreat(handle));
@@ -10238,7 +11398,7 @@ function qiBootHandle(handle){
     safe('tùy chọn địa điểm',()=>qiSetupPlaceFilters(handle));
     safe('sinh trưởng linh dược',()=>setupGardens(handle));
     safe('xem trước động phủ tại phủ đệ',()=>qiSetupManors(handle));
-    safe('giữ nguyên liệu',()=>qiSetupReserve(handle));
+    safe('dự trữ hạt giống',()=>qiSetupReserve(handle));
     safe('kho liên kết',()=>qiSetupSharedStorage(handle));
     safe('phân công gia tộc',()=>qiSetupHousehold(handle));
     safe('cống nạp của chư hầu',()=>qiSetupTribute(handle));
@@ -10253,10 +11413,12 @@ function qiBootHandle(handle){
     safe('chuyển đồ',()=>qiSetupManorTransfer(handle));
     safe('số lượng trong kho',()=>qiSetupStorageInput(handle));
     safe('đồ chưa dùng trong kho',()=>qiSetupUnusedStorage(handle));
+    safe('mục hậu cần',()=>qiSetupLogisticsEntry(handle));
     safe('luyện chế tại nhà',()=>setupLocalRecipes(handle));
     safe('ủ thủ công',()=>setupManualBrewing(handle));
     safe('tự chọn con giống',()=>qiSetupStockPicker(handle));
     safe('gia tộc thu hoạch',()=>setupCollection(handle));
+    safe('hậu cần',()=>setupStanding(handle));
     safe('bổng lộc tông môn',()=>setupStipends(handle));
     displayHook('characterStats', (rows)=>{
       prognosis=forecast();

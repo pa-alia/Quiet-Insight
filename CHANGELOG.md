@@ -4,19 +4,55 @@
 
 ### English
 
-📦 [**Quiet-Insight-1.5.44.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44.zip)
+📦 [**Quiet-Insight-1.6.5.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5.zip)
 
-📋 [**Quiet-Insight-1.5.44.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44.md)
+📋 [**Quiet-Insight-1.6.5.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5.md)
 
 ### Tiếng Việt
 
-📦 [**Quiet-Insight-1.5.44-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44-vi.zip)
+📦 [**Quiet-Insight-1.6.5-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5-vi.zip)
 
-📋 [**Quiet-Insight-1.5.44-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.5.44/Quiet-Insight-1.5.44-vi.md)
+📋 [**Quiet-Insight-1.6.5-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5-vi.md)
 
-[English guide](https://github.com/pa-alia/Quiet-Insight/blob/v1.5.44/README.md) · [Hướng dẫn tiếng Việt](https://github.com/pa-alia/Quiet-Insight/blob/v1.5.44/notes/v1.5.44-vi.md) · [Version archive](https://github.com/pa-alia/Quiet-Insight#version-archive)
+[English guide](https://github.com/pa-alia/Quiet-Insight/blob/v1.6.5/README.md) · [Hướng dẫn tiếng Việt](https://github.com/pa-alia/Quiet-Insight/blob/v1.6.5/notes/v1.6.5-vi.md) · [Version archive](https://github.com/pa-alia/Quiet-Insight#version-archive)
 
 Chọn một bản cài. Sao lưu tiến trình rồi vào **Cấu hình → Mods → Cài mod**, chọn tệp ZIP còn nguyên và nhấn **Tải lại**. Hai bản dùng chung mã mod. Bật mod sẽ khóa **Tỉ thí PvP**. Hãy xử lý các đơn hàng đã trả trước khi tắt mod.
+
+## v1.6.5 · Storehouse logistics and clan credit
+
+Open **Cave → Storehouse → Logistics** to keep materials in stock while you travel. As clan head, choose a target quantity, then use **Restock now** for a single order or switch on **Monthly**. Vendors across the map can share an order. Under **Payment**, check your credit line, what you’ve used and what’s available.
+
+Vào **Động phủ → Kho đồ → Hậu cần** để bổ sung nguyên liệu ngay cả khi đi xa. Nếu là gia chủ, hãy đặt số lượng mục tiêu, rồi chọn **Đặt ngay** để mua một lần hoặc bật **Hằng tháng** để tự động đặt hàng. Nhiều thương nhân trên khắp bản đồ có thể cùng giao một đơn. Mở **Thanh toán** để xem hạn mức, số đã sử dụng và số còn khả dụng.
+
+### Set up a storehouse
+
+1. Choose **Enable delivery & reload** if prompted. Under **Targets**, search or scroll through the full material list. You can also **Import tracked recipes**. Pin a specific ingredient in Tracker first if a recipe accepts alternatives. Importing can raise an existing target.
+2. Pick a destination and set how much you want to keep there. Use **Count pouch** to include what you carry. Pending orders count toward the target. Tap a name for details, use the arrows to set priority, or enter 0 to remove a target.
+3. Choose **Restock now** or **Monthly**. The search compares up to six eligible offers per material across the map. A merchant can refuse or supply only part of a request. Check **Deliveries** for incoming goods and parcels on hold.
+
+### Read the clan account
+
+Each living clan member adds 1,000 spirit stones to the credit line. **Credit used** includes reservations for incoming goods and the amount owed to the clan. For example, a clan with 23 members and 252 stones reserved has 22,748 available and nothing to repay yet. When that order arrives, the clan pays the vendor and the 252 moves from reserved to owed. Available credit stays the same until you repay.
+
+At a cave or mansion, open **Payment → Pay outstanding credit**. If you carry too little, you can make a partial payment. New orders also depend on how much the treasury can cover. You can still prepay for individual shop deliveries. Earlier personal restock plans stay paused until you choose to use clan credit.
+
+### Growing, brewing and trading
+
+- **Spirit Field** shows current stock and the amount expected after harvest. Shared planting plans try reachable shortages before using spare beds.
+- **Keep 1 of each seed** reserves one of each plantable herb in the selected store for replanting. Withdrawals, crafting and manual or automatic brewing respect that reserve. Other materials can be used up. Planting and transfers to the mansion can still use the last seed.
+- In the **Ghost Market**, switch between **List** and **Grid**. Hold an icon or tap its tag to inspect the item without offering it.
+
+### Install or update
+
+1. Export a backup in **Settings → General → Progress → Save**.
+2. Choose one ZIP above. Both languages share a mod ID, so installing one replaces the other.
+3. In **Settings → Mods → Install mod**, select the intact ZIP, confirm and reload. Check for **1.6.5** in Mods.
+
+**PvP Sparring is unavailable while Quiet Insight is enabled.** Pause monthly orders, resolve pending deliveries and settle outstanding credit before disabling the mod.
+
+**Moving a save.** Logistics targets, shipments, outstanding credit and meridian set names travel with your save. Visit history, recipe tracking, family tending plans and local autosaves stay on the original device. Enable delivery on the new device if needed.
+
+We tested both installers on the **0.3.6g** web build at mobile widths, including split orders, save and reload, delivery and repayment. These checks did not cover the native Android app.
 
 ## v1.5.44 · Prepaid deliveries and shop reloads
 
