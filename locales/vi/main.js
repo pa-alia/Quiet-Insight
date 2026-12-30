@@ -1,4 +1,4 @@
-// Quiet Insight 1.7.2  |  Myriad Fates, mod API v1
+// Quiet Insight 1.8.5  |  Myriad Fates, mod API v1
 // Display helpers and ingredient tracking. Optional prepaid deliveries, herbs, tending and stipends.
 (() => {
 'use strict';
@@ -581,6 +581,1381 @@ function qiGangBlocks(handle){
     try{return base.apply(this,arguments)}finally{paying=prior}
   });
   return true;
+}
+
+// A tournament owns its run copy. Even naming a virtual seat can create a
+// permanent NPC, and native combat setup can roll and store schools and roots.
+const qiTeamCopies=new WeakSet();
+function qiTeamSandbox(ctx){
+  try{
+    const {content,world}=ctx,Rng=tt.core['kernel/rng'].Rng;
+    if(!ctx.run?.nhanVat||!ctx.run.npc||!content||!world)return null;
+    const {run,meta}=structuredClone({run:ctx.run,meta:ctx.meta});
+    const key=run.seed+'|quiet_insight|tournament',streams=new Map();
+    // Do not copy rngFor from the game context: it closes over the live run.
+    const copy={run,meta,content,world,rng:Rng.fromSeed(key),
+      rngFor(channel){
+        if(!streams.has(channel))streams.set(channel,Rng.fromSeed(key+'|'+channel));
+        return streams.get(channel);
+      },
+      enc:run.active,noticeLines:[],modEvents:[],readCache:new Map(),sharedCache:new Map()};
+    qiTeamCopies.add(copy);
+    return copy;
+  }catch{return null;}
+}
+function qiTeamFighter(ctx,id){
+  try{
+    if(typeof id!=='string'||!id)return null;
+    const r=ctx.run,player=id==='player';
+    const n=player?r.nhanVat:Object.prototype.hasOwnProperty.call(r.npc,id)&&r.npc[id];
+    if(!n||(player?r.ketThuc:!n.song))return null;
+    const realm=n.canhGioi,stage=n.tieuCanhGioi??0;
+    if(!Number.isInteger(realm)||realm<1||!Number.isInteger(stage)||stage<0)return null;
+    const def=player?null:tt.core['character/npc'].findEnemy(ctx,id);
+    if(!player&&(!def||def.id!==id))return null;
+    const name=player?n.ten:def.ten;
+    return name?{id,name,realm,stage}:null;
+  }catch{return null;}
+}
+// Player bouts use the same native combat constructors as a pupil spar,
+// with the actual character sheet in the left seat. No allies are summoned
+// from the world and no item, wound or death resolution is committed.
+function qiTeamPlayerBout(ctx,opponent,key){
+  const C=tt.core,S=C['combat/setup'],content=ctx.content;
+  const req={enemyId:opponent.id,muc:'thuong',batBuoc:true,coLuat:true,xem:true};
+  const base=C['character/npc'].findEnemy(ctx,opponent.id);
+  const def=C['combat/enemyStage'].enemyAtCombatStage(ctx,req,base,'leader');
+  const build=C['combat/enemyBuild'].enemyBuildFor(ctx,req,def,'leader',req.muc);
+  const ta=S.createPlayerSide(ctx.run.nhanVat,content);
+  const foe=S.buildEnemies(ta,def,content,req,build);
+  foe.reqId=opponent.id;
+  const rng=C['kernel/rng'].Rng.fromSeed(key);
+  const s=S.createCombat(ta,[foe],req,Math.floor(rng.next()*2**32));
+  s.spectate={npcId:'player',guidesLeft:0,momentsSeen:[],style:'default'};
+  return s;
+}
+function qiTeamDuel(ctx,idA,idB,seed){
+  try{
+    if(idA===idB)return null;
+    const a=qiTeamFighter(ctx,idA),b=qiTeamFighter(ctx,idB);
+    if(!a||!b)return null;
+    // The two native AI roles use different stat modifiers and actions.
+    // Draw seats from the match seed so neither faction owns one role.
+    const pair=idA<idB?[a,b]:[b,a];
+    const key=JSON.stringify(['quiet_insight',ctx.run.seed,'duel',String(seed),pair[0].id,pair[1].id]);
+    const player=idA==='player'||idB==='player';
+    if(player?pair[1].id==='player':tt.core['kernel/rng'].Rng.fromSeed(key+'|seats').chance(0.5))pair.reverse();
+    const [left,right]=pair;
+    // Clone the run once per tournament. Copy the competitors again per
+    // bout so a previous opponent cannot influence the next kit or roots.
+    let arena=qiTeamCopies.has(ctx)?ctx:qiTeamSandbox(ctx);
+    if(!arena)return null;
+    const r=arena.run,npc={...r.npc};
+    for(const id of [idA,idB])if(id!=='player')npc[id]=structuredClone(npc[id]);
+    const run={...r,npc,nhanVat:structuredClone(r.nhanVat)};
+    arena={...arena,run,readCache:new Map(),sharedCache:new Map()};
+    const P=tt.core['combat/pupilFight'];
+    const s=left.id==='player'?qiTeamPlayerBout(arena,right,key):
+      P.buildPupilFight(arena,left.id,{npcId:right.id,name:right.name,muc:'thuong'},key,{guides:0});
+    P.runPupilFight(arena.content,s);
+    if(!s.ketThuc||!Number.isInteger(s.hiep)||s.hiep<1)return null;
+    const outcome=P.fightOutcome(s);
+    return {winner:outcome.won?left.id:right.id,rounds:s.hiep};
+  }catch{return null;}
+}
+
+// The native manual ceremony path is separate from faction simulation.
+// Never edit ASCEND_RULES, the world map, a faction tier or a saved score.
+const qiRankGrades=Object.freeze({
+  hao_toc:1,tieu_gia_toc:2,gia_toc:3,the_gia:4,
+  mon_phai:3,tong_mon:4,dai_tong_mon:5
+});
+let qiRankHooks=false,qiRankLive=false;
+function qiRankSeat(ctx,key){
+  if(!qiRankLive||!key)return;
+  const st=ctx.run.admin?.[key];
+  if(!st||st.role!=='head'||(st.kind!=='clan'&&st.kind!=='sect'))return;
+  const L=tt.core.index,clan=st.kind==='clan';
+  const owned=clan?L.clanAdmin(ctx):L.ownAdmin(ctx);
+  if(owned?.key!==key)return;
+  const info=L.infoOf(ctx,key);
+  if(!info||!qiRankGrades[info.tier])return;
+  // The ceremony can start at a branch. Only the actual seat supplies qi.
+  const grade=qiSpringGrade(ctx.world,info.home);
+  if(!grade)return;
+  return {clan,grade,home:info.home,tier:info.tier,fixed:!clan&&!L.isSelfSect(ctx,key)};
+}
+function qiRankSpring(ctx,key){
+  const seat=qiRankSeat(ctx,key);
+  if(!seat)return;
+  const best={...seat,level:seat.grade};
+  if(seat.fixed&&seat.grade<5){
+    // A sect the player inherited cannot use the relocation action. Only
+    // holdings that the engine currently credits to this sect can help.
+    const H=tt.core['world/holdings'];
+    for(const id of H.holdingsOf(ctx,key)){
+      const grade=qiSpringGrade(ctx.world,id);
+      if(grade<=best.level)continue;
+      best.level=grade;
+      best.holding=H.holdingName(ctx,id);
+      if(grade===5)break;
+    }
+  }
+  return best;
+}
+function qiSpringRule(ctx,key,rule){
+  if(!rule||!qiRankGrades[rule.to]||!qiRankSeat(ctx,key))return rule;
+  const min={...rule.min};
+  for(const name of ['power','prestige']){
+    if(Number.isFinite(min[name]))min[name]=Math.max(0,min[name]-5);
+  }
+  return {...rule,min};
+}
+function qiRankLabel(grade){return qiSpringNames[grade]||'—'}
+function qiRankSiteText(site){
+  return (site.clan?'Phủ đệ':'Tổng đàn')+' · Linh tuyền '+qiRankLabel(site.grade)+
+    (site.holding?' · '+site.holding+' · Linh tuyền '+qiRankLabel(site.level):'');
+}
+function qiRankNeedText(site,need){
+  const where=site.clan?'tại phủ đệ':site.fixed?'tại tổng đàn hoặc một sản nghiệp của tông môn':'tại tổng đàn của tông môn';
+  return 'Cần linh tuyền bậc '+qiRankLabel(need)+' '+where+' · Cao nhất hiện có '+qiRankLabel(site.level);
+}
+function qiRankAdvice(site){
+  if(site.fixed)return 'Tông môn này không thể dời đi. Có thể dùng linh tuyền tại sản nghiệp đã thuộc về tông môn. Sản nghiệp đang chờ tiếp quản không được tính.';
+  return site.clan?'Hãy dời phủ đến thôn trấn có linh tuyền đủ bậc. Linh tuyền tại chi nhánh hoặc sản nghiệp không được tính.':
+    'Hãy dời tông môn đến ngọn núi có linh tuyền đủ bậc. Chỉ tính linh tuyền tại tổng đàn.';
+}
+function qiSetupRanks(handle){
+  if(handle.options?.spring_advancement!==true||qiRankHooks)return false;
+  const file='core/admin/ascend';
+  const hooks=handle.patchable(file).find(p=>p.path===file)?.names;
+  if(!['ascendRule','ascendCost','ascendTierBlock','ascendLines','ascendTier','tickAscendStreak'].every(k=>hooks?.includes(k))){
+    handle.log?.('Không thể áp dụng điều kiện linh tuyền khi thăng bậc · Giữ nguyên quy tắc hành lễ');
+    return false;
+  }
+  // The engine consults the same rule for the council streak, transaction
+  // and UI. It alone performs the debit and the one-year ceremony.
+  handle.patch(file,'ascendRule',base=>function(ctx,key){
+    return qiSpringRule(ctx,key,base.apply(this,arguments));
+  });
+  handle.patch(file,'ascendCost',base=>function(ctx,key,rule){
+    const price=base.apply(this,arguments);
+    if(!qiRankGrades[rule?.to]||!Number.isFinite(price)||price<=0||!qiRankSeat(ctx,key))return price;
+    return Math.max(1,Math.round(price*.70));
+  });
+  function requirement(ctx,key){
+    const site=qiRankSpring(ctx,key);
+    if(!site)return;
+    const rule=tt.core['admin/ascend'].ascendRule(ctx,key);
+    const need=qiRankGrades[rule?.to];
+    if(need)return {site,need,ok:site.level>=need};
+  }
+  handle.patch(file,'ascendTierBlock',base=>function(ctx,key,st){
+    const why=base.apply(this,arguments);
+    if(why||!qiRankLive||st.role!=='head')return why;
+    const req=requirement(ctx,key);
+    return req&&!req.ok?qiRankNeedText(req.site,req.need):why;
+  });
+  handle.patch(file,'ascendLines',base=>function(ctx,key,st){
+    const lines=base.apply(this,arguments);
+    if(!qiRankLive||!lines?.length||st.role!=='head')return lines;
+    const req=requirement(ctx,key);
+    if(!req)return lines;
+    const {site,need,ok}=req;
+    const label='Bậc kế tiếp · Linh tuyền '+qiRankLabel(need)+' · '+qiRankSiteText(site);
+    const row={label:label+(site.fixed&&!ok?' · Có thể dùng linh tuyền tại sản nghiệp của tông môn':''),amount:0,ok};
+    // Keep the realm and price in their native positions at the end.
+    return [...lines.slice(0,-2),row,...lines.slice(-2)];
+  });
+  qiRankHooks=true;
+  return true;
+}
+function qiRanksReady(){
+  if(!qiRankHooks)return false;
+  const L=tt.core.index,H=tt.core['world/holdings'];
+  qiRankLive=[L.clanAdmin,L.ownAdmin,L.infoOf,L.isSelfSect,H?.holdingsOf,H?.holdingName,
+    tt.core['admin/ascend']?.ascendRule,qiSpringGrade].every(f=>typeof f==='function');
+  mod.log?.(qiRankLive?'Đã bật điều kiện linh tuyền khi thăng bậc · Giảm 30% chi phí hành lễ':
+    'Không thể áp dụng điều kiện linh tuyền khi thăng bậc · Giữ nguyên quy tắc hành lễ');
+  return qiRankLive;
+}
+
+// Unowned sites in reach are distinct from sites granted by the game.
+// A move may also gain a holding near a retained branch, outside this area.
+function qiSurveyPlan(ctx,slot,detail=false){
+  const r=ctx.run;
+  if(!live||!slot||r?.viTri!==slot||!r.factionLive||r.realmTrip||r.ketThuc)return;
+  const C=tt.core,L=C.index,H=C['world/holdings'],M=C['admin/manor'];
+  if(typeof M?.manorCost!=='function'||M.manorCost(ctx,slot)==null)return;
+  const own=L.clanAdmin(ctx);
+  if(own&&(own.st.role!=='head'||L.infoOf(ctx,own.key)?.home===slot))return;
+  const move=own&&C['admin/move_manor']?.movePlan?.(ctx,slot);
+  const site=ctx.world.slotById.get(slot),radius=C['balance/admin']?.CLAN_HOLDING_RADIUS;
+  if(!site||!Number.isFinite(radius))return;
+  const local=H.holdingSites(ctx).filter(p=>
+    Math.hypot(p.x-site.x,p.y-site.y)<=radius&&!H.holdingOwner(ctx,p.slot));
+  const gain=move?.gain??(own?[]:M.manorHoldingPlan(ctx,slot));
+  const drop=move?.drop??[],keep=move?.keep??[];
+  const why=own?move?.why:M.manorBlock(ctx,slot);
+  const route=move?'Dời phủ':own?'Chi nhánh':'Lập phủ';
+  const note=why?route+' · Chưa thể thực hiện':own&&!move?'Phạm vi chi nhánh':
+    route+' · +'+gain.length+(drop.length?' −'+drop.length:'');
+  const out={label:'Sản nghiệp · '+local.length+' nơi vô chủ gần đây',note};
+  if(!detail)return out;
+  const names=rows=>rows.map(x=>({
+    name:x.name||H.holdingName(ctx,x.slot),kind:x.kindName||H.holdingKindName(x.kind),
+    income:x.income,slot:x.slot
+  }));
+  const granted=new Set(gain.map(x=>x.slot));
+  const outside=gain.some(x=>!local.some(p=>p.slot===x.slot));
+  const branchWhy=own&&C['admin/branch']?.openBranchBlock?.(ctx,own.key,own.st);
+  return {...out,route,why,move:!!move,branch:!!own&&!move,outside,branchWhy,
+    town:L.tenNoi(ctx,r,slot),gain:names(gain),drop:names(drop),keep:names(keep),
+    delta:move?.delta??gain.reduce((n,x)=>n+Math.round(x.income),0),
+    other:names(local.filter(x=>!granted.has(x.slot)))};
+}
+function qiSurveyDialog(d){
+  qiModal('Sản nghiệp · '+d.town,(host,dialog)=>{
+    dialog.classList.add('qi-vote-pop');
+    const node=qiNode;
+    const info=text=>node(host,'div','qi-v-detail',text);
+    const amount=v=>(v>0?'+':'')+v.toLocaleString()+' / năm';
+    const pair=(left,right,tone='')=>{
+      const row=node(host,'div','qi-v-pair qi-v-detail');
+      node(row,'span','',left);
+      node(row,'b',tone,right);
+    };
+    const group=(title,rows,sign=0)=>{
+      if(!rows.length)return;
+      node(host,'div','qi-v-heading',title+' · '+rows.length);
+      for(const x of rows){
+        pair(x.name,sign?amount(Math.round(x.income)*sign):x.kind,sign>0?'qi-v-good':sign<0?'qi-v-danger':'qi-v-year');
+      }
+    };
+    if(d.branch)info('Các địa điểm trong phạm vi chi nhánh');
+    else pair(d.route+' · Thu nhập từ sản nghiệp',amount(d.delta),d.delta<0?'qi-v-danger':'qi-v-good');
+    if(d.why)node(host,'div','qi-v-alert',d.why);
+    if(d.outside)info('Khi dời phủ, tính cả những nơi gần các chi nhánh giữ lại.');
+    if(!d.branch&&!d.gain.length&&d.other.length)info('Sẽ không nhận thêm sản nghiệp nào.');
+    group('Sẽ nhận',d.gain,1);
+    group('Phải bỏ',d.drop,-1);
+    if(d.keep.length)info('Sản nghiệp giữ lại · '+d.keep.length);
+    group(d.branch?'Vô chủ gần đây':'Vô chủ gần đây · Chưa được nhận',d.other);
+    if(!d.gain.length&&!d.other.length)info('Quanh đây không có sản nghiệp vô chủ.');
+    if(d.branch||d.move){
+      node(host,'div','qi-v-heading','Chi nhánh');
+      if(d.branchWhy)info(d.branchWhy);
+      info('Chi nhánh hoàn tất sẽ mở rộng phạm vi quản lý. Hãy nhận riêng từng sản nghiệp vô chủ trong giới hạn cho phép.');
+    }
+  });
+}
+function qiSetupSurvey(handle){
+  if(handle.options?.territory!==true||!handle.addPlaceRow||!handle.addAction)return;
+  handle.addPlaceRow((ctx,place)=>{
+    if(place.closed)return;
+    const d=safe('khảo sát sản nghiệp',()=>qiSurveyPlan(ctx,place.slot));
+    if(d)return [{key:'holdings_survey',label:d.label,note:d.note,action:'holdings_survey',args:{slot:place.slot}}];
+  });
+  handle.addAction('holdings_survey',(ctx,args)=>{
+    const r=ctx.run;
+    if(!ctx.readOnly&&r&&!r.active&&!r.tran){
+      safe('chi tiết khảo sát sản nghiệp',()=>{
+        const d=qiSurveyPlan(ctx,args?.slot,true);
+        if(d)qiSurveyDialog(d);
+      });
+    }
+    return 'khong_tick';
+  });
+}
+
+// The same player may lead a clan and a sect. One purse is available
+// across both. Rotation uses game years, never the global random stream.
+function qiRegionalCup(ctx,d){
+  if(!d.book)return;
+  const year=ctx.run.nam,wait=(d.book.cupUntil||0)-year;
+  if(wait>0)return {wait:duration(wait)};
+  const band=qiSeriesTier[d.tier],country=ctx.world.info(d.home).quocGia;
+  if(!country)return;
+  const ids=[null,['tu_kim','phong_van_thach','huyen_suong_thach'],
+    ['thien_ngoai_van_thiet','tu_loi_tinh','han_dong_huyen_tinh'],
+    ['canh_kim_tinh','huyen_loi_tinh','hon_nguyen_kim_tuy']][band];
+  const eligible=ids.map(x=>'item.'+x).filter(id=>{
+    const it=ctx.content.items.get(id);
+    return it?.loai==='nguyen_lieu'&&!it.theo_kiep&&it.pham_cap===band+3;
+  });
+  if(!eligible.length)return;
+  const rivals=[];
+  for(const r of d.rivals){
+    if(r.cooldown||qiSeriesTier[r.tier]<band||ctx.world.info(r.home).quocGia!==country||ctx.run.admin?.[r.key]?.war)continue;
+    if(tt.core['world/faction'].factionMembers(ctx,r.key).length<3)continue;
+    rivals.push(r);
+    if(rivals.length>=5)break;
+  }
+  if(!rivals.length)return;
+  const index=Math.floor(year/5),item=eligible[index%eligible.length];
+  return {rivals,item,name:ctx.content.items.get(item).ten};
+}
+
+// A chronicle belongs to one generated map and one life. Keep identifiers
+// native and the journal separate from ownership. It is never replayed on
+// load. An eventual world importer must explicitly reconcile both.
+let qiTerritoryOn=false,qiResultTicket=null,qiResultMessage=null;
+const qiSeriesSizes=[null,[3,6],[5,15],[7,30]];
+const qiSeriesTier={hao_toc:1,tieu_gia_toc:1,gia_toc:2,the_gia:3,mon_phai:1,tong_mon:2,dai_tong_mon:3,toc:3};
+const qiCost=realm=>[0,1,2,3,5,8][realm]??8;
+function qiLandBook(ctx){
+  const r=ctx.run,b=r.modData?.[ID]?.territory;
+  if(b&&b.version!==1)return null;
+  const world=ctx.world.id,seed=r.seed,life=r.kiep;
+  if(b&&b.world===world&&b.seed===seed&&b.life===life){
+    if(![b.history,b.grants,b.contests].every(Array.isArray))return null;
+    // v1.8.0–1.8.1 stored no stake on timers. Only discard a timer
+    // identified as a friendly by the same pair and exact match date.
+    // Tag retained timers so a later friendly on that day cannot mask one.
+    if(b.contests.every(c=>c.stake&&c.stake!=='friendly'))return b;
+    const contests=[];
+    for(const c of b.contests){
+      const matches=c.stake?[]:b.history.filter(e=>e.type==='match'&&e.key===c.key&&e.foe===c.foe&&e.year===c.year);
+      if(c.stake==='friendly'||(matches.length&&matches.every(e=>e.stake==='friendly')))continue;
+      contests.push(c.stake?c:{...c,stake:'competitive'});
+    }
+    return {...b,contests};
+  }
+  return {version:1,world,seed,life,history:[],grants:[],contests:[],sequence:0};
+}
+function qiLandNext(ctx,row,grant){
+  const b=qiLandBook(ctx),year=ctx.run.nam;
+  if(!b)return;
+  const sequence=b.sequence+1;
+  const grants=b.grants.filter(g=>g.until>year&&!(grant&&grant.slot===g.slot&&grant.key===g.key));
+  const contests=b.contests.filter(g=>g.until>year);
+  if(grant)grants.push({...grant,until:year+10});
+  if(row.type==='match'&&row.stake!=='friendly')contests.push({key:row.key,foe:row.foe,stake:row.stake,year,until:year+5});
+  // Keep recent practice results without displacing the 40 world events.
+  let official=0,practice=0;
+  const history=[{...row,year,sequence},...b.history].filter(e=>e.stake==='friendly'?++practice<=40:++official<=40);
+  return {...b,sequence,grants,contests,...(row.stake==='cup'?{cupUntil:year+5}:{}),history};
+}
+function qiLandFits(ctx,book){
+  return book&&new TextEncoder().encode(JSON.stringify({...ctx.run.modData?.[ID],territory:book})).length<251904;
+}
+function qiLandSite(ctx,id){
+  return id&&ctx.world.slotById.has(id)?tt.core.index.tenNoi(ctx,ctx.run,id)||ctx.world.info(id).ten:id;
+}
+function qiLandName(ctx,key){
+  return key&&tt.core['world/faction'].sectInfo(ctx,key)?.place?.ten||key;
+}
+function qiLandGrade(ctx,slot){return ['–','I','II','III','IV','V'][qiSpringGrade(ctx.world,slot)]}
+function qiHostClan(ctx,slot){
+  if(!slot||!ctx.run?.factionLive||!ctx.world.slotById.has(slot))return;
+  const town=ctx.world.info(slot).diaDanh;
+  if(!['tran','quan_ai','thanh','kinh_do'].includes(town?.loai)||town?.cap==='village')return;
+  const F=tt.core['world/faction'],places=tt.core.index.clansAt(ctx,slot);
+  return places.map(p=>F.sectInfo(ctx,p.id)).filter(f=>f&&f.home===slot&&ctx.run.factionLive[f.slot]&&!f.place.an&&!ctx.run.factionOverlay?.[f.slot]?.hidden)
+    .sort((a,b)=>qiRankGrades[b.tier]-qiRankGrades[a.tier]||a.slot.localeCompare(b.slot))[0];
+}
+function qiHasWrit(ctx,key,foe,slot){
+  return qiLandBook(ctx)?.grants.find(g=>g.key===key&&(g.war||g.foe===foe)&&g.slot===slot&&g.until>ctx.run.nam);
+}
+function qiLandLock(ctx,slot){
+  if(!live||!qiTerritoryOn||!ctx.run||!ctx.run.factionLive)return;
+  const host=qiHostClan(ctx,slot);
+  if(!host)return;
+  const clan=qiTreasuryHead(ctx,'clan'),owner=clan||qiTreasuryHead(ctx,'sect');
+  if(owner&&(host.slot===owner.key||qiHasWrit(ctx,owner.key,host.slot,slot)))return;
+  return owner?'Để được lập phủ, hãy đánh bại '+host.place.ten+' bằng cách khiêu chiến hoặc giao chiến.':
+    'Thuộc về '+host.place.ten+'. Hãy khởi nghiệp ở một thôn hoặc trấn chưa có chủ.';
+}
+const qiLandEvents=new Set(['warEnded','warDeclared','manorMoved','sectMoved','holdingChanged','tierAscended','factionFounded']);
+function qiLandEvent(ctx,type,ev){
+  if(!ev||!qiLandEvents.has(type)||ctx.readOnly||ctx.run.ketThuc)return;
+  const r=ctx.run,F=tt.core['world/faction'];
+  const key=ev.key||[ev.to,ev.from].find(k=>r.admin?.[k]?.role==='head');
+  if(!key||(!r.admin?.[key]&&type!=='factionFounded'))return;
+  const row={type,key};
+  for(const k of ['foe','slot','from','to','cause','result','kind','attacker','score'])if(ev[k]!=null)row[k]=ev[k];
+  const rival=ev.foe&&F.sectInfo(ctx,ev.foe);
+  const rivalHome=rival?.home;
+  const court=rivalHome&&qiHostClan(ctx,rivalHome)?.slot===ev.foe?rivalHome:null;
+  const pending=qiLandBook(ctx)?.campaigns?.find(c=>c.key===key&&c.foe===ev.foe);
+  const slot=pending?.slot||court;
+  const grant=type==='warEnded'&&ev.result==='win'&&slot?{key,foe:ev.foe,slot,war:true}:null;
+  if(grant)row.slot=grant.slot;
+  const book=qiLandNext(ctx,row,grant);
+  if(book&&(type==='warDeclared'||type==='warEnded')){
+    book.campaigns=(book.campaigns||[]).filter(c=>c.key!==key);
+    if(type==='warDeclared'&&court)book.campaigns.push({key,foe:ev.foe,slot:court});
+  }
+  if(!qiLandFits(ctx,book))return;
+  (r.modData??={})[ID]={...r.modData?.[ID],territory:book};
+}
+// Household Affairs and Sect Affairs are themselves encounters. The
+// management wait stays open while the player switches admin tabs.
+// Match the game's adminBusy rule without clearing or resuming the ledger.
+function qiTerritoryBusy(r){
+  return !!(r.ketThuc||r.tran||r.realmTrip||(r.active&&r.active.waiting?.kind!=='quan_ly'));
+}
+// Catalogues are limited to revealed, living factions. No opponent is
+// materialized while scrolling or searching.
+function qiLandCatalog(ctx,kind,focus=null,cupOnly=false,visit=null){
+  const own=qiTreasuryHead(ctx,kind);
+  if(!own||!ctx.run.factionLive)return;
+  const {key,st}=own,C=tt.core,F=C['world/faction'],H=C['world/holdings'],r=ctx.run;
+  const me=F.sectInfo(ctx,key),point=me&&ctx.world.slotById.get(me.home);
+  if(!point)return;
+  const book=qiLandBook(ctx),rivals=[],seen=new Set(),courts=new Map();
+  const rights=kind==='clan'||!qiTreasuryHead(ctx,'clan');
+  const branches=new Set(kind==='clan'?H.liveBranches(ctx,key).map(b=>b.slot):[]);
+  const holds=H.holdingsOf(ctx,key),cap=H.holdingCap(ctx,key),pending=(st.claims||[]).map(a=>a.slot);
+  if(visit&&(!focus||cupOnly||qiHoldingRival(ctx,visit)!==focus))return;
+  const onSite=!!visit||focus&&qiOnSiteRival(ctx,focus);
+  const known=qiRivalRows(ctx,key,focus,onSite);
+  const country=cupOnly&&ctx.world.info(me.home).quocGia;
+  for(const v of known){
+    if(cupOnly&&(qiSeriesTier[v.tier]<qiSeriesTier[me.tier]||ctx.world.info(v.home).quocGia!==country))continue;
+    if(v.own||v.key===key||v.fallen!=null||!r.factionLive[v.key]||!qiSeriesTier[v.tier]||r.factionOverlay?.[v.key]?.hidden||
+       H.isOwnFaction(ctx,v.key)||seen.has(v.key)||!['clan','sect','tribe'].includes(v.kind))continue;
+    const f=F.sectInfo(ctx,v.key);
+    if(!f||f.slot!==v.key||f.guild)continue;
+    const cooldown=book?.contests.find(e=>e.key===key&&e.foe===v.key&&e.until>r.nam);
+    let court=false,space=false;
+    if(!visit&&!cupOnly&&rights&&v.kind==='clan'&&f.home!==me.home){
+      if(!courts.has(f.home))courts.set(f.home,qiHostClan(ctx,f.home)?.slot);
+      court=courts.get(f.home)===v.key;
+      if(court)space=!!C['admin/manor_town'].townKind(ctx,f.home)&&(branches.has(f.home)||C['world/faction_new'].townHasRoom(ctx,f.home));
+    }
+    seen.add(v.key);
+    const hiddenCourt=v.kind==='tribe'&&!qiTribalLocationKnown(ctx,f.home);
+    const holdings=cupOnly?[]:H.holdingsOf(ctx,v.key);
+    rivals.push({court,space,key:v.key,kind:v.kind,home:f.home,name:f.place.ten,tier:f.tier,
+      site:hiddenCourt?'Chưa rõ nơi đặt tộc đình':qiLandSite(ctx,f.home),grade:cupOnly||hiddenCourt?'':qiLandGrade(ctx,f.home),
+      hold:visit?holdings.filter(id=>id===visit):holdings,
+      cooldown:cooldown?duration(cooldown.until-r.nam):'',dist:Math.hypot(point.x-v.x,point.y-v.y)});
+  }
+  const recent=book?.contests.find(e=>e.key===key&&e.year+1>r.nam);
+  const block=!book?'Cần phiên bản mới hơn để đọc biên niên sử này.':qiTerritoryBusy(r)?'Hãy kết thúc cuộc gặp hiện tại trước.':
+    st.war?'Hãy kết thúc chiến dịch trước.':(onSite&&!st.regent?'':C.index.actBlock(ctx,key,st));
+  const why=block||(recent?'Lượt tranh đấu tiếp theo sau '+duration(recent.year+1-r.nam)+'.':'');
+  return {key,kind,name:me.place.ten,tier:me.tier,home:me.home,site:qiLandSite(ctx,me.home),grade:qiLandGrade(ctx,me.home),
+    holds,cap,pending,block,why,rivals:rivals.sort((a,b)=>a.dist-b.dist||a.name.localeCompare(b.name)),book,year:r.nam,
+    coins:Math.floor(st.treasury)};
+}
+// Price the exact stake under the challenger's administration. The game
+// supplies the yield and the officer modifier. Never change live ownership
+// for a quote. A one-year inspection/draw is not ten years of production.
+function qiLossPrices(ctx,d,land,settle){
+  const C=tt.core,prices=new Map(),st=ctx.run.admin[d.key];
+  const offer=(id,yearly)=>{
+    const amount=Math.round(yearly*10);
+    if(Number.isSafeInteger(amount)&&amount>0)prices.set(id,{cost:amount,yearly});
+  };
+  if(settle)offer('settle',C['admin/core'].standardUpkeep(ctx,d.key));
+  if(land.length){
+    const changes={...ctx.run.holdingChanges};
+    for(const h of land)changes[h.slot]=d.key;
+    const forecast={...ctx,readOnly:true,readCache:new Map(),sharedCache:new Map(),
+      run:{...ctx.run,holdingChanges:changes}};
+    const base={...st,inspected:{},ownerDraw:{}};
+    for(const row of C['admin/holding'].holdingYields(forecast,d.key,base)){
+      if(land.some(h=>h.slot===row.slot))offer(row.slot,row.amount);
+    }
+  }
+  return prices;
+}
+// NPC factions use prosperity until the game opens a native treasury.
+// Keep exact stones with the recipient and value the increase using the
+// native wealth share of prosperity. Cap this component at a full reserve.
+function qiDefenderAward(ctx,d,foe,amount){
+  const r=ctx.run,account=r.admin?.[foe.key];
+  if(account){
+    if(account===r.admin[d.key]||!Number.isFinite(account.treasury)||account.treasury<0||
+       account.treasury+amount>Number.MAX_SAFE_INTEGER)return;
+    return {account};
+  }
+  const before=d.book.reserves?.[foe.key]??0,after=before+amount;
+  const faction=r.factionLive?.[foe.key];
+  if(!Number.isSafeInteger(before)||before<0||!Number.isSafeInteger(after)||!Number.isFinite(faction?.p))return;
+  const share=stones=>Math.min(100,tt.core['admin/stats'].stonesToPoints(ctx,foe.key,stones))/5;
+  const gain=Math.min(100-faction.p,share(after)-share(before));
+  if(Number.isFinite(gain))return {after,gain:Math.max(0,gain)};
+}
+function qiOpenReserves(handle,hooks){
+  const path='core/admin/succession';
+  if(!hooks.some(h=>h.path===path&&h.names.includes('createAdmin')))return;
+  handle.patch(path,'createAdmin',base=>function(ctx,key){
+    const result=base.apply(this,arguments);
+    if(!live||!qiTerritoryOn||ctx.readOnly||qiTeamCopies.has(ctx))return result;
+    safe('quỹ dự trữ của bên phòng thủ',()=>{
+      const r=ctx.run,b=qiLandBook(ctx),due=b?.reserves?.[key];
+      if(!Number.isSafeInteger(due)||due<=0||r.admin?.[key]!==result||
+         !Number.isFinite(result?.treasury)||result.treasury+due>Number.MAX_SAFE_INTEGER)return;
+      const reserves={...b.reserves};
+      delete reserves[key];
+      r.modData[ID].territory={...b,reserves};
+      result.treasury+=due;
+    });
+    return result;
+  });
+}
+
+function qiLandTerms(ctx,d,foe,showCampaign=true){
+  const C=tt.core,H=C['world/holdings'],W=C['admin/war'],st=ctx.run.admin[d.key];
+  const room=d.holds.length+d.pending.length<d.cap,terms=[];
+  const land=foe.hold.map(slot=>({slot,name:H.holdingName(ctx,slot),kind:H.holdingKindName(H.holdingKindAt(ctx,slot)),grade:qiLandGrade(ctx,slot)}));
+  const charter=foe.court&&foe.space;
+  if(charter&&!qiHasWrit(ctx,d.key,foe.key,foe.home))terms.push({stake:'settle',label:'Lập phủ tại '+foe.site+' · 10 năm'});
+  if(room)for(const h of land)if(!d.pending.includes(h.slot))terms.push({stake:h.slot,label:qiHoldingLabel(h)+' · Linh tuyền '+h.grade});
+  if(terms.length){
+    const prices=qiLossPrices(ctx,d,room?land:[],charter);
+    for(const term of terms)Object.assign(term,prices.get(term.stake));
+  }
+  const war=showCampaign?W.warBlock(ctx,d.key,st,foe.key):null;
+  const block=d.block||(ctx.run.admin?.[foe.key]?.war?'Thế lực này đang giao chiến.':'');
+  const why=block||(foe.cooldown?'Có thể tranh đấu lại sau '+foe.cooldown+'.':d.why);
+  return {block,why,terms,land,room,charter,war,warPlan:!showCampaign||war?null:W.declareWarPreview(ctx,d.key,st,foe.key)};
+}
+// Pick an affordable full team by maximizing total realm, then stage.
+// The captain is included exactly once. The player is that captain.
+function qiLineup(pool,slots,budget){
+  const best=Array.from({length:slots+1},()=>Array(budget+1));
+  if(!pool[0])return;
+  best[1][0]={score:0,picks:[pool[0]]};
+  for(const unit of pool.slice(1)){
+    for(let n=slots;n>=2;n--)for(let pts=budget;pts>=unit.cost;pts--){
+      const prev=best[n-1][pts-unit.cost];
+      if(!prev)continue;
+      const score=prev.score+unit.realm*100+unit.stage;
+      if(!best[n][pts]||score>best[n][pts].score)best[n][pts]={score,picks:[...prev.picks,unit]};
+    }
+  }
+  return best[slots].filter(Boolean).sort((a,b)=>b.score-a.score)[0]?.picks;
+}
+function qiFighters(copy,key,mine,seen){
+  const F=tt.core['world/faction'],list=[];
+  const add=(id,seat,rank)=>{
+    if(!id||seen.has(id))return;
+    const f=qiTeamFighter(copy,id);
+    if(!f)return;
+    if(id==='player')f.name='Ngươi';
+    seen.add(id);
+    list.push({...f,seat,rank,cost:qiCost(f.realm),realmName:tt.core.index.canhGioi(f.realm)?.ten||'Cảnh giới '+f.realm});
+  };
+  if(mine)add('player','player','player');
+  if(mine&&!list.length)return [];
+  for(const seat of F.factionMembers(copy,key)){
+    const id=seat.npcId||(seat.virtual&&F.materializeMember(copy,key,seat.seat));
+    add(id,seat.seat,seat.rank);
+  }
+  const first=list.findIndex(f=>f.rank===(mine?'player':'leader'));
+  const leader=first<0?null:list.splice(first,1)[0];
+  list.sort((a,b)=>b.realm-a.realm||b.stage-a.stage||a.id.localeCompare(b.id));
+  if(leader)list.unshift(leader);
+  if(list.length)list[0].cost=0;
+  return list;
+}
+function qiMakeDraw(ctx,d,foe){
+  const copy=qiTeamSandbox(ctx);
+  if(!copy)return {why:'Không thể lập võ đài giao đấu an toàn.'};
+  const seen=new Set(),pool=qiFighters(copy,d.key,true,seen),away=qiFighters(copy,foe.key,false,seen);
+  for(let i=Math.min(qiSeriesTier[d.tier],qiSeriesTier[foe.tier]);i>0;i--){
+    const [slots,budget]=qiSeriesSizes[i],team=qiLineup(pool,slots,budget),other=qiLineup(away,slots,budget);
+    if(team&&other)return {copy,pool,team,other,slots,budget};
+  }
+  return {why:away.length<3?'Đối thủ chưa có đủ ba tu sĩ để xuất trận.':
+    pool.length<3?'Thế lực của ngươi cần ba tu sĩ đủ điều kiện xuất trận.':'Không thể xếp đủ người cho cả hai đội trong cùng hạn mức điểm.'};
+}
+function qiDrawValid(a){
+  const {team,other,pool,budget,slots}=a;
+  return team[0]===pool[0]&&team.every(f=>pool.includes(f))&&
+    new Set([...team,...other].map(f=>f.id)).size===2*slots&&[team,other].every(side=>
+      side.length===slots&&side[0].cost===0&&side.reduce((sum,f)=>sum+f.cost,0)<=budget);
+}
+// A single in-memory receipt is valid only while the originating dialog
+// commits its finished simulation. Never trust a submitted winner or price.
+function qiRecordMatch(ctx,h,t){
+  if(!t||!qiTerritoryOn||!live||ctx.readOnly||!qiDrawValid(t.draw))return 'Đội hình đã thay đổi.';
+  // A native military preview in a writable action can advance dormant
+  // NPCs (including attempted breakthroughs). Revalidate in isolation and
+  // never request a campaign preview when settling a nonlethal contest.
+  const view=qiTeamSandbox(ctx);
+  if(!view)return 'Chưa thể xác định thứ hạng hiện tại.';
+  view.readOnly=true;
+  if(t.visit&&t.stake!=='friendly'&&t.stake!==t.visit)return 'Ở đây, ngươi chỉ được tranh sản nghiệp đang ghé thăm.';
+  const d=qiLandCatalog(view,t.kind,t.stake==='cup'?null:t.foe,t.stake==='cup',t.visit),foe=d?.rivals.find(x=>x.key===t.foe);
+  if(!foe||t.key!==d.key||t.home!==foe.home||t.year!==d.year||t.life!==ctx.run.kiep||t.seed!==ctx.run.seed||
+      t.world!==ctx.world.id||t.seq!==d.book?.sequence)return 'Tình thế đã thay đổi. Hãy mở lại mục Khiêu chiến.';
+  const terms=qiLandTerms(view,d,foe,false),stake=t.stake;
+  const reason=stake==='friendly'?terms.block:terms.why;
+  if(reason)return reason;
+  const isCup=stake==='cup',cup=isCup&&qiRegionalCup(view,d);
+  if(isCup&&(!cup?.rivals?.some(r=>r.key===foe.key)||cup.item!==t.prize))return 'Hội võ trong vùng đã thay đổi.';
+  const competitive=!isCup&&stake!=='friendly';
+  const cost=competitive?terms.terms.find(c=>c.stake===stake)?.cost:0;
+  if(!Number.isSafeInteger(cost)||t.bond!==cost||(competitive&&(!(cost>0)||!(d.coins>=cost))))
+    return 'Phần thưởng hoặc khoản bồi thường đã thay đổi. Hãy mở lại mục Khiêu chiến.';
+  const won=t.wins>t.draw.slots/2,H=tt.core['world/holdings'];
+  const grant=won&&stake==='settle'?{key:d.key,foe:foe.key,slot:foe.home}:null;
+  const row={type:'match',key:d.key,foe:foe.key,home:foe.home,stake,wins:t.wins,losses:t.draw.slots-t.wins,
+    paid:won?0:cost,...(isCup&&won?{prize:cup.item}:{})};
+  const award=row.paid?qiDefenderAward(ctx,d,foe,row.paid):null;
+  if(row.paid&&!award)return 'Không thể chuyển linh thạch vào ngân khố đối phương.';
+  const next=qiLandNext(ctx,row,grant);
+  if(award?.after)next.reserves={...next.reserves,[foe.key]:award.after};
+  if(!qiLandFits(ctx,next))return 'Bản lưu không còn chỗ ghi thêm kết quả hội võ.';
+  if(isCup&&won){
+    const qty=h.countItem(cup.item);
+    h.apply({add_item:{id:cup.item,so:1}});
+    if(h.countItem(cup.item)!==qty+1)h.refuse('Hãy dọn chỗ trong túi đồ rồi thử lại.');
+  }
+  if(!isCup&&won&&stake!=='friendly'&&stake!=='settle'){
+    if(H.holdingOwner(ctx,stake)!==foe.key||!H.setHoldingOwner(ctx,stake,d.key,'player'))return 'Vùng đất này đã đổi chủ.';
+  }
+  if(award){
+    ctx.run.admin[d.key].treasury-=row.paid;
+    if(award.account)award.account.treasury+=row.paid;
+    else if(award.gain>0)tt.core['world/faction_life'].bumpProsperity(ctx,foe.key,award.gain);
+  }
+  // A transfer may also have emitted a holdingChanged event during this action.
+  h.setData({...h.data(),territory:award?next:qiLandNext(ctx,row,grant)});
+  h.log(d.name+' '+row.wins+' – '+row.losses+' '+foe.name+' · '+t.outcome);
+  return '';
+}
+function qiSetupTerritory(handle){
+  if(handle.options?.territory!==true)return;
+  const hooks=handle.patchable();
+  const need=[['core/kernel/modHooks','emitModEvent'],['core/admin/manor','manorBlock'],['core/admin/move_manor','moveBlock']];
+  if(!need.every(([p,n])=>hooks.some(h=>h.path===p&&h.names.includes(n))))return;
+  handle.addAction('settle_series',(ctx,arg,h)=>{
+    const ticket=qiResultTicket;
+    qiResultTicket=null;
+    qiResultMessage=qiRecordMatch(ctx,h,ticket);
+    if(qiResultMessage)h.refuse(qiResultMessage);
+    return 'khong_tick';
+  });
+  handle.patch('core/kernel/modHooks','emitModEvent',base=>function(ctx,event,data){
+    const res=base.apply(this,arguments);
+    if(live&&qiTerritoryOn&&ctx.run&&!ctx.readOnly&&qiLandEvents.has(event))
+      safe('ghi chép lãnh thổ',()=>qiLandEvent(ctx,event,typeof data==='function'?data():data));
+    return res;
+  });
+  for(const [p,n] of need.slice(1))handle.patch(p,n,base=>function(ctx,town=ctx.run.viTri){
+    const reason=base.apply(this,arguments);
+    return reason||safe('quyền lập phủ',()=>qiLandLock(ctx,town));
+  });
+  qiTerritoryOn=true;
+  qiOpenReserves(handle,hooks);
+}
+
+// A visit permits a match with exactly the manor currently open. It
+// confers no authority over other factions, campaigns, or the regional cup.
+// The game's known-faction list contains only clans and sects. Its
+// Diplomacy list also knows which awakened tribes the player can contact.
+function qiOpponent(ctx,key){
+  const C=tt.core,r=ctx.run;
+  if(!key||!r.factionLive?.[key]||r.factionOverlay?.[key]?.hidden||
+     C['world/holdings'].isOwnFaction(ctx,key)||C['world/faction_state'].isFallen(r,key))return;
+  const f=C['world/faction'].sectInfo(ctx,key);
+  if(!f||f.guild||f.slot!==key||!Object.hasOwn(qiSeriesTier,f.tier)||!ctx.world.hasSlot(f.home))return;
+  // A tribe reports clan=true internally. It has a court, never a manor.
+  const kind=r.factionOverlay?.[key]?.kind==='tribe'?'tribe':f.clan?'clan':'sect';
+  if((kind==='tribe')!==(f.tier==='toc'))return;
+  const p=ctx.world.slot(f.home);
+  return {key,kind,home:f.home,tier:f.tier,x:p.x,y:p.y};
+}
+function qiRivalRows(ctx,own,focus,onSite){
+  const C=tt.core;
+  if(onSite){
+    const target=qiOpponent(ctx,focus);
+    return target?[target]:[];
+  }
+  const tribe=focus&&ctx.run.factionOverlay?.[focus]?.kind==='tribe';
+  if(focus&&!tribe)return C['world/known_factions'].knownFactions(ctx).filter(f=>f.key===focus);
+  const rows=focus?[]:[...C['world/known_factions'].knownFactions(ctx)];
+  for(const {key} of C['admin/war'].nearbyFactions(ctx,own)){
+    if((focus&&key!==focus)||ctx.run.factionOverlay?.[key]?.kind!=='tribe')continue;
+    const rival=qiOpponent(ctx,key);
+    if(rival)rows.push(rival);
+  }
+  return rows;
+}
+function qiHoldingLabel(h){
+  return h.name.startsWith(h.kind+' ')?h.name:h.name+' · '+h.kind;
+}
+function qiTribalLocationKnown(ctx,id){
+  const C=tt.core;
+  return ctx.world.haven(id)?C['world/haven'].havenKnownTo(ctx,id):C['world/fog'].isSlotRevealed(ctx,id);
+}
+function qiTribeSites(ctx,f){
+  const C=tt.core,world=ctx.world;
+  const rows=[];
+  for(const id of [f.home,...C['world/tribe_war'].tribeCamps(ctx,f.key)]){
+    if(!world.hasSlot(id)||!qiTribalLocationKnown(ctx,id))continue;
+    rows.push({id,name:qiLandSite(ctx,id),grade:qiLandGrade(ctx,id),type:id===f.home?'Tộc đình':'Doanh trại'});
+  }
+  return rows;
+}
+// A visit only provides authority at this exact occupied holding. Resolve
+// ownership from the game each time, including in the isolated commit check.
+function qiHoldingRival(ctx,slot){
+  const H=tt.core['world/holdings'],r=ctx.run;
+  if(!live||!qiTerritoryOn||!slot||r.viTri!==slot||r.active||r.subPlace||qiTerritoryBusy(r)||
+      !r.factionLive||!ctx.world.hasSlot(slot)||!H.holdingKindAt(ctx,slot))return;
+  return qiOpponent(ctx,H.holdingOwner(ctx,slot))?.key;
+}
+function qiCanVisitHolding(slot){
+  return !!(live&&qiTerritoryOn&&read(ctx=>qiHoldingRival(ctx,slot)&&qiChallengeKinds(ctx).length));
+}
+function qiOpenHoldingChallenge(slot){
+  safe('tranh sản nghiệp',()=>{
+    const route=read(ctx=>{
+      const key=qiHoldingRival(ctx,slot);
+      return key&&{source:'holding',slot,key,available:qiChallengeKinds(ctx)};
+    });
+    if(route?.available.length)qiOpenLand(route.available[0],route);
+  });
+}
+
+// The place panel formats ownership as a translated Scenery status, separate
+// from numbered activities. Keep that line above the activities even when
+// Scenery folds or the description scrolls on small phones.
+function qiSetupHoldingChallenge(handle){
+  const path='hud/RunPanels',R=tt.React;
+  if(!qiTerritoryOn||!handle.patchable(path).some(p=>p.path===path&&p.names.includes('PlaceList')))return;
+  handle.patch(path,'PlaceList',base=>function(props){
+    const panel=base.apply(this,arguments),view=props.view,slot=view?.slot;
+    if(!live||!slot||view.closed||props.run?.viTri!==slot||!view.trangThai?.length)return panel;
+    return safe('tranh sản nghiệp',()=>{
+      const name=tt.game.holdingLine(slot);
+      const line=name&&view.trangThai.find(s=>s===name||s===name+'.');
+      if(!line||!qiCanVisitHolding(slot))return panel;
+      const columns=panel.props.children,head=columns.find(el=>el?.props?.className==='hud-noi-trai');
+      const parts=head?.props.children;
+      if(!Array.isArray(parts))return panel;
+      const scene=parts.find(el=>el?.props?.className==='hud-noi-ta');
+      const row=text=>R.createElement('div',{key:line,className:'hud-phu',
+          style:{display:'flex',alignItems:'center',gap:8,minWidth:0,flexShrink:0}},
+        R.createElement('span',{style:{minWidth:0,overflowWrap:'anywhere',textWrap:'balance'}},text),
+        R.createElement('button',{type:'button',className:'qi-holding-challenge',
+          style:{flex:'none',minHeight:32,color:'var(--chu-do)'},onClick:()=>qiOpenHoldingChallenge(slot)},'Khiêu chiến'));
+      let text;
+      const next=parts.map(el=>{
+        if(!scene||el!==scene)return el;
+        const children=scene.props.children.map(child=>!Array.isArray(child)?child:
+          child.filter(item=>{
+            const rich=item?.props?.children;
+            if(rich?.props?.text!==line)return true;
+            text=rich;
+            return false;
+          }));
+        return R.cloneElement(scene,{children});
+      });
+      if(scene&&!text)return panel;
+      next.push(row(text||line));
+      return R.cloneElement(panel,{children:columns.map(el=>el===head?R.cloneElement(head,{children:next}):el)});
+    },panel);
+  });
+}
+
+function qiOnSiteRival(ctx,key){
+  const r=ctx.run,place=r.subPlace;
+  if(!key||place?.kind!=='manor'||place.faction!==key||qiTerritoryBusy(r))return false;
+  const info=tt.core['world/faction'].sectInfo(ctx,key);
+  return !!info&&!info.guild&&info.slot===key&&info.home===r.viTri&&
+    ['hao_toc','tieu_gia_toc','gia_toc','the_gia'].includes(info.tier);
+}
+function qiChallengeKinds(ctx){
+  return ['clan','sect'].filter(kind=>qiTreasuryHead(ctx,kind));
+}
+// Called on a render path. Do not build a regional catalogue per card.
+function qiCanChallenge(kind,foe){
+  if(!live||!qiTerritoryOn||!foe)return false;
+  return !!read(ctx=>{
+    if(!qiOpponent(ctx,foe))return false;
+    return kind?!!qiTreasuryHead(ctx,kind):qiOnSiteRival(ctx,foe)&&qiChallengeKinds(ctx).length>0;
+  });
+}
+function qiOpenChallenge(kind,key,source){
+  safe('khiêu chiến',()=>{
+    if(!qiCanChallenge(kind,key))return;
+    const available=kind?[kind]:read(qiChallengeKinds);
+    if(!available?.length)return;
+    qiOpenLand(available[0],{source,key,available});
+  });
+}
+// Use the same overlapping-circle rule as the game map. A sect's
+// influence does not convey ownership of individual clan manors.
+function qiRivalSites(ctx,f){
+  if(f.kind==='tribe')return qiTribeSites(ctx,f);
+  const C=tt.core,H=C['world/holdings'],slots=new Set(),rows=[];
+  const add=(id,type)=>{
+    if(slots.has(id)||!ctx.world.slotById.has(id))return;
+    if(id!==f.home&&!C['world/fog']?.isSlotRevealed?.(ctx,id))return;
+    slots.add(id);
+    rows.push({id,type,name:qiLandSite(ctx,id),grade:qiLandGrade(ctx,id)});
+  };
+  add(f.home,f.kind==='clan'?'Phủ đệ':'Tổng đàn');
+  for(const b of H.liveBranches(ctx,f.key))add(b.slot,'Chi nhánh');
+  if(f.kind==='sect'){
+    const zones=C['world/territory_view']?.territoryZones?.(ctx)||[],z=zones.find(t=>t.key===f.key);
+    if(z)for(const slot of C['admin/standing']?.domainTowns?.(ctx,f.key,{kind:f.kind})||[]){
+      const p=ctx.world.slotById.get(slot);
+      if(!p)continue;
+      const d=Math.hypot(p.x-z.x,p.y-z.y);
+      if(d>z.radius||zones.some(o=>{
+        if(o===z)return false;
+        const dist=Math.hypot(p.x-o.x,p.y-o.y);
+        return dist<=o.radius&&dist<d;
+      }))continue;
+      add(slot,'Vùng ảnh hưởng');
+    }
+  }
+  return rows;
+}
+// Filter on location, authority and time before doing the regional search.
+// This code runs on place renders and never creates NPCs or writes a save.
+function qiCupAtPlace(ctx,kind){
+  const r=ctx.run;
+  if(!live||!qiTerritoryOn||!r?.factionLive||r.active||r.tran||r.realmTrip||r.ketThuc)return;
+  const own=qiTreasuryHead(ctx,kind);
+  if(!own||own.st.war||tt.core.index.actBlock(ctx,own.key,own.st))return;
+  const book=qiLandBook(ctx);
+  if(!book||book.cupUntil>r.nam||book.contests.some(e=>e.key===own.key&&e.year+1>r.nam))return;
+  const d=qiLandCatalog(ctx,kind,null,true);
+  if(!d||d.why)return;
+  const cup=qiRegionalCup(ctx,d);
+  if(cup?.rivals?.length)return {d,cup};
+}
+function qiCupsAtPlace(ctx){
+  return ['clan','sect'].map(kind=>qiCupAtPlace(ctx,kind)).filter(Boolean);
+}
+function qiSetupCupRow(handle){
+  if(!qiTerritoryOn||!handle.addPlaceRow)return;
+  handle.addPlaceRow((ctx,place)=>{
+    if(place.closed||ctx.run?.viTri!==place.slot)return;
+    return safe('lịch hội võ trong vùng',()=>{
+      const events=qiCupsAtPlace(ctx);
+      if(!events.length)return;
+      const {d,cup}=events[0];
+      const note=events.length>1?'Chọn gia tộc hoặc tông môn':d.name+' · '+cup.name;
+      return [{key:'regional_cup',label:'Hội võ trong vùng',icon:'award',note,
+        action:'regional_cup',args:{slot:place.slot,key:d.key,kind:d.kind}}];
+    });
+  });
+  handle.addAction('regional_cup',(ctx,args)=>{
+    const r=ctx.run,kind=args?.kind,slot=args?.slot;
+    if(!ctx.readOnly&&slot&&slot===r?.viTri&&['clan','sect'].includes(kind)&&!qiTerritoryBusy(r)&&!r.active){
+      // Open against the committed game state. Keep the caller's place open.
+      const key=args.key,life=r.kiep,seed=r.seed;
+      queueMicrotask(()=>safe('hội võ trong vùng',()=>{
+        const entries=read(c=>c.run.kiep===life&&c.run.seed===seed&&c.run.viTri===slot&&qiCupsAtPlace(c));
+        if(!entries||!entries.some(e=>e.d.kind===kind&&e.d.key===key))return;
+        const keys=Object.fromEntries(entries.map(({d})=>[d.kind,d.key]));
+        qiOpenLand(kind,{source:'cup',slot,keys,available:Object.keys(keys)});
+      }));
+    }
+    return 'khong_tick';
+  });
+}
+
+// Native ManorScreen binds digits to the original actions in render order.
+// Insert the corresponding shortcut as well, so a challenge can never count
+// as "Storm Manor". Leave the real actions and the manor view untouched.
+function qiSetupManorChallenge(handle){
+  if(!qiTerritoryOn)return;
+  const R=tt.React,screen='hud/manor/ManorScreen',keys='hud/useNumberKeys';
+  const has=(p,n)=>handle.patchable(p).some(row=>row.path===p&&row.names.includes(n));
+  if(!has(screen,'ManorScreen')||!has(keys,'useNumberKeys'))return;
+  let binding;
+  handle.patch(keys,'useNumberKeys',base=>function(actions){
+    if(!binding||actions.length!==binding.count)return base.apply(this,arguments);
+    const copy=actions.slice();
+    binding.keys=copy;
+    return base.call(this,copy);
+  });
+  handle.patch(screen,'ManorScreen',base=>function(props){
+    const v=props.view,foe=v?.faction;
+    const at=live&&foe&&!v.guild&&!v.court&&!v.tribe?v.actions?.findIndex(a=>a.kind==='siege'):-1;
+    if(!(at>=0)||!safe('điều kiện khiêu chiến tại phủ',()=>qiCanChallenge(null,foe)))return base.apply(this,arguments);
+    const prev=binding,entry={count:v.actions.length};
+    let tree;
+    try{binding=entry;tree=base.apply(this,arguments)}
+    finally{binding=prev}
+    if(!entry.keys)return tree;
+    return safe('mục khiêu chiến tại phủ',()=>{
+      const open=()=>qiOpenChallenge(null,foe,'manor');
+      let added=false;
+      function insert(el){
+        if(added||!el)return el;
+        if(Array.isArray(el)){
+          const children=el.map(insert);
+          return added?children:el;
+        }
+        if(!R.isValidElement(el))return el;
+        const children=el.props.children;
+        if(el.type==='ol'&&Array.isArray(children)&&children.length===entry.count&&children[at]?.key===v.actions[at].id){
+          const storm=children[at].props.children;
+          if(storm?.type!=='button')return el;
+          const icon=storm.props.children?.[0];
+          const row=R.createElement('li',{key:'qi-challenge'},R.createElement('button',{type:'button',onClick:open},
+            R.isValidElement(icon)?R.cloneElement(icon,{name:'diplomacy'}):null,' ',
+            R.createElement('span',{className:'hud-noi-viec'},'Khiêu chiến')));
+          const next=children.slice();
+          next.splice(at,0,row);
+          added=true;
+          return R.cloneElement(el,{children:next});
+        }
+        const next=insert(children);
+        return added?R.cloneElement(el,{children:next}):el;
+      }
+      const next=insert(tree);
+      if(added)entry.keys.splice(at,0,open);
+      return next;
+    },tree);
+  });
+}
+
+// Diplomacy's nearby-faction card owns its buttons. Resolve the acting
+// faction from the displayed tab, including switches inside either ledger.
+function qiSetupChallengeCards(handle){
+  const path='hud/screens/admin/AdminDiplomacy';
+  if(!qiTerritoryOn||!handle.patchable('hud/').some(p=>p.path===path&&p.names.includes('NearbyLine')))return;
+  handle.patch(path,'NearbyLine',base=>function(props,...rest){
+    const card=base.call(this,props,...rest),n=props?.n;
+    if(!live||!card||!n?.key||props.clan==='tribe'||!Object.hasOwn(qiSeriesTier,n.tier))return card;
+    return safe('khiêu chiến qua ngoại giao',()=>{
+      const kind=props.clan?'clan':'sect';
+      const columns=card.props.children;
+      const bar=Array.isArray(columns)&&columns.find(c=>c?.props?.className?.split(' ').includes('dg-nut-hang'));
+      if(!bar||!qiCanChallenge(kind,n.key))return card;
+      // A blocked declaration (e.g. in-laws) need not prohibit a challenge.
+      // The common menu rechecks place, cooldown, roster and treasury.
+      const R=tt.React,Gate=tt.src['hud/screens/admin/DiplomacyDialogs']?.GateButton;
+      const opts={key:'qi-challenge',className:'nut-nho qi-challenge',onClick:()=>qiOpenChallenge(kind,n.key,'diplomacy')};
+      const action=Gate?R.createElement(Gate,{...opts,icon:'award'},'Khiêu chiến'):
+        R.createElement('button',{...opts,type:'button'},'Khiêu chiến');
+      const next=R.cloneElement(bar,{},bar.props.children,action);
+      return R.cloneElement(card,{},...columns.map(c=>c===bar?next:c));
+    },card);
+  });
+}
+
+function qiTerritoryReady(handle){
+  if(!qiTerritoryOn)return;
+  handle.ui.addPanel({id:'territory',title:'Sổ thế lực',mount:root=>{
+    let count=0;
+    for(const kind of ['clan','sect']){
+      const name=read(ctx=>{const x=qiTreasuryHead(ctx,kind);return x&&qiLandName(ctx,x.key)});
+      if(name){count++;qiButton(root,name,()=>qiOpenLand(kind))}
+    }
+    if(!count)qiNode(root,'p','','Hãy làm Gia Chủ hoặc Tông Chủ trong một kiếp có Thế giới sống để tổ chức hội võ.');
+  }});
+  mod.log?.('Đã bật khiêu chiến giành lãnh thổ');
+}
+const qiLandStyle=`
+dialog.qi-popup.qi-land{padding:10px 13px 14px;display:flex;flex-direction:column;overflow:hidden;height:min(740px,91dvh);width:min(448px,calc(100vw - 16px))}
+.qi-land>.qi-popup-head{flex:none;border-bottom:1px solid #ae987c77;margin:0 0 6px}
+.qi-land>.qi-popup-head+div,.qi-land .qt-body{display:flex;flex-direction:column;min-height:0;flex:1}
+.qi-land .qt-body{font:inherit;font-size:calc(14.5px * var(--co-chu,1));line-height:1.36;color:#342f23;overflow-wrap:anywhere}
+.qi-land .qt-list{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px}
+.qi-land .qt-line,.qi-land button.qt-line{display:flex;align-items:center;justify-content:space-between;gap:7px;text-align:left;width:100%;border:0;border-bottom:1px solid #a18d6b6b;background:none;padding:8px 2px;line-height:1.32}
+.qi-land .qt-line>span:first-child{min-width:0;flex:1}
+.qi-land .qt-line>span:last-child{font-variant-numeric:tabular-nums;text-align:right;color:#266553;max-width:40%}
+.qi-land .qt-line b,.qi-land .qt-heading{color:#77201a;font-weight:700}
+.qi-land .qt-heading{padding:9px 0 3px;font-size:1.07em}
+.qi-land .qt-note,.qi-land .qt-sub{font-size:.92em;color:#645b48;display:block}
+.qi-land .qt-note{padding:5px 0}
+.qi-land .qt-line span.qt-price{max-width:none;color:#80291f;text-align:left;margin-top:3px;font-variant-numeric:tabular-nums}
+.qi-land .qt-bad{color:#8b2c1c;background:#b68f5c19;padding:6px 5px;font-size:.94em}
+.qi-land .qt-good{padding:6px 1px;color:#165e49;font-weight:600}
+.qi-land .qt-nav{display:flex;gap:4px;padding:4px 0;align-items:stretch}
+.qi-land .qt-nav>*{flex:1;min-width:0}
+.qi-land .qt-nav.qt-filters{flex-wrap:wrap}
+.qi-land .qt-nav.qt-filters>*{flex:1 1 28%}
+.qi-land .qt-body button,.qi-land .qt-input{font:inherit;color:inherit;white-space:normal;cursor:pointer;min-height:40px;box-sizing:border-box;touch-action:manipulation}
+.qi-land .qt-body :is(.qt-btn,.qt-input){background:#fff9eac2;border:1px solid #9b8c72;padding:5px 6px;width:100%}
+.qi-land .qt-body .qt-input{cursor:text;min-height:40px;font-size:16px;margin:4px 0}
+.qi-land .qt-body .qt-btn[aria-pressed=true],.qi-land .qt-body .qt-run{color:#fff8e9;background:#84261f;border:1px solid #66211b;font-weight:bold}
+.qi-land .qt-line[aria-pressed=true],.qi-land button.qt-line:hover{background:#21674f10}
+.qi-land .qt-body button:disabled{opacity:.57;cursor:default}
+.qi-land .qt-badge{text-align:center;font-size:.93em;color:#70462e;padding:5px 0;border-top:1px solid #a18d6b6b}
+.qi-land .qt-body button:focus-visible{outline:2px solid #255d48;outline-offset:-2px}
+@media(max-width:355px){.qi-land .qt-nav .qt-btn{font-size:.92em;padding-inline:3px}.qi-land .qt-body{font-size:calc(13.5px * var(--co-chu,1))}}
+@media(max-height:490px){dialog.qi-popup.qi-land{height:96dvh;max-height:96dvh;padding-block:6px}.qi-land .qt-body button{min-height:34px}.qi-land .qt-nav{padding:1px 0}.qi-land .qt-body .qt-badge{padding:2px 0}}
+`;
+function qiOpenLand(kind,route=null){
+  const fromCup=route?.source==='cup',visit=route?.source==='holding'?route.slot:null;
+  const title=fromCup?'Hội võ trong vùng':route?'Khiêu chiến':'Sổ thế lực';
+  safe('cửa sổ khiêu chiến',()=>qiModal(title,(host,dialog)=>{
+    dialog.classList.add('qi-land');
+    qiNode(host,'style','',qiLandStyle);
+    const root=qiNode(host,'section','qt-body');
+    const el=(p,cls,t)=>qiNode(p,'div','qt-'+cls,t);
+    const button=(p,name,fn,active)=>{const b=qiButton(p,name,fn,'qt-btn');if(active!=null)b.setAttribute('aria-pressed',String(active));return b};
+    const line=(p,name,note,value,fn)=>{
+      const row=fn?qiButton(p,'',fn,'qt-line'):el(p,'line');
+      const a=qiNode(row,'span');
+      qiNode(a,'b','',name);
+      if(note)qiNode(a,'span','qt-sub',note);
+      qiNode(row,'span','',value);
+      return row;
+    };
+    const sleep=()=>new Promise(resolve=>setTimeout(resolve,45));
+    const scroll=()=>el(root,'list');
+    const coins=n=>Number(n).toLocaleString('vi-VN');
+    const incomeText=n=>Number(n).toLocaleString('vi-VN',{maximumFractionDigits:2});
+    const tier=id=>qiRankName(tt.core.index.tierName(id)||'');
+    const head=()=>el(root,'good',d.name+' · Linh tuyền '+d.grade);
+    let d,q='',filter='Tất cả',tab='Đối thủ',savedOffset=0,savedLimit=30,busy=false;
+    function sides(){
+      if(route?.available?.length>1){
+        const nav=el(root,'nav');
+        for(const side of route.available){
+          const name=read(ctx=>{const owner=qiTreasuryHead(ctx,side);return owner&&qiLandName(ctx,owner.key)});
+          if(name)button(nav,name,()=>{kind=side;landing()},kind===side);
+        }
+      }
+    }
+    function landing(){
+      if(!route)return main('Sản nghiệp');
+      if(fromCup){
+        const event=read(ctx=>ctx.run.viTri===route.slot&&qiCupAtPlace(ctx,kind));
+        if(!event||event.d.key!==route.keys[kind])return retry('Hội võ trong vùng không còn diễn ra tại đây.');
+        d=event.d;return regional(event.cup);
+      }
+      if(!qiCanChallenge(route.source==='manor'?null:kind,route.key))return retry('Không thể khiêu chiến ở đây nữa.');
+      d=read(ctx=>qiLandCatalog(ctx,kind,route.key,false,visit));
+      const rival=d?.rivals.find(v=>v.key===route.key);
+      if(!rival)return retry('Thế lực này không còn khả dụng.');
+      return detail(rival);
+    }
+    const retry=msg=>{busy=false;root.replaceChildren();el(root,'bad',msg);
+      if(route)button(root,'Đóng',()=>dialog.close());else button(root,'Về sổ thế lực',()=>main())};
+    function main(which=tab){
+      tab=which;root.replaceChildren();
+      d=read(ctx=>qiLandCatalog(ctx,kind));
+      if(!d){el(root,'note','Hãy làm Gia Chủ hoặc Tông Chủ trong một kiếp có Thế giới sống để xem sổ thế lực.');return}
+      head();
+      if(!qiSpringsOn)el(root,'note','Vẫn hiển thị bậc linh tuyền. Hiệu ứng tăng tu vi đang tắt.');
+      const nav=el(root,'nav');
+      for(const label of ['Đối thủ','Sản nghiệp','Biên niên'])button(nav,label,()=>main(label),tab===label);
+      if(tab==='Đối thủ')return rivals();
+      const list=scroll();
+      read(ctx=>{
+        const H=tt.core['world/holdings'];
+        const account=slot=>H.holdingName(ctx,slot);
+        const loc=id=>qiLandSite(ctx,id);
+        const who=id=>qiLandName(ctx,id);
+        const detail=slot=>H.holdingKindName(H.holdingKindAt(ctx,slot))+' · Linh tuyền '+qiLandGrade(ctx,slot);
+        if(tab==='Sản nghiệp'){
+          el(list,'heading',d.site+' · '+tier(d.tier));
+          el(list,'note','Đang giữ '+d.holds.length+' / '+d.cap+' · Chờ nhận '+d.pending.length+' · Ngân khố '+coins(d.coins));
+          const income=tt.core['admin/holding'].holdingYields(ctx,d.key,ctx.run.admin[d.key]);
+          for(const slot of d.holds){
+            const yieldLine=income.find(i=>i.slot===slot);
+            line(list,account(slot),detail(slot),yieldLine?coins(yieldLine.amount)+' / năm':'Đang giữ');
+          }
+          for(const slot of d.pending)line(list,account(slot),detail(slot),'Chờ nhận');
+          el(list,'heading','Sản nghiệp vô chủ trong tầm');
+          const free=H.claimTargets(ctx,d.key,d.pending);
+          if(!free.length)el(list,'note','Không có sản nghiệp vô chủ gần trụ sở hoặc chi nhánh.');
+          else{
+            const why=tt.core['admin/holding'].claimBlock(ctx,d.key,ctx.run.admin[d.key],free[0].slot);
+            el(list,why?'bad':'note',why||'Hãy nhận sản nghiệp như thường lệ trong mục quản lý.');
+            for(const h of free)line(list,account(h.slot),detail(h.slot),'Vô chủ');
+          }
+          el(list,'heading','Quyền lập phủ');
+          const grants=d.book?.grants.filter(g=>g.key===d.key&&g.until>d.year)||[];
+          for(const g of grants){
+            const valid=g.war||qiHostClan(ctx,g.slot)?.slot===g.foe;
+            line(list,loc(g.slot),(g.war?'Chiến tranh · ':'Hội võ · ')+who(g.foe),valid?duration(g.until-d.year)+' nữa':'Đã đổi chủ');
+          }
+          if(!grants.length)el(list,'note','Muốn lập phủ ở trấn có chủ, hãy thắng gia tộc cai quản bằng hội võ hoặc chiến tranh. Ở thôn không cần thắng trận.');
+          el(list,'note','Đến nơi rồi lập hoặc dời phủ như thường lệ. Quyền giành được qua hội võ mất hiệu lực khi gia tộc cai quản thay đổi. Quyền giành được qua chiến tranh vẫn còn dù nơi đó đổi chủ. Vẫn áp dụng phí dời phủ, giới hạn chỗ và các điều kiện khác.');
+        }else{
+          el(list,'heading','Năm '+Math.floor(d.year)+' · Kiếp '+ctx.run.kiep);
+          const rows=d.book?.history.filter(e=>e.key===d.key||e.type==='holdingChanged'&&[e.from,e.to].includes(d.key))||[];
+          el(list,'note','Ghi lại những sự kiện gần đây trong kiếp này. Sổ này không giúp ngươi giữ lại địa vị hay tài vật khi chuyển sinh.');
+          if(!rows.length)el(list,'note','Lần hội võ, xuất chinh hay thay đổi lãnh thổ tiếp theo sẽ được ghi tại đây.');
+          for(const e of rows){
+            let label,description;
+            if(e.type==='match'){
+              label=who(e.foe)+' · '+e.wins+'–'+e.losses;
+              description=e.stake==='cup'?'Hội võ trong vùng':e.stake==='friendly'?'Giao hữu':e.paid?'Mất '+coins(e.paid)+' linh thạch':e.stake==='settle'?'Quyền lập phủ · '+loc(e.home):'Giành được '+account(e.stake);
+              if(e.stake==='cup')description=e.prize?'Hội võ · Nhận '+(ctx.content.items.get(e.prize)?.ten||e.prize):'Hội võ trong vùng · Bại trận';
+            }else if(e.type==='holdingChanged'){
+              label=account(e.slot);description=e.to===d.key?'Giành được':'Đã mất';
+            }else if(e.type==='tierAscended'){
+              label='Thăng bậc';description=tier(e.from)+' → '+tier(e.to);
+            }else if(e.type==='factionFounded'){
+              label='Thành lập';description=who(e.key);
+            }else if(e.foe){
+              label=who(e.foe);description=e.type==='warDeclared'?'Khởi binh':({win:'Thắng trận',lose:'Bại trận',peace:'Giảng hòa'}[e.result]||'Kết thúc chiến dịch')+(e.slot?' · '+loc(e.slot):'');
+            }else{label='Dời trụ sở';description=loc(e.from)+' → '+loc(e.to)}
+            line(list,label,description,Math.floor(e.year));
+          }
+        }
+      });
+    }
+    function rivals(){
+      const input=qiNode(root,'input','qt-input');input.type='search';input.placeholder='Tìm thế lực hoặc thôn trấn';input.setAttribute('aria-label',input.placeholder);input.value=q;
+      const bar=el(root,'nav'),buttons=[];
+      bar.classList.add('qt-filters');
+      for(const option of ['Tất cả','Gia tộc','Tông môn',...(d.rivals.some(f=>f.kind==='tribe')?['Yêu tộc']:[]),'Đất đai',...(d.rivals.some(f=>f.court)?['Lập phủ']:[])])buttons.push(button(bar,option,()=>{filter=option;refresh()},option===filter));
+      const list=scroll();
+      function fill(){
+        const match=qiNorm(q.trim());
+        const rows=d.rivals.filter(f=>(filter==='Tất cả'||(filter==='Lập phủ'?f.space:filter==='Đất đai'?f.hold.length:filter==='Gia tộc'?f.kind==='clan':filter==='Yêu tộc'?f.kind==='tribe':f.kind==='sect'))&&(!match||qiNorm(f.name+' '+f.site).includes(match)));
+        list.replaceChildren();
+        if(d.why)el(list,'bad',d.why);
+        el(list,'note',rows.length+' đối thủ đã biết · Gần nhất xếp trước');
+        let pos=0;
+        const more=()=>{
+          const end=Math.min(savedLimit,rows.length);
+          for(const f of rows.slice(pos,end)){
+            line(list,f.name,f.site+(f.grade&&f.grade!=='–'?' · Linh tuyền '+f.grade:''),f.cooldown||f.hold.length+' nơi  ›',()=>{
+              savedOffset=list.scrollTop;detail(f);
+            });
+          }
+          pos=end;
+          if(pos<rows.length){const btn=button(list,'Xem thêm · '+(rows.length-pos),()=>{btn.remove();savedLimit+=40;more()})}
+        };
+        more();list.scrollTop=savedOffset;
+      }
+      function refresh(){
+        savedOffset=0;savedLimit=30;
+        for(const b of buttons)b.setAttribute('aria-pressed',String(filter===b.textContent));
+        fill();
+      }
+      input.oninput=()=>{q=input.value;refresh()};fill();
+    }
+    function regional(cup){
+      root.replaceChildren();
+      sides();
+      const list=scroll();
+      el(list,'heading',route.available?.length>1?'Giải thưởng · '+cup.name:d.name+' · '+cup.name);
+      el(list,'note','Thắng sẽ nhận một nguyên liệu. Cứ 5 năm, gia tộc và tông môn dùng chung một lượt dự hội. Tham dự sẽ dùng lượt tranh đấu năm nay.');
+      if(d.why)el(list,'bad',d.why);
+      for(const r of cup.rivals){
+        const b=line(list,r.name,r.site+' · '+tier(r.tier),'Đội hình  ›',()=>select(r,'cup',cup.name,cup));
+        b.disabled=!!d.why;
+      }
+    }
+    function atHolding(f){
+      const data=read(ctx=>qiHoldingRival(ctx,visit)===f.key&&qiLandTerms(ctx,d,f,false));
+      const h=data?.land?.find(x=>x.slot===visit);
+      if(!h)return retry('Sản nghiệp đã đổi chủ.');
+      root.replaceChildren();
+      el(root,'heading',qiHoldingLabel(h));
+      el(root,'note','Thuộc về '+f.name+' · '+tier(f.tier));
+      sides();
+      const list=scroll(),offer=data.terms.find(c=>c.stake===visit);
+      el(list,'note',d.name+' · '+d.holds.length+' / '+d.cap+' sản nghiệp'+(d.pending.length?' · '+d.pending.length+' chờ nhận':''));
+      const why=data.why||(!data.room?'Đã đủ số sản nghiệp cho phép, kể cả những nơi chờ nhận.':
+        !offer?'Ngươi đang chờ tiếp quản nơi này.':!offer.cost?'Chưa thể xác định thu nhập.':
+        d.coins<offer.cost?'Ngân khố còn thiếu '+coins(offer.cost-d.coins)+' linh thạch.':'');
+      if(why)el(list,'bad',why);
+      if(offer?.cost){
+        line(list,'Thu nhập năm','Nếu thắng',incomeText(offer.yearly));
+        line(list,'Phí bại trận','Thu nhập 10 năm',coins(offer.cost));
+        line(list,'Ngân khố',d.name,coins(d.coins));
+        el(list,'note','Thắng trận, sản nghiệp này sẽ thuộc về '+d.name+'. Nếu ngươi thua, '+f.name+' nhận '+coins(offer.cost)+' linh thạch.');
+      }
+      const choose=button(list,'Chọn đội hình  ›',()=>select(f,visit,offer.label,null,offer.cost));
+      choose.disabled=!!why;
+      choose.dataset.stake=visit;
+      choose.classList.add('qt-run');
+      const practice=button(list,'Giao hữu · Không đặt cược',()=>select(f,'friendly','Giao hữu'));
+      practice.disabled=!!data.block;
+      practice.style.marginTop='8px';
+      el(list,'note','Giao hữu không giới hạn số trận và không làm đổi chủ sản nghiệp.');
+    }
+    function detail(f){
+      if(visit)return atHolding(f);
+      const data=read(ctx=>({terms:qiLandTerms(ctx,d,f,!route),sites:qiRivalSites(ctx,f),
+        writ:qiHasWrit(ctx,d.key,f.key,f.home),year:ctx.run.nam}));
+      if(!data)return retry('Không còn khả dụng.');
+      const {terms,sites,writ,year}=data;
+      root.replaceChildren();
+      if(!route)button(root,'‹  Đối thủ',()=>main('Đối thủ'));
+      const title=el(root,'heading',f.name+' · '+tier(f.tier));
+      title.style.paddingTop='2px';
+      sides();
+      const list=scroll();
+      if(terms.block)el(list,'bad',terms.block);
+      else if(terms.why)el(list,'note',terms.why);
+      const paid=terms.terms.length>0;
+      el(list,'note',d.name+' · '+d.holds.length+' / '+d.cap+' sản nghiệp'+(d.pending.length?' · '+d.pending.length+' chờ nhận':''));
+      if(paid)el(list,'note','Ngân khố · '+coins(d.coins)+' linh thạch. Nếu ngươi thua, '+f.name+' sẽ nhận khoản phí ghi bên dưới.');
+      const choice=(name,info,value,stake)=>{
+        const c=stake&&terms.terms.find(row=>row.stake===stake);
+        const b=line(list,name,info,value,c?()=>select(f,c.stake,c.label,null,c.cost):null);
+        if(c){
+          const short=c.cost>d.coins;
+          const price=c.cost?'Thua mất · '+coins(c.cost)+' linh thạch':'Chưa rõ chi phí';
+          const text=price+(short?' · Thiếu '+coins(c.cost-d.coins):'');
+          qiNode(b.firstChild,'span','qt-sub qt-price',text);
+          b.disabled=!!terms.why||!c.cost||short;
+          b.dataset.stake=c.stake;
+          b.setAttribute('aria-label',name+' · '+value+' · '+text);
+        }
+      };
+      el(list,'heading','Sản nghiệp · '+terms.land.length);
+      if(!terms.land.length)el(list,'note','Không có sản nghiệp.');
+      if(terms.land.length&&!terms.room)el(list,'note','Đã đủ số sản nghiệp cho phép, kể cả những nơi chờ nhận.');
+      for(const h of terms.land){
+        const open=terms.terms.some(x=>x.stake===h.slot);
+        choice(h.name,(h.name.startsWith(h.kind+' ')?'':h.kind+' · ')+'Linh tuyền '+h.grade,open?'Tranh  ›':d.pending.includes(h.slot)?'Chờ nhận':'Đã đầy',h.slot);
+      }
+      el(list,'heading','Lãnh thổ · '+sites.length);
+      for(const site of sites){
+        const seat=site.id===f.home;
+        const canSettle=seat&&terms.charter&&!writ;
+        choice(site.name,site.type+(site.grade&&site.grade!=='–'?' · Linh tuyền '+site.grade:''),
+          canSettle?'Lập phủ  ›':seat&&writ?duration(writ.until-year)+' nữa':seat&&f.court&&!f.space?'Hết chỗ':'',canSettle?'settle':null);
+      }
+      if(terms.charter&&!writ)el(list,'note','Thắng trận sẽ giành quyền lập phủ tại đây trong mười năm. Vẫn áp dụng phí dời phủ và giới hạn chỗ.');
+      else if(writ)el(list,'note','Đã có quyền lập phủ. Hãy đến nơi rồi lập hoặc dời phủ như thường lệ.');
+      else if(f.court&&!f.space)el(list,'note','Cần có chỗ trống hoặc chi nhánh của ngươi có thể sáp nhập.');
+      else if(f.kind==='tribe')el(list,'note','Không thể giành tộc đình hay doanh trại qua hội võ.');
+      else if(f.kind==='sect')el(list,'note','Vùng ảnh hưởng của tông môn không trao quyền lập phủ.');
+      else if(f.home!==d.home)el(list,'note',kind==='sect'&&read(ctx=>!!qiTreasuryHead(ctx,'clan'))?'Hãy chọn gia tộc của ngươi để tranh quyền lập phủ.':'Không thể giành quyền lập phủ từ phủ đệ này.');
+      if(!qiSpringsOn)el(list,'note','Vẫn hiển thị bậc linh tuyền. Hiệu ứng tăng tu vi đang tắt.');
+      const friendly=button(list,'Giao hữu · Không đặt cược',()=>select(f,'friendly','Giao hữu'));
+      friendly.style.marginTop='9px';friendly.disabled=!!terms.block;
+      el(list,'note','Giao hữu không giới hạn số trận. Mỗi thế lực được tranh đấu một lần mỗi năm và phải chờ 5 năm mới được tranh đấu lại với cùng đối thủ.');
+      if(route)return;
+      el(list,'heading','Chiến dịch');
+      if(terms.war)el(list,'note',terms.war);
+      else if(terms.warPlan){
+        const w=terms.warPlan;
+        line(list,'Tuyên chiến',w.pretextName,coins(w.cost));
+        line(list,'Quân phí',w.years+' năm',coins(w.upkeep)+' / năm');
+        if(w.noPretext)el(list,'bad','Không có cớ khai chiến · Mất uy danh '+w.noPretext.prestige+'. Đồng minh có thể rời bỏ ngươi.');
+        if(w.wordText)el(list,'note',w.wordText);
+        const reason=read(ctx=>qiTerritoryBusy(ctx.run)?'Hãy kết thúc cuộc gặp trước.':tt.core.index.actBlock(ctx,d.key,ctx.run.admin[d.key]))||w.block;
+        if(reason)el(list,'bad',reason);
+        else if(typeof tt.game.adminDeclareWar==='function')button(list,'Xem trước khi tuyên chiến',()=>reviewWar(f,w));
+      }
+    }
+    function reviewWar(f,w){
+      root.replaceChildren();button(root,'‹  '+f.name,()=>detail(f));
+      const list=scroll(),snapshot=tt.state().run;
+      el(list,'heading','Tuyên chiến với '+f.name);
+      el(list,'note','Đây là chiến dịch thực sự. Người của ngươi có thể tử trận và sản nghiệp có thể bị chiếm.');
+      line(list,d.name,'Tuyên chiến',coins(w.cost));
+      line(list,'Quân phí',w.years+' năm',coins(w.upkeep)+' / năm');
+      el(list,'note',w.pretextName+' · '+w.wordText);
+      if(w.noPretext){
+        el(list,'bad','Tuyên chiến vô cớ sẽ mất '+w.noPretext.prestige+' uy danh. Danh tiếng của ngươi cũng có thể bị ảnh hưởng.');
+        if(w.noPretext.deserters?.length)el(list,'note','Có thể đào ngũ · '+w.noPretext.deserters.join(', '));
+      }
+      for(const [side,title] of [['mine','Đồng minh của ta'],['foe','Đồng minh của địch']])el(list,'note',title+' · '+(w.helpers?.[side]?.join(', ')||'Không có'));
+      if(f.court)el(list,'note','Thắng trận mở quyền lập phủ trong mười năm. Vẫn cần chỗ trống hoặc chi nhánh của ngươi.');
+      const nav=el(root,'nav');
+      button(nav,'Hủy',()=>detail(f));
+      const yes=button(nav,'Tuyên chiến',()=>{
+        if(busy)return;
+        const valid=tt.state().run===snapshot&&read(ctx=>{
+          const latest=qiLandCatalog(ctx,kind),other=latest?.rivals.find(a=>a.key===f.key);
+          if(!other||latest.key!==d.key||qiTerritoryBusy(ctx.run)||tt.core.index.actBlock(ctx,d.key,ctx.run.admin[d.key]))return false;
+          const t=qiLandTerms(ctx,latest,other);
+          return !t.war&&t.warPlan&&!t.warPlan.block&&JSON.stringify(t.warPlan)===JSON.stringify(w);
+        });
+        if(!valid)return retry('Tình thế đã thay đổi. Hãy xem lại điều kiện tuyên chiến.');
+        busy=true;yes.disabled=true;
+        tt.game.adminDeclareWar(f.key,kind==='clan');
+        if(tt.state().run?.admin?.[d.key]?.war?.foe===f.key)dialog.close();
+        else retry('Không thể tuyên chiến.');
+      });
+      yes.classList.add('qt-run');
+    }
+    async function select(f,stake,label,cup,bond=0){
+      if(busy)return;busy=true;root.replaceChildren();el(root,'good','Đang tập hợp hai đội…');
+      await sleep();if(!dialog.open)return;
+      try{
+        const snapshot=tt.state().run,draw=read(ctx=>qiMakeDraw(ctx,d,f));
+        busy=false;
+        if(!draw||draw.why){
+          root.replaceChildren();el(root,'bad',draw?.why||'Không thể tải danh sách xuất trận.');
+          if(route)button(root,'‹  Quay lại',landing);else button(root,'‹  Đối thủ',()=>main('Đối thủ'));return;
+        }
+        const {pool,other,slots,budget}=draw,team=[...draw.team];
+        root.replaceChildren();
+        button(root,'‹  '+(cup?'Hội võ trong vùng':f.name),()=>cup?regional(cup):detail(f));
+        const bar=el(root,'nav'),count=el(root,'good'),list=scroll(),risk=el(root,'badge');
+        const run=button(root,'',()=>start(f,stake,label,draw,snapshot,cup?.item,bond));run.classList.add('qt-run');
+        let side=0;
+        const ours=button(bar,'Đội ta',()=>{side=0;paint()}),theirs=button(bar,'Đối thủ',()=>{side=1;paint()});
+        button(bar,'Tự động xếp',()=>{side=0;draw.team=[...team];paint()});
+        const paint=()=>{
+          ours.setAttribute('aria-pressed',String(!side));theirs.setAttribute('aria-pressed',String(!!side));
+          const keep=list.scrollTop;list.replaceChildren();
+          const picks=side?other:draw.team,used=picks.reduce((a,u)=>a+u.cost,0);
+          count.textContent=picks.length+' / '+slots+' người   ·   '+used+' / '+budget+' điểm';
+          run.disabled=!qiDrawValid(draw);run.textContent='Đấu '+slots+' trận';
+          risk.textContent=cup?'Hội võ trong vùng · '+cup.name+' · Cứ 5 năm một lượt':stake==='friendly'?'Giao hữu · Không đặt cược':label+' · Mất '+coins(bond)+' linh thạch nếu thua';
+          el(list,'note',side?'Người cùng số thứ tự ở hai đội sẽ giao đấu với nhau.':'Chạm để thêm hoặc bỏ một người. Đội trưởng đấu trước và không tốn điểm.');
+          for(const unit of side?other:pool){
+            const num=picks.indexOf(unit),chosen=num!==-1;
+            const toggle=()=>{
+              if(chosen)picks.splice(num,1);else picks.push(unit);paint();
+            };
+            const row=line(list,(chosen?num+1+'. ':'')+unit.name,unit.realmName,unit.cost?unit.cost+' điểm'+(chosen?'  ✓':''):'Đội trưởng',!side&&unit.cost?toggle:null);
+            if(row.tagName==='BUTTON'){
+              row.setAttribute('aria-pressed',String(chosen));
+              row.disabled=!chosen&&(picks.length>=slots||used+unit.cost>budget);
+            }
+          }
+          list.scrollTop=keep;
+        };
+        paint();
+      }catch(e){safe('xếp đội hội võ',()=>{throw e});retry('Không thể lập đội hình cho hai bên.')}
+    }
+    async function start(f,stake,label,draw,snapshot,prize,bond){
+      if(busy||!qiDrawValid(draw))return;
+      if(tt.state().run!==snapshot)return retry('Tình thế đã thay đổi. Hãy chọn lại đội hình.');
+      busy=true;
+      root.replaceChildren();
+      const status=el(root,'good','Đang chuẩn bị võ đài…'),list=scroll();
+      el(list,'note',d.name+' · '+f.name);
+      const stamp=[d.book.world,d.key,f.key,d.book.life,Math.floor(d.year)].join('|');
+      const bouts=[];
+      try{
+        for(let i=0;i<draw.slots;i++){
+          status.textContent='Đang đấu trận '+(i+1)+' / '+draw.slots+'…';
+          await sleep();
+          if(!dialog.open)return;
+          if(tt.state().run!==snapshot)return retry('Tình thế đã thay đổi. Không ghi nhận kết quả.');
+          const a=draw.team[i],b=draw.other[i],result=qiTeamDuel(draw.copy,a.id,b.id,stamp+'|'+i);
+          if(!result)return retry('Trận đấu bị gián đoạn. Không ghi nhận kết quả.');
+          bouts.push({a,b,won:result.winner===a.id,rounds:result.rounds});
+        }
+        const wins=bouts.filter(i=>i.won).length,won=wins>draw.slots/2;
+        const outcome=prize?(won?'Giành được '+label:'Hội võ trong vùng · Không có thưởng'):stake==='friendly'?'Giao hữu · Không đặt cược':won?(stake==='settle'?'Quyền lập phủ · '+f.site+' · 10 năm':'Giành được '+label):'Đã trả '+coins(bond)+' linh thạch cho '+f.name;
+        if(!dialog.open||tt.state().run!==snapshot)return retry('Tình thế đã thay đổi. Không ghi nhận kết quả.');
+        qiResultMessage=null;
+        qiResultTicket={draw,wins,outcome,stake,prize,kind,visit,key:d.key,foe:f.key,home:f.home,bond,year:d.year,
+          life:d.book.life,world:d.book.world,seed:d.book.seed,seq:d.book.sequence};
+        const response=tt.game.modAction(ID,'settle_series',{});
+        if(!response?.ok||qiResultMessage!=='')return retry(qiResultMessage||response?.reason||'Không thể ghi nhận hội võ này.');
+        busy=false;
+        status.textContent=(won?'Thắng trận':'Bại trận')+'  ·  '+wins+' – '+(draw.slots-wins);
+        el(list,won?'good':'bad',outcome);
+        for(const i of bouts)line(list,i.a.name+' đấu với '+i.b.name,i.rounds+(i.rounds===1?' lượt':' lượt'),i.won?'Thắng':'Thua');
+        el(list,'note',stake==='friendly'?'Không ai bị thương. Không phải chờ đấu lại và không ảnh hưởng lịch tranh đấu.':'Không ai bị thương. Sau 5 năm mới có thể tranh đấu lại với đối thủ này.');
+        if(route){
+          const actions=el(root,'nav');
+          if(stake==='friendly')button(actions,'Khiêu chiến tiếp',landing);
+          button(actions,'Xong',()=>dialog.close());
+          return;
+        }
+        const nav=el(root,'nav');
+        button(nav,'Sản nghiệp',()=>main('Sản nghiệp'));button(nav,'Biên niên',()=>main('Biên niên'));
+      }catch(e){safe('kết quả hội võ',()=>{throw e});retry('Chưa thể kết thúc loạt trận. Hãy xem mục Biên niên.')}
+      finally{qiResultTicket=null;busy=false}
+    }
+    landing();
+  }));
 }
 
 function bedBonus(ctx,slot) {
@@ -6507,6 +7882,15 @@ function pouchView() {
 // uses its own data, so it does not depend on line breaks or markup there.
 const qiSummary='So sánh động phủ, lên kế hoạch sản xuất và quản lý ngân khố tông môn, gia tộc. Hỗ trợ luyện chế và chiến đấu.';
 const qiFeatures=[
+  ['Hội võ','Đất đai, trụ sở và kế thừa',
+    'Khiêu chiến','Khi làm Gia Chủ hoặc Tông Chủ, ngươi có thể khiêu chiến gia tộc, tông môn hay yêu tộc tại mục Ngoại giao. Cũng có thể đến phủ đệ đối phương hoặc chạm Khiêu chiến cạnh tên chủ sản nghiệp để tranh sản nghiệp đó. Chọn sản nghiệp hoặc phủ đệ đủ điều kiện để xác định quyền lợi muốn giành. Có thể giao hữu không giới hạn kể cả khi đang chờ. Mỗi thế lực được tranh đấu một lần mỗi năm và phải chờ 5 năm mới được tranh đấu lại với cùng đối thủ.',
+    'Phí bại trận','Tranh sản nghiệp mà thua, ngươi phải trả số linh thạch tương ứng 10 năm thu nhập dự kiến nếu ngươi quản lý nơi đó. Tranh quyền lập phủ mà thua, ngươi phải trả 10 năm chi phí duy trì tiêu chuẩn của thế lực mình. Chỉ làm tròn một lần sau khi tính tổng. Bên phòng thủ thắng sẽ nhận số linh thạch này. Thế lực độc lập giữ khoản thu trong quỹ dự trữ và trở nên phồn thịnh hơn. Giao hữu và Hội võ trong vùng đều miễn phí.',
+    'Lãnh thổ','Danh sách hiển thị trụ sở, chi nhánh của đối thủ, tộc đình và doanh trại đã biết hoặc các thôn trấn thuộc vùng ảnh hưởng của tông môn. Chỉ gia tộc cai quản mới có thể trao quyền lập phủ. Mở Sổ thế lực trong trình đơn mod để xem sản nghiệp của mình, kết quả các trận trước và danh sách đối thủ.',
+    'Đội hình','Quy mô tối đa do bên nhỏ hơn quyết định. Khi cần, cả hai bên cùng giảm số trận. Đội 3, 5 hoặc 7 người có tổng cộng 6, 15 hoặc 30 điểm tương ứng. Chi phí theo cảnh giới lần lượt là 1, 2, 3, 5 và 8 điểm. Đội trưởng chiếm một chỗ nhưng không tốn điểm. Mỗi người đấu một trận. Bên thắng nhiều trận hơn giành phần thưởng.',
+    'Hội võ trong vùng','Khi đủ điều kiện, hãy mở mục Trước mắt tại trụ sở hoặc chi nhánh đã xây xong. Khiêu chiến thế lực ngang hoặc cao hơn ở gần trong cùng quốc gia để giành nguyên liệu quý. Tham dự sẽ dùng lượt tranh đấu trong năm. Gia tộc và tông môn phải chờ chung 5 năm mới được dự hội kế tiếp.',
+    'Khảo sát sản nghiệp','Tại thôn trấn, chạm Sản nghiệp trong mục Trước mắt. So sánh những nơi vô chủ với các sản nghiệp thực sự được nhận, phải bỏ và mức thay đổi thu nhập hằng năm nếu lập hoặc dời phủ. Xây xong chi nhánh sẽ mở rộng phạm vi nhận sản nghiệp.',
+    'Lập phủ','Thôn và nơi vô chủ vẫn theo quy tắc thông thường. Thắng gia tộc cai quản qua hội võ hoặc chiến tranh để giành quyền lập phủ trong 10 năm. Hãy đến nơi và lập hoặc dời phủ như thường lệ. Vẫn áp dụng chi phí, giới hạn chỗ và các điều kiện khác của trò chơi.',
+    'Biên niên','Các cuộc tranh đấu và thay đổi lãnh thổ gần đây được ghi trong bản lưu này. Khi chuyển sinh, ngươi vẫn theo quy tắc thông thường của trò chơi.'],
   ['Sơn địa','Linh mạch quý và sơn trại độc lập',
     'Linh tuyền theo địa thế','Trên bản đồ gốc có tám nơi núi non hẻo lánh mang linh mạch quý, gồm năm nơi bậc IV và ba nơi bậc V. Sau khi ghé thăm, tìm dòng “Linh mạch quý” trên bản đồ. Vùng hoang dã lân cận cũng được hưởng một phần linh khí.',
     'Mây linh khí','Bật “Linh tuyền theo địa thế”, rồi bật “Linh khí” trong mục Lớp trên bản đồ. Màu lam càng đậm, linh khí càng dồi dào. Màu ngọc bích đánh dấu linh tuyền bậc V. Mây chỉ hiện trong phạm vi cảm nhận của ngươi. Đến tận nơi để xem chính xác bậc linh tuyền.',
@@ -8625,7 +10009,7 @@ function qiRankData(v){
     const label=stat=>v.stats.find(s=>s.stat===stat)?.label||stat;
     const name=id=>qiRankName(L.tierName(id));
     const levels=ladder.map((id,i)=>{
-      const rule=i?A.ASCEND_RULES[ladder[i-1]]:null;
+      const rule=i?qiSpringRule(ctx,k,A.ASCEND_RULES[ladder[i-1]]):null;
       if(i&&rule?.to!==id)throw Error('Không nhận ra lộ trình nâng bậc');
       const floor=L.TIER_HEAD_FLOOR[id];
       // The first two clan tiers share an estate upgrade table.
@@ -8651,6 +10035,7 @@ function qiRankData(v){
     const ready=!!(v.tierUp&&!v.lock&&!block&&rule&&head),hold=rule?.hold||0;
     const passed=Math.min(hold,st.ascendStreak||0),term=L.termYears(ctx);
     const data={clan,head,now,next,levels,pos,stats,passed,hold,term,ready,realmOK,where,block,
+      spring:qiRankSpring(ctx,k),
       balance:st.treasury,location:clan?'phủ đệ':'trụ sở tông môn',lock:v.lock,
       here:!where,player:L.canhGioi(player).ten,stat:label('prestige'),label,
       timing:v.council?.next,bonus:A.ASCEND_PRESTIGE,year:v.year,
@@ -8787,6 +10172,10 @@ function qiRankOpen(d,first){
       const head=node(body,'div','qi-r-lead');
       node(head,'div','qi-r-count','Bậc '+(d.pos+1)+'/'+d.levels.length);
       node(head,'b','',qiRankPath(d));
+      if(d.spring){
+        note(qiRankSiteText(d.spring));
+        if(d.spring.fixed)note(qiRankAdvice(d.spring));
+      }
       if(!d.next){
         note('Đã đạt bậc cao nhất. Các danh hiệu còn lại vẫn có thể nâng mục tiêu '+d.stat+'.');
         title('Lợi ích hiện tại');benefitLine(d.pos,false);
@@ -8828,6 +10217,11 @@ function qiRankOpen(d,first){
       check('Đứng đầu '+(d.clan?'gia tộc':'tông môn'),d.head,d.head?'Ngươi':'Bắt buộc');
       check('Cảnh giới',d.realmOK,d.next.realm+' trở lên');
       note('Ngươi · '+d.player+(d.next.id==='dai_tong_mon'?'. Lão tổ đang tại vị cũng có thể đáp ứng yêu cầu cảnh giới này.':''));
+      if(d.spring){
+        const level=d.spring.level,need=qiRankGrades[d.next.id];
+        check('Linh tuyền',level>=need,qiRankLabel(level)+' / '+qiRankLabel(need));
+        if(level<need&&!d.spring.fixed)note(qiRankAdvice(d.spring));
+      }
       check('Kho',d.balance>=d.next.cost,fmt(d.balance)+' / '+fmt(d.next.cost));
       check('Vị trí',d.here,d.here?'Đúng nơi':'Quay về');
       note('Bắt đầu tại '+d.location+' hoặc một chi nhánh đang hoạt động.'+(d.clan?' Chi phí thay đổi theo số người trong nhà.':''));
@@ -8841,10 +10235,16 @@ function qiRankOpen(d,first){
     }
     function all(){
       note('Phải đồng thời đạt mọi chỉ số khi kết thúc các kỳ nghị sự liên tiếp. Chỉ người đứng đầu mới có thể nâng bậc. Không bắt buộc có danh hiệu.');
+      if(d.spring){
+        note(qiRankSiteText(d.spring));
+        note('Xét điều kiện linh tuyền khi hành lễ. Các bậc đã đạt được giữ nguyên.');
+        if(d.spring.fixed)note(qiRankAdvice(d.spring));
+      }
       d.levels.forEach((l,i)=>{
         const box=node(body,'div','qi-r-level'+(d.pos===i?' current':''));
         node(box,'b','',(i+1)+' · '+l.name);
         node(box,'span','',d.pos===i?'Hiện tại':i===d.pos+1?'Kế tiếp':i<d.pos?'Trước đó':'Về sau');
+        if(d.spring)note((l.rule?'Linh tuyền tối thiểu · ':'Bậc ban đầu · Linh tuyền thường gặp ')+qiRankLabel(qiRankGrades[l.id]));
         if(l.rule){
           const a=Object.entries(l.rule.min).map(([id,n])=>d.label(id)+' '+n).join(' · ');
           node(body,'div','qi-r-req',a+' trong '+l.rule.hold+' kỳ liên tiếp');
@@ -11932,7 +13332,7 @@ function qiBootHandle(handle){
 }
 
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight · Tiếng Việt', version:'1.7.2', apiVersion:1,
+  id:ID, name:'Quiet Insight · Tiếng Việt', version:'1.8.5', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
     handle=safe('tên hàm của game',()=>qiBootHandle(handle),handle);
@@ -11977,6 +13377,13 @@ function qiBootHandle(handle){
     safe('phẩm cấp xưởng',()=>qiSetupAutoGrade(handle));
     safe('kho',()=>qiSetupTreasury(handle));
     safe('tín nhiệm',()=>qiSetupTrust(handle));
+    safe('điều kiện linh tuyền',()=>qiSetupRanks(handle));
+    safe('khiêu chiến giành lãnh thổ',()=>qiSetupTerritory(handle));
+    safe('thẻ ngoại giao',()=>qiSetupChallengeCards(mod));
+    safe('khiêu chiến tại phủ',()=>qiSetupManorChallenge(mod));
+    safe('nút tranh sản nghiệp',()=>qiSetupHoldingChallenge(mod));
+    safe('sự kiện hội võ trong vùng',()=>qiSetupCupRow(handle));
+    safe('khảo sát sản nghiệp',()=>qiSetupSurvey(handle));
     safe('hướng dẫn cấp và danh hiệu',()=>qiSetupProgression(handle));
     safe('ảnh hưởng của chỉ số quản lý',()=>qiSetupEffects(handle));
     safe('lối tắt nhân sự',()=>qiSetupRosterShortcut(handle));
@@ -12030,6 +13437,8 @@ function qiBootHandle(handle){
   ready(api,handle) {
     if (live) return;
     tt=api;mod=handle;live=true;
+    safe('điều kiện thăng bậc',qiRanksReady);
+    safe('bảng lãnh thổ',()=>qiTerritoryReady(handle));
     safe('kiểm tra sơn trại',qiBandReady);
     for(const fn of estateReadyListeners)fn();
     // Restoring a save can mount the location panel before the map finishes

@@ -4,19 +4,46 @@
 
 ### English
 
-📦 [**Quiet-Insight-1.7.2.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2.zip)
+📦 [**Quiet-Insight-1.8.5.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.8.5/Quiet-Insight-1.8.5.zip)
 
-📋 [**Quiet-Insight-1.7.2.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2.md)
+📋 [**Quiet-Insight-1.8.5.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.8.5/Quiet-Insight-1.8.5.md)
 
 ### Tiếng Việt
 
-📦 [**Quiet-Insight-1.7.2-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2-vi.zip)
+📦 [**Quiet-Insight-1.8.5-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.8.5/Quiet-Insight-1.8.5-vi.zip)
 
-📋 [**Quiet-Insight-1.7.2-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2-vi.md)
+📋 [**Quiet-Insight-1.8.5-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.8.5/Quiet-Insight-1.8.5-vi.md)
 
-[English guide](https://github.com/pa-alia/Quiet-Insight/blob/v1.7.2/README.md) · [Hướng dẫn tiếng Việt](https://github.com/pa-alia/Quiet-Insight/blob/v1.7.2/notes/v1.7.2-vi.md) · [Version archive](https://github.com/pa-alia/Quiet-Insight#version-archive)
+[English guide](https://github.com/pa-alia/Quiet-Insight/blob/v1.8.5/README.md) · [Hướng dẫn tiếng Việt](https://github.com/pa-alia/Quiet-Insight/blob/v1.8.5/notes/v1.8.5-vi.md) · [Version archive](https://github.com/pa-alia/Quiet-Insight#version-archive)
 
 Chọn một bản cài. Sao lưu tiến trình rồi vào **Cấu hình → Mods → Cài mod**, chọn tệp ZIP còn nguyên và nhấn **Tải lại**. Hai bản dùng chung mã mod. Bật mod sẽ khóa **Tỉ thí PvP**. Hãy xử lý các đơn hàng đã trả trước khi tắt mod.
+
+## v1.8.5 · Territorial challenges and faction promotion
+
+Enable **Territorial challenges** for nonlethal team matches in a Living World. Open **Diplomacy → Challenge**, visit a rival manor, or challenge the owner at a holding. Scout free sites through **At Hand → Holdings** before founding or moving a manor.
+
+- Build a team of three, five or seven. The captain uses a slot and costs no points. Friendlies are free and unlimited.
+- Win a holding outright or earn ten years to settle in a ruling clan’s town. A loss pays the defender ten years of projected holding income or ten years of standard faction upkeep. Check the quote before starting.
+- Each faction gets one competitive match per year. Wait five years for a competitive rematch. The **Regional Cup** also uses that annual match. It offers a rare material, costs no stones and has a shared five-year wait for your clan and sect. Look under **At Hand** at headquarters or a completed branch.
+- Enable **Spring requirements for promotion** separately to tie advancement to spring quality and lower ceremony costs by 30%. Both new options start off. The original sect icons and normal reincarnation rules remain in place.
+
+### Tiếng Việt
+
+Bật **Khiêu chiến giành lãnh thổ** để tranh sản nghiệp hoặc giành quyền lập phủ trong mười năm. Xem các sản nghiệp còn trống trước khi dời phủ. Chọn đội 3, 5 hoặc 7 người. Giao hữu không giới hạn số lần. Mỗi thế lực có một lượt đấu chính thức mỗi năm và phải chờ năm năm để tái đấu với cùng đối thủ.
+
+Thua trận tranh sản nghiệp hoặc quyền lập phủ phải trả cho bên giữ đất số tiền bằng mười năm thu nhập dự kiến của sản nghiệp hoặc mười năm chi phí duy trì tiêu chuẩn của thế lực mình. **Hội võ trong vùng** cho nguyên liệu quý, không mất linh thạch nếu thua và dùng chung một lượt cho gia tộc và tông môn mỗi năm năm.
+
+Bật riêng **Điều kiện linh tuyền khi thăng bậc** để xét linh tuyền và giảm 30% chi phí làm lễ. Cả hai tùy chọn mới đều mặc định tắt. Biểu tượng tông môn và luật chuyển kiếp giữ nguyên như game gốc.
+
+### Install or update
+
+1. Export a backup in **Settings → General → Progress → Save**.
+2. Choose one ZIP above. Both languages share a mod ID, so installing one replaces the other.
+3. In **Settings → Mods → Install mod**, select the intact ZIP, confirm and reload. Check for **1.8.5** in Mods.
+
+**PvP Sparring is unavailable while Quiet Insight is enabled.** Pause monthly orders, resolve pending deliveries and settle outstanding credit before disabling the mod.
+
+Designed for the **0.3.6g** web build. Native Android compatibility is unverified.
 
 ## v1.7.2 · Spirit springs, mountain gangs and personal caves
 

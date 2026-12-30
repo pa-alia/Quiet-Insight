@@ -1,4 +1,4 @@
-// Quiet Insight 1.7.2  |  Myriad Fates, mod API v1
+// Quiet Insight 1.8.5  |  Myriad Fates, mod API v1
 // Display helpers and ingredient tracking. Optional prepaid deliveries, herbs, tending and stipends.
 (() => {
 'use strict';
@@ -581,6 +581,1381 @@ function qiGangBlocks(handle){
     try{return base.apply(this,arguments)}finally{paying=prior}
   });
   return true;
+}
+
+// A tournament owns its run copy. Even naming a virtual seat can create a
+// permanent NPC, and native combat setup can roll and store schools and roots.
+const qiTeamCopies=new WeakSet();
+function qiTeamSandbox(ctx){
+  try{
+    const {content,world}=ctx,Rng=tt.core['kernel/rng'].Rng;
+    if(!ctx.run?.nhanVat||!ctx.run.npc||!content||!world)return null;
+    const {run,meta}=structuredClone({run:ctx.run,meta:ctx.meta});
+    const key=run.seed+'|quiet_insight|tournament',streams=new Map();
+    // Do not copy rngFor from the game context: it closes over the live run.
+    const copy={run,meta,content,world,rng:Rng.fromSeed(key),
+      rngFor(channel){
+        if(!streams.has(channel))streams.set(channel,Rng.fromSeed(key+'|'+channel));
+        return streams.get(channel);
+      },
+      enc:run.active,noticeLines:[],modEvents:[],readCache:new Map(),sharedCache:new Map()};
+    qiTeamCopies.add(copy);
+    return copy;
+  }catch{return null;}
+}
+function qiTeamFighter(ctx,id){
+  try{
+    if(typeof id!=='string'||!id)return null;
+    const r=ctx.run,player=id==='player';
+    const n=player?r.nhanVat:Object.prototype.hasOwnProperty.call(r.npc,id)&&r.npc[id];
+    if(!n||(player?r.ketThuc:!n.song))return null;
+    const realm=n.canhGioi,stage=n.tieuCanhGioi??0;
+    if(!Number.isInteger(realm)||realm<1||!Number.isInteger(stage)||stage<0)return null;
+    const def=player?null:tt.core['character/npc'].findEnemy(ctx,id);
+    if(!player&&(!def||def.id!==id))return null;
+    const name=player?n.ten:def.ten;
+    return name?{id,name,realm,stage}:null;
+  }catch{return null;}
+}
+// Player bouts use the same native combat constructors as a pupil spar,
+// with the actual character sheet in the left seat. No allies are summoned
+// from the world and no item, wound or death resolution is committed.
+function qiTeamPlayerBout(ctx,opponent,key){
+  const C=tt.core,S=C['combat/setup'],content=ctx.content;
+  const req={enemyId:opponent.id,muc:'thuong',batBuoc:true,coLuat:true,xem:true};
+  const base=C['character/npc'].findEnemy(ctx,opponent.id);
+  const def=C['combat/enemyStage'].enemyAtCombatStage(ctx,req,base,'leader');
+  const build=C['combat/enemyBuild'].enemyBuildFor(ctx,req,def,'leader',req.muc);
+  const ta=S.createPlayerSide(ctx.run.nhanVat,content);
+  const foe=S.buildEnemies(ta,def,content,req,build);
+  foe.reqId=opponent.id;
+  const rng=C['kernel/rng'].Rng.fromSeed(key);
+  const s=S.createCombat(ta,[foe],req,Math.floor(rng.next()*2**32));
+  s.spectate={npcId:'player',guidesLeft:0,momentsSeen:[],style:'default'};
+  return s;
+}
+function qiTeamDuel(ctx,idA,idB,seed){
+  try{
+    if(idA===idB)return null;
+    const a=qiTeamFighter(ctx,idA),b=qiTeamFighter(ctx,idB);
+    if(!a||!b)return null;
+    // The two native AI roles use different stat modifiers and actions.
+    // Draw seats from the match seed so neither faction owns one role.
+    const pair=idA<idB?[a,b]:[b,a];
+    const key=JSON.stringify(['quiet_insight',ctx.run.seed,'duel',String(seed),pair[0].id,pair[1].id]);
+    const player=idA==='player'||idB==='player';
+    if(player?pair[1].id==='player':tt.core['kernel/rng'].Rng.fromSeed(key+'|seats').chance(0.5))pair.reverse();
+    const [left,right]=pair;
+    // Clone the run once per tournament. Copy the competitors again per
+    // bout so a previous opponent cannot influence the next kit or roots.
+    let arena=qiTeamCopies.has(ctx)?ctx:qiTeamSandbox(ctx);
+    if(!arena)return null;
+    const r=arena.run,npc={...r.npc};
+    for(const id of [idA,idB])if(id!=='player')npc[id]=structuredClone(npc[id]);
+    const run={...r,npc,nhanVat:structuredClone(r.nhanVat)};
+    arena={...arena,run,readCache:new Map(),sharedCache:new Map()};
+    const P=tt.core['combat/pupilFight'];
+    const s=left.id==='player'?qiTeamPlayerBout(arena,right,key):
+      P.buildPupilFight(arena,left.id,{npcId:right.id,name:right.name,muc:'thuong'},key,{guides:0});
+    P.runPupilFight(arena.content,s);
+    if(!s.ketThuc||!Number.isInteger(s.hiep)||s.hiep<1)return null;
+    const outcome=P.fightOutcome(s);
+    return {winner:outcome.won?left.id:right.id,rounds:s.hiep};
+  }catch{return null;}
+}
+
+// The native manual ceremony path is separate from faction simulation.
+// Never edit ASCEND_RULES, the world map, a faction tier or a saved score.
+const qiRankGrades=Object.freeze({
+  hao_toc:1,tieu_gia_toc:2,gia_toc:3,the_gia:4,
+  mon_phai:3,tong_mon:4,dai_tong_mon:5
+});
+let qiRankHooks=false,qiRankLive=false;
+function qiRankSeat(ctx,key){
+  if(!qiRankLive||!key)return;
+  const st=ctx.run.admin?.[key];
+  if(!st||st.role!=='head'||(st.kind!=='clan'&&st.kind!=='sect'))return;
+  const L=tt.core.index,clan=st.kind==='clan';
+  const owned=clan?L.clanAdmin(ctx):L.ownAdmin(ctx);
+  if(owned?.key!==key)return;
+  const info=L.infoOf(ctx,key);
+  if(!info||!qiRankGrades[info.tier])return;
+  // The ceremony can start at a branch. Only the actual seat supplies qi.
+  const grade=qiSpringGrade(ctx.world,info.home);
+  if(!grade)return;
+  return {clan,grade,home:info.home,tier:info.tier,fixed:!clan&&!L.isSelfSect(ctx,key)};
+}
+function qiRankSpring(ctx,key){
+  const seat=qiRankSeat(ctx,key);
+  if(!seat)return;
+  const best={...seat,level:seat.grade};
+  if(seat.fixed&&seat.grade<5){
+    // A sect the player inherited cannot use the relocation action. Only
+    // holdings that the engine currently credits to this sect can help.
+    const H=tt.core['world/holdings'];
+    for(const id of H.holdingsOf(ctx,key)){
+      const grade=qiSpringGrade(ctx.world,id);
+      if(grade<=best.level)continue;
+      best.level=grade;
+      best.holding=H.holdingName(ctx,id);
+      if(grade===5)break;
+    }
+  }
+  return best;
+}
+function qiSpringRule(ctx,key,rule){
+  if(!rule||!qiRankGrades[rule.to]||!qiRankSeat(ctx,key))return rule;
+  const min={...rule.min};
+  for(const name of ['power','prestige']){
+    if(Number.isFinite(min[name]))min[name]=Math.max(0,min[name]-5);
+  }
+  return {...rule,min};
+}
+function qiRankLabel(grade){return qiSpringNames[grade]||'—'}
+function qiRankSiteText(site){
+  return (site.clan?'Manor':'Headquarters')+' · Spring '+qiRankLabel(site.grade)+
+    (site.holding?' · '+site.holding+' · Spring '+qiRankLabel(site.level):'');
+}
+function qiRankNeedText(site,need){
+  const where=site.clan?'at the manor':site.fixed?'at headquarters or a holding of this sect':'at sect headquarters';
+  return 'Requires spring '+qiRankLabel(need)+' '+where+' · Best now '+qiRankLabel(site.level);
+}
+function qiRankAdvice(site){
+  if(site.fixed)return 'This sect cannot relocate. A holding under its control can supply the spring. Pending claims do not count.';
+  return site.clan?'Move your manor to a suitable settlement. A branch or holding cannot supply the spring.':
+    'Move your sect to a suitable mountain. Only its headquarters can supply the spring.';
+}
+function qiSetupRanks(handle){
+  if(handle.options?.spring_advancement!==true||qiRankHooks)return false;
+  const file='core/admin/ascend';
+  const hooks=handle.patchable(file).find(p=>p.path===file)?.names;
+  if(!['ascendRule','ascendCost','ascendTierBlock','ascendLines','ascendTier','tickAscendStreak'].every(k=>hooks?.includes(k))){
+    handle.log?.('Spring advancement unavailable · Original ceremony rules retained');
+    return false;
+  }
+  // The engine consults the same rule for the council streak, transaction
+  // and UI. It alone performs the debit and the one-year ceremony.
+  handle.patch(file,'ascendRule',base=>function(ctx,key){
+    return qiSpringRule(ctx,key,base.apply(this,arguments));
+  });
+  handle.patch(file,'ascendCost',base=>function(ctx,key,rule){
+    const price=base.apply(this,arguments);
+    if(!qiRankGrades[rule?.to]||!Number.isFinite(price)||price<=0||!qiRankSeat(ctx,key))return price;
+    return Math.max(1,Math.round(price*.70));
+  });
+  function requirement(ctx,key){
+    const site=qiRankSpring(ctx,key);
+    if(!site)return;
+    const rule=tt.core['admin/ascend'].ascendRule(ctx,key);
+    const need=qiRankGrades[rule?.to];
+    if(need)return {site,need,ok:site.level>=need};
+  }
+  handle.patch(file,'ascendTierBlock',base=>function(ctx,key,st){
+    const why=base.apply(this,arguments);
+    if(why||!qiRankLive||st.role!=='head')return why;
+    const req=requirement(ctx,key);
+    return req&&!req.ok?qiRankNeedText(req.site,req.need):why;
+  });
+  handle.patch(file,'ascendLines',base=>function(ctx,key,st){
+    const lines=base.apply(this,arguments);
+    if(!qiRankLive||!lines?.length||st.role!=='head')return lines;
+    const req=requirement(ctx,key);
+    if(!req)return lines;
+    const {site,need,ok}=req;
+    const label='Next tier · Spring '+qiRankLabel(need)+' · '+qiRankSiteText(site);
+    const row={label:label+(site.fixed&&!ok?' · A sect holding can qualify':''),amount:0,ok};
+    // Keep the realm and price in their native positions at the end.
+    return [...lines.slice(0,-2),row,...lines.slice(-2)];
+  });
+  qiRankHooks=true;
+  return true;
+}
+function qiRanksReady(){
+  if(!qiRankHooks)return false;
+  const L=tt.core.index,H=tt.core['world/holdings'];
+  qiRankLive=[L.clanAdmin,L.ownAdmin,L.infoOf,L.isSelfSect,H?.holdingsOf,H?.holdingName,
+    tt.core['admin/ascend']?.ascendRule,qiSpringGrade].every(f=>typeof f==='function');
+  mod.log?.(qiRankLive?'Spring advancement enabled · Ceremony costs reduced by 30%':
+    'Spring advancement unavailable · Original ceremony rules retained');
+  return qiRankLive;
+}
+
+// Unowned sites in reach are distinct from sites granted by the game.
+// A move may also gain a holding near a retained branch, outside this area.
+function qiSurveyPlan(ctx,slot,detail=false){
+  const r=ctx.run;
+  if(!live||!slot||r?.viTri!==slot||!r.factionLive||r.realmTrip||r.ketThuc)return;
+  const C=tt.core,L=C.index,H=C['world/holdings'],M=C['admin/manor'];
+  if(typeof M?.manorCost!=='function'||M.manorCost(ctx,slot)==null)return;
+  const own=L.clanAdmin(ctx);
+  if(own&&(own.st.role!=='head'||L.infoOf(ctx,own.key)?.home===slot))return;
+  const move=own&&C['admin/move_manor']?.movePlan?.(ctx,slot);
+  const site=ctx.world.slotById.get(slot),radius=C['balance/admin']?.CLAN_HOLDING_RADIUS;
+  if(!site||!Number.isFinite(radius))return;
+  const local=H.holdingSites(ctx).filter(p=>
+    Math.hypot(p.x-site.x,p.y-site.y)<=radius&&!H.holdingOwner(ctx,p.slot));
+  const gain=move?.gain??(own?[]:M.manorHoldingPlan(ctx,slot));
+  const drop=move?.drop??[],keep=move?.keep??[];
+  const why=own?move?.why:M.manorBlock(ctx,slot);
+  const route=move?'Move manor':own?'Branch':'Found manor';
+  const note=why?route+' · Blocked':own&&!move?'Branch range':
+    route+' · +'+gain.length+(drop.length?' −'+drop.length:'');
+  const out={label:'Holdings · '+local.length+' free nearby',note};
+  if(!detail)return out;
+  const names=rows=>rows.map(x=>({
+    name:x.name||H.holdingName(ctx,x.slot),kind:x.kindName||H.holdingKindName(x.kind),
+    income:x.income,slot:x.slot
+  }));
+  const granted=new Set(gain.map(x=>x.slot));
+  const outside=gain.some(x=>!local.some(p=>p.slot===x.slot));
+  const branchWhy=own&&C['admin/branch']?.openBranchBlock?.(ctx,own.key,own.st);
+  return {...out,route,why,move:!!move,branch:!!own&&!move,outside,branchWhy,
+    town:L.tenNoi(ctx,r,slot),gain:names(gain),drop:names(drop),keep:names(keep),
+    delta:move?.delta??gain.reduce((n,x)=>n+Math.round(x.income),0),
+    other:names(local.filter(x=>!granted.has(x.slot)))};
+}
+function qiSurveyDialog(d){
+  qiModal('Holdings · '+d.town,(host,dialog)=>{
+    dialog.classList.add('qi-vote-pop');
+    const node=qiNode;
+    const info=text=>node(host,'div','qi-v-detail',text);
+    const amount=v=>(v>0?'+':'')+v.toLocaleString()+' / year';
+    const pair=(left,right,tone='')=>{
+      const row=node(host,'div','qi-v-pair qi-v-detail');
+      node(row,'span','',left);
+      node(row,'b',tone,right);
+    };
+    const group=(title,rows,sign=0)=>{
+      if(!rows.length)return;
+      node(host,'div','qi-v-heading',title+' · '+rows.length);
+      for(const x of rows){
+        pair(x.name,sign?amount(Math.round(x.income)*sign):x.kind,sign>0?'qi-v-good':sign<0?'qi-v-danger':'qi-v-year');
+      }
+    };
+    if(d.branch)info('Nearby sites within branch range');
+    else pair(d.route+' · Holding income',amount(d.delta),d.delta<0?'qi-v-danger':'qi-v-good');
+    if(d.why)node(host,'div','qi-v-alert',d.why);
+    if(d.outside)info('The move also includes sites near retained branches.');
+    if(!d.branch&&!d.gain.length&&d.other.length)info('No holdings would be granted.');
+    group('Gain',d.gain,1);
+    group('Lose',d.drop,-1);
+    if(d.keep.length)info('Kept holdings · '+d.keep.length);
+    group(d.branch?'Free nearby':'Free nearby · not granted',d.other);
+    if(!d.gain.length&&!d.other.length)info('No free holdings nearby.');
+    if(d.branch||d.move){
+      node(host,'div','qi-v-heading','Branch');
+      if(d.branchWhy)info(d.branchWhy);
+      info('A completed branch extends your reach. Claim free holdings separately, subject to your limit.');
+    }
+  });
+}
+function qiSetupSurvey(handle){
+  if(handle.options?.territory!==true||!handle.addPlaceRow||!handle.addAction)return;
+  handle.addPlaceRow((ctx,place)=>{
+    if(place.closed)return;
+    const d=safe('holdings survey',()=>qiSurveyPlan(ctx,place.slot));
+    if(d)return [{key:'holdings_survey',label:d.label,note:d.note,action:'holdings_survey',args:{slot:place.slot}}];
+  });
+  handle.addAction('holdings_survey',(ctx,args)=>{
+    const r=ctx.run;
+    if(!ctx.readOnly&&r&&!r.active&&!r.tran){
+      safe('holdings survey details',()=>{
+        const d=qiSurveyPlan(ctx,args?.slot,true);
+        if(d)qiSurveyDialog(d);
+      });
+    }
+    return 'khong_tick';
+  });
+}
+
+// The same player may lead a clan and a sect. One purse is available
+// across both. Rotation uses game years, never the global random stream.
+function qiRegionalCup(ctx,d){
+  if(!d.book)return;
+  const year=ctx.run.nam,wait=(d.book.cupUntil||0)-year;
+  if(wait>0)return {wait:duration(wait)};
+  const band=qiSeriesTier[d.tier],country=ctx.world.info(d.home).quocGia;
+  if(!country)return;
+  const ids=[null,['tu_kim','phong_van_thach','huyen_suong_thach'],
+    ['thien_ngoai_van_thiet','tu_loi_tinh','han_dong_huyen_tinh'],
+    ['canh_kim_tinh','huyen_loi_tinh','hon_nguyen_kim_tuy']][band];
+  const eligible=ids.map(x=>'item.'+x).filter(id=>{
+    const it=ctx.content.items.get(id);
+    return it?.loai==='nguyen_lieu'&&!it.theo_kiep&&it.pham_cap===band+3;
+  });
+  if(!eligible.length)return;
+  const rivals=[];
+  for(const r of d.rivals){
+    if(r.cooldown||qiSeriesTier[r.tier]<band||ctx.world.info(r.home).quocGia!==country||ctx.run.admin?.[r.key]?.war)continue;
+    if(tt.core['world/faction'].factionMembers(ctx,r.key).length<3)continue;
+    rivals.push(r);
+    if(rivals.length>=5)break;
+  }
+  if(!rivals.length)return;
+  const index=Math.floor(year/5),item=eligible[index%eligible.length];
+  return {rivals,item,name:ctx.content.items.get(item).ten};
+}
+
+// A chronicle belongs to one generated map and one life. Keep identifiers
+// native and the journal separate from ownership. It is never replayed on
+// load. An eventual world importer must explicitly reconcile both.
+let qiTerritoryOn=false,qiResultTicket=null,qiResultMessage=null;
+const qiSeriesSizes=[null,[3,6],[5,15],[7,30]];
+const qiSeriesTier={hao_toc:1,tieu_gia_toc:1,gia_toc:2,the_gia:3,mon_phai:1,tong_mon:2,dai_tong_mon:3,toc:3};
+const qiCost=realm=>[0,1,2,3,5,8][realm]??8;
+function qiLandBook(ctx){
+  const r=ctx.run,b=r.modData?.[ID]?.territory;
+  if(b&&b.version!==1)return null;
+  const world=ctx.world.id,seed=r.seed,life=r.kiep;
+  if(b&&b.world===world&&b.seed===seed&&b.life===life){
+    if(![b.history,b.grants,b.contests].every(Array.isArray))return null;
+    // v1.8.0–1.8.1 stored no stake on timers. Only discard a timer
+    // identified as a friendly by the same pair and exact match date.
+    // Tag retained timers so a later friendly on that day cannot mask one.
+    if(b.contests.every(c=>c.stake&&c.stake!=='friendly'))return b;
+    const contests=[];
+    for(const c of b.contests){
+      const matches=c.stake?[]:b.history.filter(e=>e.type==='match'&&e.key===c.key&&e.foe===c.foe&&e.year===c.year);
+      if(c.stake==='friendly'||(matches.length&&matches.every(e=>e.stake==='friendly')))continue;
+      contests.push(c.stake?c:{...c,stake:'competitive'});
+    }
+    return {...b,contests};
+  }
+  return {version:1,world,seed,life,history:[],grants:[],contests:[],sequence:0};
+}
+function qiLandNext(ctx,row,grant){
+  const b=qiLandBook(ctx),year=ctx.run.nam;
+  if(!b)return;
+  const sequence=b.sequence+1;
+  const grants=b.grants.filter(g=>g.until>year&&!(grant&&grant.slot===g.slot&&grant.key===g.key));
+  const contests=b.contests.filter(g=>g.until>year);
+  if(grant)grants.push({...grant,until:year+10});
+  if(row.type==='match'&&row.stake!=='friendly')contests.push({key:row.key,foe:row.foe,stake:row.stake,year,until:year+5});
+  // Keep recent practice results without displacing the 40 world events.
+  let official=0,practice=0;
+  const history=[{...row,year,sequence},...b.history].filter(e=>e.stake==='friendly'?++practice<=40:++official<=40);
+  return {...b,sequence,grants,contests,...(row.stake==='cup'?{cupUntil:year+5}:{}),history};
+}
+function qiLandFits(ctx,book){
+  return book&&new TextEncoder().encode(JSON.stringify({...ctx.run.modData?.[ID],territory:book})).length<251904;
+}
+function qiLandSite(ctx,id){
+  return id&&ctx.world.slotById.has(id)?tt.core.index.tenNoi(ctx,ctx.run,id)||ctx.world.info(id).ten:id;
+}
+function qiLandName(ctx,key){
+  return key&&tt.core['world/faction'].sectInfo(ctx,key)?.place?.ten||key;
+}
+function qiLandGrade(ctx,slot){return ['–','I','II','III','IV','V'][qiSpringGrade(ctx.world,slot)]}
+function qiHostClan(ctx,slot){
+  if(!slot||!ctx.run?.factionLive||!ctx.world.slotById.has(slot))return;
+  const town=ctx.world.info(slot).diaDanh;
+  if(!['tran','quan_ai','thanh','kinh_do'].includes(town?.loai)||town?.cap==='village')return;
+  const F=tt.core['world/faction'],places=tt.core.index.clansAt(ctx,slot);
+  return places.map(p=>F.sectInfo(ctx,p.id)).filter(f=>f&&f.home===slot&&ctx.run.factionLive[f.slot]&&!f.place.an&&!ctx.run.factionOverlay?.[f.slot]?.hidden)
+    .sort((a,b)=>qiRankGrades[b.tier]-qiRankGrades[a.tier]||a.slot.localeCompare(b.slot))[0];
+}
+function qiHasWrit(ctx,key,foe,slot){
+  return qiLandBook(ctx)?.grants.find(g=>g.key===key&&(g.war||g.foe===foe)&&g.slot===slot&&g.until>ctx.run.nam);
+}
+function qiLandLock(ctx,slot){
+  if(!live||!qiTerritoryOn||!ctx.run||!ctx.run.factionLive)return;
+  const host=qiHostClan(ctx,slot);
+  if(!host)return;
+  const clan=qiTreasuryHead(ctx,'clan'),owner=clan||qiTreasuryHead(ctx,'sect');
+  if(owner&&(host.slot===owner.key||qiHasWrit(ctx,owner.key,host.slot,slot)))return;
+  return owner?'Win a settlement right against '+host.place.ten+' by challenge or war.':
+    'Held by '+host.place.ten+'. Start in a village or an unoccupied town.';
+}
+const qiLandEvents=new Set(['warEnded','warDeclared','manorMoved','sectMoved','holdingChanged','tierAscended','factionFounded']);
+function qiLandEvent(ctx,type,ev){
+  if(!ev||!qiLandEvents.has(type)||ctx.readOnly||ctx.run.ketThuc)return;
+  const r=ctx.run,F=tt.core['world/faction'];
+  const key=ev.key||[ev.to,ev.from].find(k=>r.admin?.[k]?.role==='head');
+  if(!key||(!r.admin?.[key]&&type!=='factionFounded'))return;
+  const row={type,key};
+  for(const k of ['foe','slot','from','to','cause','result','kind','attacker','score'])if(ev[k]!=null)row[k]=ev[k];
+  const rival=ev.foe&&F.sectInfo(ctx,ev.foe);
+  const rivalHome=rival?.home;
+  const court=rivalHome&&qiHostClan(ctx,rivalHome)?.slot===ev.foe?rivalHome:null;
+  const pending=qiLandBook(ctx)?.campaigns?.find(c=>c.key===key&&c.foe===ev.foe);
+  const slot=pending?.slot||court;
+  const grant=type==='warEnded'&&ev.result==='win'&&slot?{key,foe:ev.foe,slot,war:true}:null;
+  if(grant)row.slot=grant.slot;
+  const book=qiLandNext(ctx,row,grant);
+  if(book&&(type==='warDeclared'||type==='warEnded')){
+    book.campaigns=(book.campaigns||[]).filter(c=>c.key!==key);
+    if(type==='warDeclared'&&court)book.campaigns.push({key,foe:ev.foe,slot:court});
+  }
+  if(!qiLandFits(ctx,book))return;
+  (r.modData??={})[ID]={...r.modData?.[ID],territory:book};
+}
+// Household Affairs and Sect Affairs are themselves encounters. The
+// management wait stays open while the player switches admin tabs.
+// Match the game's adminBusy rule without clearing or resuming the ledger.
+function qiTerritoryBusy(r){
+  return !!(r.ketThuc||r.tran||r.realmTrip||(r.active&&r.active.waiting?.kind!=='quan_ly'));
+}
+// Catalogues are limited to revealed, living factions. No opponent is
+// materialized while scrolling or searching.
+function qiLandCatalog(ctx,kind,focus=null,cupOnly=false,visit=null){
+  const own=qiTreasuryHead(ctx,kind);
+  if(!own||!ctx.run.factionLive)return;
+  const {key,st}=own,C=tt.core,F=C['world/faction'],H=C['world/holdings'],r=ctx.run;
+  const me=F.sectInfo(ctx,key),point=me&&ctx.world.slotById.get(me.home);
+  if(!point)return;
+  const book=qiLandBook(ctx),rivals=[],seen=new Set(),courts=new Map();
+  const rights=kind==='clan'||!qiTreasuryHead(ctx,'clan');
+  const branches=new Set(kind==='clan'?H.liveBranches(ctx,key).map(b=>b.slot):[]);
+  const holds=H.holdingsOf(ctx,key),cap=H.holdingCap(ctx,key),pending=(st.claims||[]).map(a=>a.slot);
+  if(visit&&(!focus||cupOnly||qiHoldingRival(ctx,visit)!==focus))return;
+  const onSite=!!visit||focus&&qiOnSiteRival(ctx,focus);
+  const known=qiRivalRows(ctx,key,focus,onSite);
+  const country=cupOnly&&ctx.world.info(me.home).quocGia;
+  for(const v of known){
+    if(cupOnly&&(qiSeriesTier[v.tier]<qiSeriesTier[me.tier]||ctx.world.info(v.home).quocGia!==country))continue;
+    if(v.own||v.key===key||v.fallen!=null||!r.factionLive[v.key]||!qiSeriesTier[v.tier]||r.factionOverlay?.[v.key]?.hidden||
+       H.isOwnFaction(ctx,v.key)||seen.has(v.key)||!['clan','sect','tribe'].includes(v.kind))continue;
+    const f=F.sectInfo(ctx,v.key);
+    if(!f||f.slot!==v.key||f.guild)continue;
+    const cooldown=book?.contests.find(e=>e.key===key&&e.foe===v.key&&e.until>r.nam);
+    let court=false,space=false;
+    if(!visit&&!cupOnly&&rights&&v.kind==='clan'&&f.home!==me.home){
+      if(!courts.has(f.home))courts.set(f.home,qiHostClan(ctx,f.home)?.slot);
+      court=courts.get(f.home)===v.key;
+      if(court)space=!!C['admin/manor_town'].townKind(ctx,f.home)&&(branches.has(f.home)||C['world/faction_new'].townHasRoom(ctx,f.home));
+    }
+    seen.add(v.key);
+    const hiddenCourt=v.kind==='tribe'&&!qiTribalLocationKnown(ctx,f.home);
+    const holdings=cupOnly?[]:H.holdingsOf(ctx,v.key);
+    rivals.push({court,space,key:v.key,kind:v.kind,home:f.home,name:f.place.ten,tier:f.tier,
+      site:hiddenCourt?'Unknown court':qiLandSite(ctx,f.home),grade:cupOnly||hiddenCourt?'':qiLandGrade(ctx,f.home),
+      hold:visit?holdings.filter(id=>id===visit):holdings,
+      cooldown:cooldown?duration(cooldown.until-r.nam):'',dist:Math.hypot(point.x-v.x,point.y-v.y)});
+  }
+  const recent=book?.contests.find(e=>e.key===key&&e.year+1>r.nam);
+  const block=!book?'This chronicle needs a newer version.':qiTerritoryBusy(r)?'Finish the current encounter first.':
+    st.war?'Finish your campaign first.':(onSite&&!st.regent?'':C.index.actBlock(ctx,key,st));
+  const why=block||(recent?'Next competitive match in '+duration(recent.year+1-r.nam)+'.':'');
+  return {key,kind,name:me.place.ten,tier:me.tier,home:me.home,site:qiLandSite(ctx,me.home),grade:qiLandGrade(ctx,me.home),
+    holds,cap,pending,block,why,rivals:rivals.sort((a,b)=>a.dist-b.dist||a.name.localeCompare(b.name)),book,year:r.nam,
+    coins:Math.floor(st.treasury)};
+}
+// Price the exact stake under the challenger's administration. The game
+// supplies the yield and the officer modifier. Never change live ownership
+// for a quote. A one-year inspection/draw is not ten years of production.
+function qiLossPrices(ctx,d,land,settle){
+  const C=tt.core,prices=new Map(),st=ctx.run.admin[d.key];
+  const offer=(id,yearly)=>{
+    const amount=Math.round(yearly*10);
+    if(Number.isSafeInteger(amount)&&amount>0)prices.set(id,{cost:amount,yearly});
+  };
+  if(settle)offer('settle',C['admin/core'].standardUpkeep(ctx,d.key));
+  if(land.length){
+    const changes={...ctx.run.holdingChanges};
+    for(const h of land)changes[h.slot]=d.key;
+    const forecast={...ctx,readOnly:true,readCache:new Map(),sharedCache:new Map(),
+      run:{...ctx.run,holdingChanges:changes}};
+    const base={...st,inspected:{},ownerDraw:{}};
+    for(const row of C['admin/holding'].holdingYields(forecast,d.key,base)){
+      if(land.some(h=>h.slot===row.slot))offer(row.slot,row.amount);
+    }
+  }
+  return prices;
+}
+// NPC factions use prosperity until the game opens a native treasury.
+// Keep exact stones with the recipient and value the increase using the
+// native wealth share of prosperity. Cap this component at a full reserve.
+function qiDefenderAward(ctx,d,foe,amount){
+  const r=ctx.run,account=r.admin?.[foe.key];
+  if(account){
+    if(account===r.admin[d.key]||!Number.isFinite(account.treasury)||account.treasury<0||
+       account.treasury+amount>Number.MAX_SAFE_INTEGER)return;
+    return {account};
+  }
+  const before=d.book.reserves?.[foe.key]??0,after=before+amount;
+  const faction=r.factionLive?.[foe.key];
+  if(!Number.isSafeInteger(before)||before<0||!Number.isSafeInteger(after)||!Number.isFinite(faction?.p))return;
+  const share=stones=>Math.min(100,tt.core['admin/stats'].stonesToPoints(ctx,foe.key,stones))/5;
+  const gain=Math.min(100-faction.p,share(after)-share(before));
+  if(Number.isFinite(gain))return {after,gain:Math.max(0,gain)};
+}
+function qiOpenReserves(handle,hooks){
+  const path='core/admin/succession';
+  if(!hooks.some(h=>h.path===path&&h.names.includes('createAdmin')))return;
+  handle.patch(path,'createAdmin',base=>function(ctx,key){
+    const result=base.apply(this,arguments);
+    if(!live||!qiTerritoryOn||ctx.readOnly||qiTeamCopies.has(ctx))return result;
+    safe('defender reserve',()=>{
+      const r=ctx.run,b=qiLandBook(ctx),due=b?.reserves?.[key];
+      if(!Number.isSafeInteger(due)||due<=0||r.admin?.[key]!==result||
+         !Number.isFinite(result?.treasury)||result.treasury+due>Number.MAX_SAFE_INTEGER)return;
+      const reserves={...b.reserves};
+      delete reserves[key];
+      r.modData[ID].territory={...b,reserves};
+      result.treasury+=due;
+    });
+    return result;
+  });
+}
+
+function qiLandTerms(ctx,d,foe,showCampaign=true){
+  const C=tt.core,H=C['world/holdings'],W=C['admin/war'],st=ctx.run.admin[d.key];
+  const room=d.holds.length+d.pending.length<d.cap,terms=[];
+  const land=foe.hold.map(slot=>({slot,name:H.holdingName(ctx,slot),kind:H.holdingKindName(H.holdingKindAt(ctx,slot)),grade:qiLandGrade(ctx,slot)}));
+  const charter=foe.court&&foe.space;
+  if(charter&&!qiHasWrit(ctx,d.key,foe.key,foe.home))terms.push({stake:'settle',label:'Settle in '+foe.site+' · 10 years'});
+  if(room)for(const h of land)if(!d.pending.includes(h.slot))terms.push({stake:h.slot,label:qiHoldingLabel(h)+' · Spring '+h.grade});
+  if(terms.length){
+    const prices=qiLossPrices(ctx,d,room?land:[],charter);
+    for(const term of terms)Object.assign(term,prices.get(term.stake));
+  }
+  const war=showCampaign?W.warBlock(ctx,d.key,st,foe.key):null;
+  const block=d.block||(ctx.run.admin?.[foe.key]?.war?'This faction is at war.':'');
+  const why=block||(foe.cooldown?'Competitive rematch in '+foe.cooldown+'.':d.why);
+  return {block,why,terms,land,room,charter,war,warPlan:!showCampaign||war?null:W.declareWarPreview(ctx,d.key,st,foe.key)};
+}
+// Pick an affordable full team by maximizing total realm, then stage.
+// The captain is included exactly once. The player is that captain.
+function qiLineup(pool,slots,budget){
+  const best=Array.from({length:slots+1},()=>Array(budget+1));
+  if(!pool[0])return;
+  best[1][0]={score:0,picks:[pool[0]]};
+  for(const unit of pool.slice(1)){
+    for(let n=slots;n>=2;n--)for(let pts=budget;pts>=unit.cost;pts--){
+      const prev=best[n-1][pts-unit.cost];
+      if(!prev)continue;
+      const score=prev.score+unit.realm*100+unit.stage;
+      if(!best[n][pts]||score>best[n][pts].score)best[n][pts]={score,picks:[...prev.picks,unit]};
+    }
+  }
+  return best[slots].filter(Boolean).sort((a,b)=>b.score-a.score)[0]?.picks;
+}
+function qiFighters(copy,key,mine,seen){
+  const F=tt.core['world/faction'],list=[];
+  const add=(id,seat,rank)=>{
+    if(!id||seen.has(id))return;
+    const f=qiTeamFighter(copy,id);
+    if(!f)return;
+    if(id==='player')f.name='You';
+    seen.add(id);
+    list.push({...f,seat,rank,cost:qiCost(f.realm),realmName:tt.core.index.canhGioi(f.realm)?.ten||'Realm '+f.realm});
+  };
+  if(mine)add('player','player','player');
+  if(mine&&!list.length)return [];
+  for(const seat of F.factionMembers(copy,key)){
+    const id=seat.npcId||(seat.virtual&&F.materializeMember(copy,key,seat.seat));
+    add(id,seat.seat,seat.rank);
+  }
+  const first=list.findIndex(f=>f.rank===(mine?'player':'leader'));
+  const leader=first<0?null:list.splice(first,1)[0];
+  list.sort((a,b)=>b.realm-a.realm||b.stage-a.stage||a.id.localeCompare(b.id));
+  if(leader)list.unshift(leader);
+  if(list.length)list[0].cost=0;
+  return list;
+}
+function qiMakeDraw(ctx,d,foe){
+  const copy=qiTeamSandbox(ctx);
+  if(!copy)return {why:'The game could not create a safe practice arena.'};
+  const seen=new Set(),pool=qiFighters(copy,d.key,true,seen),away=qiFighters(copy,foe.key,false,seen);
+  for(let i=Math.min(qiSeriesTier[d.tier],qiSeriesTier[foe.tier]);i>0;i--){
+    const [slots,budget]=qiSeriesSizes[i],team=qiLineup(pool,slots,budget),other=qiLineup(away,slots,budget);
+    if(team&&other)return {copy,pool,team,other,slots,budget};
+  }
+  return {why:away.length<3?'This rival has fewer than three eligible cultivators.':
+    pool.length<3?'Your faction needs three eligible cultivators.':'No full lineup fits a shared points limit.'};
+}
+function qiDrawValid(a){
+  const {team,other,pool,budget,slots}=a;
+  return team[0]===pool[0]&&team.every(f=>pool.includes(f))&&
+    new Set([...team,...other].map(f=>f.id)).size===2*slots&&[team,other].every(side=>
+      side.length===slots&&side[0].cost===0&&side.reduce((sum,f)=>sum+f.cost,0)<=budget);
+}
+// A single in-memory receipt is valid only while the originating dialog
+// commits its finished simulation. Never trust a submitted winner or price.
+function qiRecordMatch(ctx,h,t){
+  if(!t||!qiTerritoryOn||!live||ctx.readOnly||!qiDrawValid(t.draw))return 'The lineup changed.';
+  // A native military preview in a writable action can advance dormant
+  // NPCs (including attempted breakthroughs). Revalidate in isolation and
+  // never request a campaign preview when settling a nonlethal contest.
+  const view=qiTeamSandbox(ctx);
+  if(!view)return 'Could not check the current standings safely.';
+  view.readOnly=true;
+  if(t.visit&&t.stake!=='friendly'&&t.stake!==t.visit)return 'Only the holding you are visiting can be challenged here.';
+  const d=qiLandCatalog(view,t.kind,t.stake==='cup'?null:t.foe,t.stake==='cup',t.visit),foe=d?.rivals.find(x=>x.key===t.foe);
+  if(!foe||t.key!==d.key||t.home!==foe.home||t.year!==d.year||t.life!==ctx.run.kiep||t.seed!==ctx.run.seed||
+      t.world!==ctx.world.id||t.seq!==d.book?.sequence)return 'The world changed. Reopen the challenge.';
+  const terms=qiLandTerms(view,d,foe,false),stake=t.stake;
+  const reason=stake==='friendly'?terms.block:terms.why;
+  if(reason)return reason;
+  const isCup=stake==='cup',cup=isCup&&qiRegionalCup(view,d);
+  if(isCup&&(!cup?.rivals?.some(r=>r.key===foe.key)||cup.item!==t.prize))return 'The regional contest has changed.';
+  const competitive=!isCup&&stake!=='friendly';
+  const cost=competitive?terms.terms.find(c=>c.stake===stake)?.cost:0;
+  if(!Number.isSafeInteger(cost)||t.bond!==cost||(competitive&&(!(cost>0)||!(d.coins>=cost))))
+    return 'The stake or defeat cost changed. Reopen the challenge.';
+  const won=t.wins>t.draw.slots/2,H=tt.core['world/holdings'];
+  const grant=won&&stake==='settle'?{key:d.key,foe:foe.key,slot:foe.home}:null;
+  const row={type:'match',key:d.key,foe:foe.key,home:foe.home,stake,wins:t.wins,losses:t.draw.slots-t.wins,
+    paid:won?0:cost,...(isCup&&won?{prize:cup.item}:{})};
+  const award=row.paid?qiDefenderAward(ctx,d,foe,row.paid):null;
+  if(row.paid&&!award)return 'The defending treasury is unavailable.';
+  const next=qiLandNext(ctx,row,grant);
+  if(award?.after)next.reserves={...next.reserves,[foe.key]:award.after};
+  if(!qiLandFits(ctx,next))return 'The save has no room for a new tournament record.';
+  if(isCup&&won){
+    const qty=h.countItem(cup.item);
+    h.apply({add_item:{id:cup.item,so:1}});
+    if(h.countItem(cup.item)!==qty+1)h.refuse('Make space in your pouch and try again.');
+  }
+  if(!isCup&&won&&stake!=='friendly'&&stake!=='settle'){
+    if(H.holdingOwner(ctx,stake)!==foe.key||!H.setHoldingOwner(ctx,stake,d.key,'player'))return 'This land has changed hands.';
+  }
+  if(award){
+    ctx.run.admin[d.key].treasury-=row.paid;
+    if(award.account)award.account.treasury+=row.paid;
+    else if(award.gain>0)tt.core['world/faction_life'].bumpProsperity(ctx,foe.key,award.gain);
+  }
+  // A transfer may also have emitted a holdingChanged event during this action.
+  h.setData({...h.data(),territory:award?next:qiLandNext(ctx,row,grant)});
+  h.log(d.name+' '+row.wins+' – '+row.losses+' '+foe.name+' · '+t.outcome);
+  return '';
+}
+function qiSetupTerritory(handle){
+  if(handle.options?.territory!==true)return;
+  const hooks=handle.patchable();
+  const need=[['core/kernel/modHooks','emitModEvent'],['core/admin/manor','manorBlock'],['core/admin/move_manor','moveBlock']];
+  if(!need.every(([p,n])=>hooks.some(h=>h.path===p&&h.names.includes(n))))return;
+  handle.addAction('settle_series',(ctx,arg,h)=>{
+    const ticket=qiResultTicket;
+    qiResultTicket=null;
+    qiResultMessage=qiRecordMatch(ctx,h,ticket);
+    if(qiResultMessage)h.refuse(qiResultMessage);
+    return 'khong_tick';
+  });
+  handle.patch('core/kernel/modHooks','emitModEvent',base=>function(ctx,event,data){
+    const res=base.apply(this,arguments);
+    if(live&&qiTerritoryOn&&ctx.run&&!ctx.readOnly&&qiLandEvents.has(event))
+      safe('territorial record',()=>qiLandEvent(ctx,event,typeof data==='function'?data():data));
+    return res;
+  });
+  for(const [p,n] of need.slice(1))handle.patch(p,n,base=>function(ctx,town=ctx.run.viTri){
+    const reason=base.apply(this,arguments);
+    return reason||safe('settlement rights',()=>qiLandLock(ctx,town));
+  });
+  qiTerritoryOn=true;
+  qiOpenReserves(handle,hooks);
+}
+
+// A visit permits a match with exactly the manor currently open. It
+// confers no authority over other factions, campaigns, or the regional cup.
+// The game's known-faction list contains only clans and sects. Its
+// Diplomacy list also knows which awakened tribes the player can contact.
+function qiOpponent(ctx,key){
+  const C=tt.core,r=ctx.run;
+  if(!key||!r.factionLive?.[key]||r.factionOverlay?.[key]?.hidden||
+     C['world/holdings'].isOwnFaction(ctx,key)||C['world/faction_state'].isFallen(r,key))return;
+  const f=C['world/faction'].sectInfo(ctx,key);
+  if(!f||f.guild||f.slot!==key||!Object.hasOwn(qiSeriesTier,f.tier)||!ctx.world.hasSlot(f.home))return;
+  // A tribe reports clan=true internally. It has a court, never a manor.
+  const kind=r.factionOverlay?.[key]?.kind==='tribe'?'tribe':f.clan?'clan':'sect';
+  if((kind==='tribe')!==(f.tier==='toc'))return;
+  const p=ctx.world.slot(f.home);
+  return {key,kind,home:f.home,tier:f.tier,x:p.x,y:p.y};
+}
+function qiRivalRows(ctx,own,focus,onSite){
+  const C=tt.core;
+  if(onSite){
+    const target=qiOpponent(ctx,focus);
+    return target?[target]:[];
+  }
+  const tribe=focus&&ctx.run.factionOverlay?.[focus]?.kind==='tribe';
+  if(focus&&!tribe)return C['world/known_factions'].knownFactions(ctx).filter(f=>f.key===focus);
+  const rows=focus?[]:[...C['world/known_factions'].knownFactions(ctx)];
+  for(const {key} of C['admin/war'].nearbyFactions(ctx,own)){
+    if((focus&&key!==focus)||ctx.run.factionOverlay?.[key]?.kind!=='tribe')continue;
+    const rival=qiOpponent(ctx,key);
+    if(rival)rows.push(rival);
+  }
+  return rows;
+}
+function qiHoldingLabel(h){
+  return h.name.startsWith(h.kind+' ')?h.name:h.name+' · '+h.kind;
+}
+function qiTribalLocationKnown(ctx,id){
+  const C=tt.core;
+  return ctx.world.haven(id)?C['world/haven'].havenKnownTo(ctx,id):C['world/fog'].isSlotRevealed(ctx,id);
+}
+function qiTribeSites(ctx,f){
+  const C=tt.core,world=ctx.world;
+  const rows=[];
+  for(const id of [f.home,...C['world/tribe_war'].tribeCamps(ctx,f.key)]){
+    if(!world.hasSlot(id)||!qiTribalLocationKnown(ctx,id))continue;
+    rows.push({id,name:qiLandSite(ctx,id),grade:qiLandGrade(ctx,id),type:id===f.home?'Tribal court':'Camp'});
+  }
+  return rows;
+}
+// A visit only provides authority at this exact occupied holding. Resolve
+// ownership from the game each time, including in the isolated commit check.
+function qiHoldingRival(ctx,slot){
+  const H=tt.core['world/holdings'],r=ctx.run;
+  if(!live||!qiTerritoryOn||!slot||r.viTri!==slot||r.active||r.subPlace||qiTerritoryBusy(r)||
+      !r.factionLive||!ctx.world.hasSlot(slot)||!H.holdingKindAt(ctx,slot))return;
+  return qiOpponent(ctx,H.holdingOwner(ctx,slot))?.key;
+}
+function qiCanVisitHolding(slot){
+  return !!(live&&qiTerritoryOn&&read(ctx=>qiHoldingRival(ctx,slot)&&qiChallengeKinds(ctx).length));
+}
+function qiOpenHoldingChallenge(slot){
+  safe('holding challenge',()=>{
+    const route=read(ctx=>{
+      const key=qiHoldingRival(ctx,slot);
+      return key&&{source:'holding',slot,key,available:qiChallengeKinds(ctx)};
+    });
+    if(route?.available.length)qiOpenLand(route.available[0],route);
+  });
+}
+
+// The place panel formats ownership as a translated Scenery status, separate
+// from numbered activities. Keep that line above the activities even when
+// Scenery folds or the description scrolls on small phones.
+function qiSetupHoldingChallenge(handle){
+  const path='hud/RunPanels',R=tt.React;
+  if(!qiTerritoryOn||!handle.patchable(path).some(p=>p.path===path&&p.names.includes('PlaceList')))return;
+  handle.patch(path,'PlaceList',base=>function(props){
+    const panel=base.apply(this,arguments),view=props.view,slot=view?.slot;
+    if(!live||!slot||view.closed||props.run?.viTri!==slot||!view.trangThai?.length)return panel;
+    return safe('holding challenge',()=>{
+      const name=tt.game.holdingLine(slot);
+      const line=name&&view.trangThai.find(s=>s===name||s===name+'.');
+      if(!line||!qiCanVisitHolding(slot))return panel;
+      const columns=panel.props.children,head=columns.find(el=>el?.props?.className==='hud-noi-trai');
+      const parts=head?.props.children;
+      if(!Array.isArray(parts))return panel;
+      const scene=parts.find(el=>el?.props?.className==='hud-noi-ta');
+      const row=text=>R.createElement('div',{key:line,className:'hud-phu',
+          style:{display:'flex',alignItems:'center',gap:8,minWidth:0,flexShrink:0}},
+        R.createElement('span',{style:{minWidth:0,overflowWrap:'anywhere',textWrap:'balance'}},text),
+        R.createElement('button',{type:'button',className:'qi-holding-challenge',
+          style:{flex:'none',minHeight:32,color:'var(--chu-do)'},onClick:()=>qiOpenHoldingChallenge(slot)},'Challenge'));
+      let text;
+      const next=parts.map(el=>{
+        if(!scene||el!==scene)return el;
+        const children=scene.props.children.map(child=>!Array.isArray(child)?child:
+          child.filter(item=>{
+            const rich=item?.props?.children;
+            if(rich?.props?.text!==line)return true;
+            text=rich;
+            return false;
+          }));
+        return R.cloneElement(scene,{children});
+      });
+      if(scene&&!text)return panel;
+      next.push(row(text||line));
+      return R.cloneElement(panel,{children:columns.map(el=>el===head?R.cloneElement(head,{children:next}):el)});
+    },panel);
+  });
+}
+
+function qiOnSiteRival(ctx,key){
+  const r=ctx.run,place=r.subPlace;
+  if(!key||place?.kind!=='manor'||place.faction!==key||qiTerritoryBusy(r))return false;
+  const info=tt.core['world/faction'].sectInfo(ctx,key);
+  return !!info&&!info.guild&&info.slot===key&&info.home===r.viTri&&
+    ['hao_toc','tieu_gia_toc','gia_toc','the_gia'].includes(info.tier);
+}
+function qiChallengeKinds(ctx){
+  return ['clan','sect'].filter(kind=>qiTreasuryHead(ctx,kind));
+}
+// Called on a render path. Do not build a regional catalogue per card.
+function qiCanChallenge(kind,foe){
+  if(!live||!qiTerritoryOn||!foe)return false;
+  return !!read(ctx=>{
+    if(!qiOpponent(ctx,foe))return false;
+    return kind?!!qiTreasuryHead(ctx,kind):qiOnSiteRival(ctx,foe)&&qiChallengeKinds(ctx).length>0;
+  });
+}
+function qiOpenChallenge(kind,key,source){
+  safe('challenge',()=>{
+    if(!qiCanChallenge(kind,key))return;
+    const available=kind?[kind]:read(qiChallengeKinds);
+    if(!available?.length)return;
+    qiOpenLand(available[0],{source,key,available});
+  });
+}
+// Use the same overlapping-circle rule as the game map. A sect's
+// influence does not convey ownership of individual clan manors.
+function qiRivalSites(ctx,f){
+  if(f.kind==='tribe')return qiTribeSites(ctx,f);
+  const C=tt.core,H=C['world/holdings'],slots=new Set(),rows=[];
+  const add=(id,type)=>{
+    if(slots.has(id)||!ctx.world.slotById.has(id))return;
+    if(id!==f.home&&!C['world/fog']?.isSlotRevealed?.(ctx,id))return;
+    slots.add(id);
+    rows.push({id,type,name:qiLandSite(ctx,id),grade:qiLandGrade(ctx,id)});
+  };
+  add(f.home,f.kind==='clan'?'Manor':'Headquarters');
+  for(const b of H.liveBranches(ctx,f.key))add(b.slot,'Branch');
+  if(f.kind==='sect'){
+    const zones=C['world/territory_view']?.territoryZones?.(ctx)||[],z=zones.find(t=>t.key===f.key);
+    if(z)for(const slot of C['admin/standing']?.domainTowns?.(ctx,f.key,{kind:f.kind})||[]){
+      const p=ctx.world.slotById.get(slot);
+      if(!p)continue;
+      const d=Math.hypot(p.x-z.x,p.y-z.y);
+      if(d>z.radius||zones.some(o=>{
+        if(o===z)return false;
+        const dist=Math.hypot(p.x-o.x,p.y-o.y);
+        return dist<=o.radius&&dist<d;
+      }))continue;
+      add(slot,'Influence');
+    }
+  }
+  return rows;
+}
+// Filter on location, authority and time before doing the regional search.
+// This code runs on place renders and never creates NPCs or writes a save.
+function qiCupAtPlace(ctx,kind){
+  const r=ctx.run;
+  if(!live||!qiTerritoryOn||!r?.factionLive||r.active||r.tran||r.realmTrip||r.ketThuc)return;
+  const own=qiTreasuryHead(ctx,kind);
+  if(!own||own.st.war||tt.core.index.actBlock(ctx,own.key,own.st))return;
+  const book=qiLandBook(ctx);
+  if(!book||book.cupUntil>r.nam||book.contests.some(e=>e.key===own.key&&e.year+1>r.nam))return;
+  const d=qiLandCatalog(ctx,kind,null,true);
+  if(!d||d.why)return;
+  const cup=qiRegionalCup(ctx,d);
+  if(cup?.rivals?.length)return {d,cup};
+}
+function qiCupsAtPlace(ctx){
+  return ['clan','sect'].map(kind=>qiCupAtPlace(ctx,kind)).filter(Boolean);
+}
+function qiSetupCupRow(handle){
+  if(!qiTerritoryOn||!handle.addPlaceRow)return;
+  handle.addPlaceRow((ctx,place)=>{
+    if(place.closed||ctx.run?.viTri!==place.slot)return;
+    return safe('regional fixture',()=>{
+      const events=qiCupsAtPlace(ctx);
+      if(!events.length)return;
+      const {d,cup}=events[0];
+      const note=events.length>1?'Choose your clan or sect':d.name+' · '+cup.name;
+      return [{key:'regional_cup',label:'Regional Cup',icon:'award',note,
+        action:'regional_cup',args:{slot:place.slot,key:d.key,kind:d.kind}}];
+    });
+  });
+  handle.addAction('regional_cup',(ctx,args)=>{
+    const r=ctx.run,kind=args?.kind,slot=args?.slot;
+    if(!ctx.readOnly&&slot&&slot===r?.viTri&&['clan','sect'].includes(kind)&&!qiTerritoryBusy(r)&&!r.active){
+      // Open against the committed game state. Keep the caller's place open.
+      const key=args.key,life=r.kiep,seed=r.seed;
+      queueMicrotask(()=>safe('regional cup',()=>{
+        const entries=read(c=>c.run.kiep===life&&c.run.seed===seed&&c.run.viTri===slot&&qiCupsAtPlace(c));
+        if(!entries||!entries.some(e=>e.d.kind===kind&&e.d.key===key))return;
+        const keys=Object.fromEntries(entries.map(({d})=>[d.kind,d.key]));
+        qiOpenLand(kind,{source:'cup',slot,keys,available:Object.keys(keys)});
+      }));
+    }
+    return 'khong_tick';
+  });
+}
+
+// Native ManorScreen binds digits to the original actions in render order.
+// Insert the corresponding shortcut as well, so a challenge can never count
+// as "Storm Manor". Leave the real actions and the manor view untouched.
+function qiSetupManorChallenge(handle){
+  if(!qiTerritoryOn)return;
+  const R=tt.React,screen='hud/manor/ManorScreen',keys='hud/useNumberKeys';
+  const has=(p,n)=>handle.patchable(p).some(row=>row.path===p&&row.names.includes(n));
+  if(!has(screen,'ManorScreen')||!has(keys,'useNumberKeys'))return;
+  let binding;
+  handle.patch(keys,'useNumberKeys',base=>function(actions){
+    if(!binding||actions.length!==binding.count)return base.apply(this,arguments);
+    const copy=actions.slice();
+    binding.keys=copy;
+    return base.call(this,copy);
+  });
+  handle.patch(screen,'ManorScreen',base=>function(props){
+    const v=props.view,foe=v?.faction;
+    const at=live&&foe&&!v.guild&&!v.court&&!v.tribe?v.actions?.findIndex(a=>a.kind==='siege'):-1;
+    if(!(at>=0)||!safe('manor eligibility',()=>qiCanChallenge(null,foe)))return base.apply(this,arguments);
+    const prev=binding,entry={count:v.actions.length};
+    let tree;
+    try{binding=entry;tree=base.apply(this,arguments)}
+    finally{binding=prev}
+    if(!entry.keys)return tree;
+    return safe('manor challenge row',()=>{
+      const open=()=>qiOpenChallenge(null,foe,'manor');
+      let added=false;
+      function insert(el){
+        if(added||!el)return el;
+        if(Array.isArray(el)){
+          const children=el.map(insert);
+          return added?children:el;
+        }
+        if(!R.isValidElement(el))return el;
+        const children=el.props.children;
+        if(el.type==='ol'&&Array.isArray(children)&&children.length===entry.count&&children[at]?.key===v.actions[at].id){
+          const storm=children[at].props.children;
+          if(storm?.type!=='button')return el;
+          const icon=storm.props.children?.[0];
+          const row=R.createElement('li',{key:'qi-challenge'},R.createElement('button',{type:'button',onClick:open},
+            R.isValidElement(icon)?R.cloneElement(icon,{name:'diplomacy'}):null,' ',
+            R.createElement('span',{className:'hud-noi-viec'},'Challenge')));
+          const next=children.slice();
+          next.splice(at,0,row);
+          added=true;
+          return R.cloneElement(el,{children:next});
+        }
+        const next=insert(children);
+        return added?R.cloneElement(el,{children:next}):el;
+      }
+      const next=insert(tree);
+      if(added)entry.keys.splice(at,0,open);
+      return next;
+    },tree);
+  });
+}
+
+// Diplomacy's nearby-faction card owns its buttons. Resolve the acting
+// faction from the displayed tab, including switches inside either ledger.
+function qiSetupChallengeCards(handle){
+  const path='hud/screens/admin/AdminDiplomacy';
+  if(!qiTerritoryOn||!handle.patchable('hud/').some(p=>p.path===path&&p.names.includes('NearbyLine')))return;
+  handle.patch(path,'NearbyLine',base=>function(props,...rest){
+    const card=base.call(this,props,...rest),n=props?.n;
+    if(!live||!card||!n?.key||props.clan==='tribe'||!Object.hasOwn(qiSeriesTier,n.tier))return card;
+    return safe('diplomacy challenge',()=>{
+      const kind=props.clan?'clan':'sect';
+      const columns=card.props.children;
+      const bar=Array.isArray(columns)&&columns.find(c=>c?.props?.className?.split(' ').includes('dg-nut-hang'));
+      if(!bar||!qiCanChallenge(kind,n.key))return card;
+      // A blocked declaration (e.g. in-laws) need not prohibit a challenge.
+      // The common menu rechecks place, cooldown, roster and treasury.
+      const R=tt.React,Gate=tt.src['hud/screens/admin/DiplomacyDialogs']?.GateButton;
+      const opts={key:'qi-challenge',className:'nut-nho qi-challenge',onClick:()=>qiOpenChallenge(kind,n.key,'diplomacy')};
+      const action=Gate?R.createElement(Gate,{...opts,icon:'award'},'Challenge'):
+        R.createElement('button',{...opts,type:'button'},'Challenge');
+      const next=R.cloneElement(bar,{},bar.props.children,action);
+      return R.cloneElement(card,{},...columns.map(c=>c===bar?next:c));
+    },card);
+  });
+}
+
+function qiTerritoryReady(handle){
+  if(!qiTerritoryOn)return;
+  handle.ui.addPanel({id:'territory',title:'Faction records',mount:root=>{
+    let count=0;
+    for(const kind of ['clan','sect']){
+      const name=read(ctx=>{const x=qiTreasuryHead(ctx,kind);return x&&qiLandName(ctx,x.key)});
+      if(name){count++;qiButton(root,name,()=>qiOpenLand(kind))}
+    }
+    if(!count)qiNode(root,'p','','Lead a clan or sect in a Living World to hold tournaments.');
+  }});
+  mod.log?.('Territorial challenges enabled');
+}
+const qiLandStyle=`
+dialog.qi-popup.qi-land{padding:10px 13px 14px;display:flex;flex-direction:column;overflow:hidden;height:min(740px,91dvh);width:min(448px,calc(100vw - 16px))}
+.qi-land>.qi-popup-head{flex:none;border-bottom:1px solid #ae987c77;margin:0 0 6px}
+.qi-land>.qi-popup-head+div,.qi-land .qt-body{display:flex;flex-direction:column;min-height:0;flex:1}
+.qi-land .qt-body{font:inherit;font-size:calc(14.5px * var(--co-chu,1));line-height:1.36;color:#342f23;overflow-wrap:anywhere}
+.qi-land .qt-list{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px}
+.qi-land .qt-line,.qi-land button.qt-line{display:flex;align-items:center;justify-content:space-between;gap:7px;text-align:left;width:100%;border:0;border-bottom:1px solid #a18d6b6b;background:none;padding:8px 2px;line-height:1.32}
+.qi-land .qt-line>span:first-child{min-width:0;flex:1}
+.qi-land .qt-line>span:last-child{font-variant-numeric:tabular-nums;text-align:right;color:#266553;max-width:40%}
+.qi-land .qt-line b,.qi-land .qt-heading{color:#77201a;font-weight:700}
+.qi-land .qt-heading{padding:9px 0 3px;font-size:1.07em}
+.qi-land .qt-note,.qi-land .qt-sub{font-size:.92em;color:#645b48;display:block}
+.qi-land .qt-note{padding:5px 0}
+.qi-land .qt-line span.qt-price{max-width:none;color:#80291f;text-align:left;margin-top:3px;font-variant-numeric:tabular-nums}
+.qi-land .qt-bad{color:#8b2c1c;background:#b68f5c19;padding:6px 5px;font-size:.94em}
+.qi-land .qt-good{padding:6px 1px;color:#165e49;font-weight:600}
+.qi-land .qt-nav{display:flex;gap:4px;padding:4px 0;align-items:stretch}
+.qi-land .qt-nav>*{flex:1;min-width:0}
+.qi-land .qt-nav.qt-filters{flex-wrap:wrap}
+.qi-land .qt-nav.qt-filters>*{flex:1 1 28%}
+.qi-land .qt-body button,.qi-land .qt-input{font:inherit;color:inherit;white-space:normal;cursor:pointer;min-height:40px;box-sizing:border-box;touch-action:manipulation}
+.qi-land .qt-body :is(.qt-btn,.qt-input){background:#fff9eac2;border:1px solid #9b8c72;padding:5px 6px;width:100%}
+.qi-land .qt-body .qt-input{cursor:text;min-height:40px;font-size:16px;margin:4px 0}
+.qi-land .qt-body .qt-btn[aria-pressed=true],.qi-land .qt-body .qt-run{color:#fff8e9;background:#84261f;border:1px solid #66211b;font-weight:bold}
+.qi-land .qt-line[aria-pressed=true],.qi-land button.qt-line:hover{background:#21674f10}
+.qi-land .qt-body button:disabled{opacity:.57;cursor:default}
+.qi-land .qt-badge{text-align:center;font-size:.93em;color:#70462e;padding:5px 0;border-top:1px solid #a18d6b6b}
+.qi-land .qt-body button:focus-visible{outline:2px solid #255d48;outline-offset:-2px}
+@media(max-width:355px){.qi-land .qt-nav .qt-btn{font-size:.92em;padding-inline:3px}.qi-land .qt-body{font-size:calc(13.5px * var(--co-chu,1))}}
+@media(max-height:490px){dialog.qi-popup.qi-land{height:96dvh;max-height:96dvh;padding-block:6px}.qi-land .qt-body button{min-height:34px}.qi-land .qt-nav{padding:1px 0}.qi-land .qt-body .qt-badge{padding:2px 0}}
+`;
+function qiOpenLand(kind,route=null){
+  const fromCup=route?.source==='cup',visit=route?.source==='holding'?route.slot:null;
+  const title=fromCup?'Regional Cup':route?'Challenge':'Faction records';
+  safe('challenge window',()=>qiModal(title,(host,dialog)=>{
+    dialog.classList.add('qi-land');
+    qiNode(host,'style','',qiLandStyle);
+    const root=qiNode(host,'section','qt-body');
+    const el=(p,cls,t)=>qiNode(p,'div','qt-'+cls,t);
+    const button=(p,name,fn,active)=>{const b=qiButton(p,name,fn,'qt-btn');if(active!=null)b.setAttribute('aria-pressed',String(active));return b};
+    const line=(p,name,note,value,fn)=>{
+      const row=fn?qiButton(p,'',fn,'qt-line'):el(p,'line');
+      const a=qiNode(row,'span');
+      qiNode(a,'b','',name);
+      if(note)qiNode(a,'span','qt-sub',note);
+      qiNode(row,'span','',value);
+      return row;
+    };
+    const sleep=()=>new Promise(resolve=>setTimeout(resolve,45));
+    const scroll=()=>el(root,'list');
+    const coins=n=>Number(n).toLocaleString('en-US');
+    const incomeText=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
+    const tier=id=>qiRankName(tt.core.index.tierName(id)||'');
+    const head=()=>el(root,'good',d.name+' · Spring '+d.grade);
+    let d,q='',filter='All',tab='Rivals',savedOffset=0,savedLimit=30,busy=false;
+    function sides(){
+      if(route?.available?.length>1){
+        const nav=el(root,'nav');
+        for(const side of route.available){
+          const name=read(ctx=>{const owner=qiTreasuryHead(ctx,side);return owner&&qiLandName(ctx,owner.key)});
+          if(name)button(nav,name,()=>{kind=side;landing()},kind===side);
+        }
+      }
+    }
+    function landing(){
+      if(!route)return main('Holdings');
+      if(fromCup){
+        const event=read(ctx=>ctx.run.viTri===route.slot&&qiCupAtPlace(ctx,kind));
+        if(!event||event.d.key!==route.keys[kind])return retry('The Regional Cup is no longer available here.');
+        d=event.d;return regional(event.cup);
+      }
+      if(!qiCanChallenge(route.source==='manor'?null:kind,route.key))return retry('This challenge is no longer available.');
+      d=read(ctx=>qiLandCatalog(ctx,kind,route.key,false,visit));
+      const rival=d?.rivals.find(v=>v.key===route.key);
+      if(!rival)return retry('This faction is no longer available.');
+      return detail(rival);
+    }
+    const retry=msg=>{busy=false;root.replaceChildren();el(root,'bad',msg);
+      if(route)button(root,'Close',()=>dialog.close());else button(root,'Back to records',()=>main())};
+    function main(which=tab){
+      tab=which;root.replaceChildren();
+      d=read(ctx=>qiLandCatalog(ctx,kind));
+      if(!d){el(root,'note','Lead a clan or sect in a Living World to see its records.');return}
+      head();
+      if(!qiSpringsOn)el(root,'note','Site grades shown. Cultivation bonuses are off.');
+      const nav=el(root,'nav');
+      for(const label of ['Rivals','Holdings','Chronicle'])button(nav,label,()=>main(label),tab===label);
+      if(tab==='Rivals')return rivals();
+      const list=scroll();
+      read(ctx=>{
+        const H=tt.core['world/holdings'];
+        const account=slot=>H.holdingName(ctx,slot);
+        const loc=id=>qiLandSite(ctx,id);
+        const who=id=>qiLandName(ctx,id);
+        const detail=slot=>H.holdingKindName(H.holdingKindAt(ctx,slot))+' · Spring '+qiLandGrade(ctx,slot);
+        if(tab==='Holdings'){
+          el(list,'heading',d.site+' · '+tier(d.tier));
+          el(list,'note','Held '+d.holds.length+' / '+d.cap+' · Pending '+d.pending.length+' · Treasury '+coins(d.coins));
+          const income=tt.core['admin/holding'].holdingYields(ctx,d.key,ctx.run.admin[d.key]);
+          for(const slot of d.holds){
+            const yieldLine=income.find(i=>i.slot===slot);
+            line(list,account(slot),detail(slot),yieldLine?coins(yieldLine.amount)+' / yr':'Held');
+          }
+          for(const slot of d.pending)line(list,account(slot),detail(slot),'Pending');
+          el(list,'heading','Vacant land in reach');
+          const free=H.claimTargets(ctx,d.key,d.pending);
+          if(!free.length)el(list,'note','No vacant holdings near your seat or branches.');
+          else{
+            const why=tt.core['admin/holding'].claimBlock(ctx,d.key,ctx.run.admin[d.key],free[0].slot);
+            el(list,why?'bad':'note',why||'Use the ordinary claim action in administration.');
+            for(const h of free)line(list,account(h.slot),detail(h.slot),'Vacant');
+          }
+          el(list,'heading','Settlement rights');
+          const grants=d.book?.grants.filter(g=>g.key===d.key&&g.until>d.year)||[];
+          for(const g of grants){
+            const valid=g.war||qiHostClan(ctx,g.slot)?.slot===g.foe;
+            line(list,loc(g.slot),(g.war?'War · ':'Tournament · ')+who(g.foe),valid?duration(g.until-d.year)+' left':'Ruler changed');
+          }
+          if(!grants.length)el(list,'note','Win against the ruling clan of an occupied town by tournament or war. Villages need no victory.');
+          el(list,'note','Visit the town and use the normal manor action. A tournament right depends on the ruling clan. A war victory opens the town even if the ruler changes. Moving costs, capacity and other restrictions still apply.');
+        }else{
+          el(list,'heading','Year '+Math.floor(d.year)+' · Life '+ctx.run.kiep);
+          const rows=d.book?.history.filter(e=>e.key===d.key||e.type==='holdingChanged'&&[e.from,e.to].includes(d.key))||[];
+          el(list,'note','Recent events in this life. This record does not carry your rank or belongings into a new incarnation.');
+          if(!rows.length)el(list,'note','Your next tournament, campaign or land change will appear here.');
+          for(const e of rows){
+            let label,description;
+            if(e.type==='match'){
+              label=who(e.foe)+' · '+e.wins+'–'+e.losses;
+              description=e.stake==='cup'?'Regional cup':e.stake==='friendly'?'Friendly':e.paid?'Lost '+coins(e.paid)+' stones':e.stake==='settle'?'Settlement right · '+loc(e.home):'Won '+account(e.stake);
+              if(e.stake==='cup')description=e.prize?'Cup · Won '+(ctx.content.items.get(e.prize)?.ten||e.prize):'Regional cup · Defeat';
+            }else if(e.type==='holdingChanged'){
+              label=account(e.slot);description=e.to===d.key?'Gained':'Lost';
+            }else if(e.type==='tierAscended'){
+              label='Promotion';description=tier(e.from)+' → '+tier(e.to);
+            }else if(e.type==='factionFounded'){
+              label='Founded';description=who(e.key);
+            }else if(e.foe){
+              label=who(e.foe);description=e.type==='warDeclared'?'Campaign began':({win:'Victory',lose:'Defeat',peace:'Peace'}[e.result]||'Campaign ended')+(e.slot?' · '+loc(e.slot):'');
+            }else{label='Headquarters moved';description=loc(e.from)+' → '+loc(e.to)}
+            line(list,label,description,Math.floor(e.year));
+          }
+        }
+      });
+    }
+    function rivals(){
+      const input=qiNode(root,'input','qt-input');input.type='search';input.placeholder='Find a faction or town';input.setAttribute('aria-label',input.placeholder);input.value=q;
+      const bar=el(root,'nav'),buttons=[];
+      bar.classList.add('qt-filters');
+      for(const option of ['All','Clans','Sects',...(d.rivals.some(f=>f.kind==='tribe')?['Tribes']:[]),'Land',...(d.rivals.some(f=>f.court)?['Settle']:[])])buttons.push(button(bar,option,()=>{filter=option;refresh()},option===filter));
+      const list=scroll();
+      function fill(){
+        const match=qiNorm(q.trim());
+        const rows=d.rivals.filter(f=>(filter==='All'||(filter==='Settle'?f.space:filter==='Land'?f.hold.length:filter==='Clans'?f.kind==='clan':filter==='Tribes'?f.kind==='tribe':f.kind==='sect'))&&(!match||qiNorm(f.name+' '+f.site).includes(match)));
+        list.replaceChildren();
+        if(d.why)el(list,'bad',d.why);
+        el(list,'note',rows.length+' known rivals · nearest first');
+        let pos=0;
+        const more=()=>{
+          const end=Math.min(savedLimit,rows.length);
+          for(const f of rows.slice(pos,end)){
+            line(list,f.name,f.site+(f.grade&&f.grade!=='–'?' · Spring '+f.grade:''),f.cooldown||f.hold.length+' held  ›',()=>{
+              savedOffset=list.scrollTop;detail(f);
+            });
+          }
+          pos=end;
+          if(pos<rows.length){const btn=button(list,'Show more · '+(rows.length-pos),()=>{btn.remove();savedLimit+=40;more()})}
+        };
+        more();list.scrollTop=savedOffset;
+      }
+      function refresh(){
+        savedOffset=0;savedLimit=30;
+        for(const b of buttons)b.setAttribute('aria-pressed',String(filter===b.textContent));
+        fill();
+      }
+      input.oninput=()=>{q=input.value;refresh()};fill();
+    }
+    function regional(cup){
+      root.replaceChildren();
+      sides();
+      const list=scroll();
+      el(list,'heading',route.available?.length>1?'Prize · '+cup.name:d.name+' · '+cup.name);
+      el(list,'note','Win one material. Your clan and sect share one entry every five years. This uses your competitive match for the year.');
+      if(d.why)el(list,'bad',d.why);
+      for(const r of cup.rivals){
+        const b=line(list,r.name,r.site+' · '+tier(r.tier),'Lineup  ›',()=>select(r,'cup',cup.name,cup));
+        b.disabled=!!d.why;
+      }
+    }
+    function atHolding(f){
+      const data=read(ctx=>qiHoldingRival(ctx,visit)===f.key&&qiLandTerms(ctx,d,f,false));
+      const h=data?.land?.find(x=>x.slot===visit);
+      if(!h)return retry('This holding has changed hands.');
+      root.replaceChildren();
+      el(root,'heading',qiHoldingLabel(h));
+      el(root,'note','Held by '+f.name+' · '+tier(f.tier));
+      sides();
+      const list=scroll(),offer=data.terms.find(c=>c.stake===visit);
+      el(list,'note',d.name+' · '+d.holds.length+' / '+d.cap+' holdings'+(d.pending.length?' · '+d.pending.length+' pending':''));
+      const why=data.why||(!data.room?'Your holdings are full, including pending claims.':
+        !offer?'You already have a pending claim here.':!offer.cost?'Income unavailable.':
+        d.coins<offer.cost?'Your treasury is short by '+coins(offer.cost-d.coins)+' stones.':'');
+      if(why)el(list,'bad',why);
+      if(offer?.cost){
+        line(list,'Annual income','If you win',incomeText(offer.yearly));
+        line(list,'Defeat cost','10 years of income',coins(offer.cost));
+        line(list,'Treasury',d.name,coins(d.coins));
+        el(list,'note','Victory transfers this holding to '+d.name+'. On defeat, '+f.name+' receives '+coins(offer.cost)+' stones.');
+      }
+      const choose=button(list,'Choose lineup  ›',()=>select(f,visit,offer.label,null,offer.cost));
+      choose.disabled=!!why;
+      choose.dataset.stake=visit;
+      choose.classList.add('qt-run');
+      const practice=button(list,'Friendly · no stake',()=>select(f,'friendly','Friendly'));
+      practice.disabled=!!data.block;
+      practice.style.marginTop='8px';
+      el(list,'note','Friendlies are unlimited and leave ownership unchanged.');
+    }
+    function detail(f){
+      if(visit)return atHolding(f);
+      const data=read(ctx=>({terms:qiLandTerms(ctx,d,f,!route),sites:qiRivalSites(ctx,f),
+        writ:qiHasWrit(ctx,d.key,f.key,f.home),year:ctx.run.nam}));
+      if(!data)return retry('No longer available.');
+      const {terms,sites,writ,year}=data;
+      root.replaceChildren();
+      if(!route)button(root,'‹  Rivals',()=>main('Rivals'));
+      const title=el(root,'heading',f.name+' · '+tier(f.tier));
+      title.style.paddingTop='2px';
+      sides();
+      const list=scroll();
+      if(terms.block)el(list,'bad',terms.block);
+      else if(terms.why)el(list,'note',terms.why);
+      const paid=terms.terms.length>0;
+      el(list,'note',d.name+' · '+d.holds.length+' / '+d.cap+' holdings'+(d.pending.length?' · '+d.pending.length+' pending':''));
+      if(paid)el(list,'note','Treasury · '+coins(d.coins)+' stones. On defeat, '+f.name+' receives the listed cost.');
+      const choice=(name,info,value,stake)=>{
+        const c=stake&&terms.terms.find(row=>row.stake===stake);
+        const b=line(list,name,info,value,c?()=>select(f,c.stake,c.label,null,c.cost):null);
+        if(c){
+          const short=c.cost>d.coins;
+          const price=c.cost?'Defeat · '+coins(c.cost)+' stones':'Cost unavailable';
+          const text=price+(short?' · Short '+coins(c.cost-d.coins):'');
+          qiNode(b.firstChild,'span','qt-sub qt-price',text);
+          b.disabled=!!terms.why||!c.cost||short;
+          b.dataset.stake=c.stake;
+          b.setAttribute('aria-label',name+' · '+value+' · '+text);
+        }
+      };
+      el(list,'heading','Holdings · '+terms.land.length);
+      if(!terms.land.length)el(list,'note','No holdings.');
+      if(terms.land.length&&!terms.room)el(list,'note','Your holdings are full, including pending claims.');
+      for(const h of terms.land){
+        const open=terms.terms.some(x=>x.stake===h.slot);
+        choice(h.name,(h.name.startsWith(h.kind+' ')?'':h.kind+' · ')+'Spring '+h.grade,open?'Claim  ›':d.pending.includes(h.slot)?'Pending':'Full',h.slot);
+      }
+      el(list,'heading','Territory · '+sites.length);
+      for(const site of sites){
+        const seat=site.id===f.home;
+        const canSettle=seat&&terms.charter&&!writ;
+        choice(site.name,site.type+(site.grade&&site.grade!=='–'?' · Spring '+site.grade:''),
+          canSettle?'Settle  ›':seat&&writ?duration(writ.until-year)+' left':seat&&f.court&&!f.space?'Town full':'',canSettle?'settle':null);
+      }
+      if(terms.charter&&!writ)el(list,'note','Win the right to settle here for ten years. Moving costs and town capacity still apply.');
+      else if(writ)el(list,'note','Settlement right active. Visit the town to use the normal manor action.');
+      else if(f.court&&!f.space)el(list,'note','Settlement requires a vacancy or a branch you can merge.');
+      else if(f.kind==='tribe')el(list,'note','Tribal courts and camps cannot be won in a match.');
+      else if(f.kind==='sect')el(list,'note','Sect influence gives no manor settlement rights.');
+      else if(f.home!==d.home)el(list,'note',kind==='sect'&&read(ctx=>!!qiTreasuryHead(ctx,'clan'))?'Choose your clan to seek settlement rights.':'This manor has no settlement right to offer.');
+      if(!qiSpringsOn)el(list,'note','Spring grades shown. Cultivation bonuses are off.');
+      const friendly=button(list,'Friendly · no stake',()=>select(f,'friendly','Friendly'));
+      friendly.style.marginTop='9px';friendly.disabled=!!terms.block;
+      el(list,'note','Friendlies are unlimited. Each faction can play one competitive match a year and must wait five years to face the same rival competitively.');
+      if(route)return;
+      el(list,'heading','Campaign');
+      if(terms.war)el(list,'note',terms.war);
+      else if(terms.warPlan){
+        const w=terms.warPlan;
+        line(list,'Declaration',w.pretextName,coins(w.cost));
+        line(list,'Upkeep',w.years+' years',coins(w.upkeep)+' / yr');
+        if(w.noPretext)el(list,'bad','No pretext · Prestige loss '+w.noPretext.prestige+'. Allies may leave.');
+        if(w.wordText)el(list,'note',w.wordText);
+        const reason=read(ctx=>qiTerritoryBusy(ctx.run)?'Finish the encounter first.':tt.core.index.actBlock(ctx,d.key,ctx.run.admin[d.key]))||w.block;
+        if(reason)el(list,'bad',reason);
+        else if(typeof tt.game.adminDeclareWar==='function')button(list,'Review declaration',()=>reviewWar(f,w));
+      }
+    }
+    function reviewWar(f,w){
+      root.replaceChildren();button(root,'‹  '+f.name,()=>detail(f));
+      const list=scroll(),snapshot=tt.state().run;
+      el(list,'heading','War against '+f.name);
+      el(list,'note','This starts a real campaign. Members can die and holdings can be lost.');
+      line(list,d.name,'Declaration',coins(w.cost));
+      line(list,'Upkeep',w.years+' years',coins(w.upkeep)+' / yr');
+      el(list,'note',w.pretextName+' · '+w.wordText);
+      if(w.noPretext){
+        el(list,'bad','Declaring without cause costs '+w.noPretext.prestige+' prestige. Your reputation may suffer.');
+        if(w.noPretext.deserters?.length)el(list,'note','May desert · '+w.noPretext.deserters.join(', '));
+      }
+      for(const [side,title] of [['mine','Our allies'],['foe','Their allies']])el(list,'note',title+' · '+(w.helpers?.[side]?.join(', ')||'None'));
+      if(f.court)el(list,'note','Victory opens settlement for ten years. You still need a vacancy or your own branch.');
+      const nav=el(root,'nav');
+      button(nav,'Cancel',()=>detail(f));
+      const yes=button(nav,'Declare war',()=>{
+        if(busy)return;
+        const valid=tt.state().run===snapshot&&read(ctx=>{
+          const latest=qiLandCatalog(ctx,kind),other=latest?.rivals.find(a=>a.key===f.key);
+          if(!other||latest.key!==d.key||qiTerritoryBusy(ctx.run)||tt.core.index.actBlock(ctx,d.key,ctx.run.admin[d.key]))return false;
+          const t=qiLandTerms(ctx,latest,other);
+          return !t.war&&t.warPlan&&!t.warPlan.block&&JSON.stringify(t.warPlan)===JSON.stringify(w);
+        });
+        if(!valid)return retry('The campaign conditions changed. Review the declaration again.');
+        busy=true;yes.disabled=true;
+        tt.game.adminDeclareWar(f.key,kind==='clan');
+        if(tt.state().run?.admin?.[d.key]?.war?.foe===f.key)dialog.close();
+        else retry('The game declined the declaration.');
+      });
+      yes.classList.add('qt-run');
+    }
+    async function select(f,stake,label,cup,bond=0){
+      if(busy)return;busy=true;root.replaceChildren();el(root,'good','Gathering both teams…');
+      await sleep();if(!dialog.open)return;
+      try{
+        const snapshot=tt.state().run,draw=read(ctx=>qiMakeDraw(ctx,d,f));
+        busy=false;
+        if(!draw||draw.why){
+          root.replaceChildren();el(root,'bad',draw?.why||'The roster could not be loaded.');
+          if(route)button(root,'‹  Back',landing);else button(root,'‹  Rivals',()=>main('Rivals'));return;
+        }
+        const {pool,other,slots,budget}=draw,team=[...draw.team];
+        root.replaceChildren();
+        button(root,'‹  '+(cup?'Regional Cup':f.name),()=>cup?regional(cup):detail(f));
+        const bar=el(root,'nav'),count=el(root,'good'),list=scroll(),risk=el(root,'badge');
+        const run=button(root,'',()=>start(f,stake,label,draw,snapshot,cup?.item,bond));run.classList.add('qt-run');
+        let side=0;
+        const ours=button(bar,'Your team',()=>{side=0;paint()}),theirs=button(bar,'Rivals',()=>{side=1;paint()});
+        button(bar,'Auto-pick',()=>{side=0;draw.team=[...team];paint()});
+        const paint=()=>{
+          ours.setAttribute('aria-pressed',String(!side));theirs.setAttribute('aria-pressed',String(!!side));
+          const keep=list.scrollTop;list.replaceChildren();
+          const picks=side?other:draw.team,used=picks.reduce((a,u)=>a+u.cost,0);
+          count.textContent=picks.length+' / '+slots+' fighters   ·   '+used+' / '+budget+' points';
+          run.disabled=!qiDrawValid(draw);run.textContent='Start '+slots+' bouts';
+          risk.textContent=cup?'Regional cup · '+cup.name+' · One entry per five years':stake==='friendly'?'Friendly · no stake':label+' · Lose '+coins(bond)+' stones on defeat';
+          el(list,'note',side?'Each fighter faces the matching number.':'Tap to remove or add a fighter. Your captain fights first and costs no points.');
+          for(const unit of side?other:pool){
+            const num=picks.indexOf(unit),chosen=num!==-1;
+            const toggle=()=>{
+              if(chosen)picks.splice(num,1);else picks.push(unit);paint();
+            };
+            const row=line(list,(chosen?num+1+'. ':'')+unit.name,unit.realmName,unit.cost?unit.cost+' pt'+(chosen?'  ✓':''):'Captain',!side&&unit.cost?toggle:null);
+            if(row.tagName==='BUTTON'){
+              row.setAttribute('aria-pressed',String(chosen));
+              row.disabled=!chosen&&(picks.length>=slots||used+unit.cost>budget);
+            }
+          }
+          list.scrollTop=keep;
+        };
+        paint();
+      }catch(e){safe('tournament draw',()=>{throw e});retry('The game could not build both rosters.')}
+    }
+    async function start(f,stake,label,draw,snapshot,prize,bond){
+      if(busy||!qiDrawValid(draw))return;
+      if(tt.state().run!==snapshot)return retry('The world changed. Choose your lineup again.');
+      busy=true;
+      root.replaceChildren();
+      const status=el(root,'good','Preparing the arena…'),list=scroll();
+      el(list,'note',d.name+' · '+f.name);
+      const stamp=[d.book.world,d.key,f.key,d.book.life,Math.floor(d.year)].join('|');
+      const bouts=[];
+      try{
+        for(let i=0;i<draw.slots;i++){
+          status.textContent='Fighting bout '+(i+1)+' of '+draw.slots+'…';
+          await sleep();
+          if(!dialog.open)return;
+          if(tt.state().run!==snapshot)return retry('The world changed. No result recorded.');
+          const a=draw.team[i],b=draw.other[i],result=qiTeamDuel(draw.copy,a.id,b.id,stamp+'|'+i);
+          if(!result)return retry('The game stopped a bout. No result recorded.');
+          bouts.push({a,b,won:result.winner===a.id,rounds:result.rounds});
+        }
+        const wins=bouts.filter(i=>i.won).length,won=wins>draw.slots/2;
+        const outcome=prize?(won?'Won '+label:'Regional cup · No prize'):stake==='friendly'?'Friendly · no stake':won?(stake==='settle'?'Settlement right · '+f.site+' · 10 years':'Won '+label):'Paid '+coins(bond)+' stones to '+f.name;
+        if(!dialog.open||tt.state().run!==snapshot)return retry('The world changed. No result recorded.');
+        qiResultMessage=null;
+        qiResultTicket={draw,wins,outcome,stake,prize,kind,visit,key:d.key,foe:f.key,home:f.home,bond,year:d.year,
+          life:d.book.life,world:d.book.world,seed:d.book.seed,seq:d.book.sequence};
+        const response=tt.game.modAction(ID,'settle_series',{});
+        if(!response?.ok||qiResultMessage!=='')return retry(qiResultMessage||response?.reason||'The game declined this tournament.');
+        busy=false;
+        status.textContent=(won?'Victory':'Defeat')+'  ·  '+wins+' – '+(draw.slots-wins);
+        el(list,won?'good':'bad',outcome);
+        for(const i of bouts)line(list,i.a.name+' vs '+i.b.name,i.rounds+(i.rounds===1?' round':' rounds'),i.won?'Win':'Loss');
+        el(list,'note',stake==='friendly'?'No injuries or cooldown. Your competitive schedule is unchanged.':'No injuries. Competitive rematch in five years.');
+        if(route){
+          const actions=el(root,'nav');
+          if(stake==='friendly')button(actions,'Challenge again',landing);
+          button(actions,'Done',()=>dialog.close());
+          return;
+        }
+        const nav=el(root,'nav');
+        button(nav,'Holdings',()=>main('Holdings'));button(nav,'Chronicle',()=>main('Chronicle'));
+      }catch(e){safe('tournament resolution',()=>{throw e});retry('The game could not finish this series. Check the chronicle.')}
+      finally{qiResultTicket=null;busy=false}
+    }
+    landing();
+  }));
 }
 
 function bedBonus(ctx,slot) {
@@ -6507,6 +7882,15 @@ function pouchView() {
 // uses its own data, so it does not depend on line breaks or markup there.
 const qiSummary='Compare caves, plan production and manage sect and clan funds. Includes crafting and battle tools.';
 const qiFeatures=[
+  ['Tournaments','Land, headquarters and succession',
+    'Challenge','As clan or sect head, challenge clans, sects or demon tribes in Diplomacy. You can also visit a rival manor or tap Challenge beside a holding’s owner to compete for that holding. Tap a holding or an eligible manor to choose the stake. Play unlimited friendlies, even during a cooldown. Each faction gets one competitive match a year and must wait five years for a competitive rematch.',
+    'Defeat cost','A holding costs ten years of its projected annual income under your leadership. Settlement rights cost ten years of your faction’s standard upkeep. The total is rounded once. On defeat the defending faction receives the stones. Independent factions keep their winnings in reserve and gain prosperity. Friendlies and the Regional Cup are free.',
+    'Territory','The list shows the rival’s home, branches, known tribal courts and camps, or towns within sect influence. Only the ruling clan can grant settlement rights. Find your own holdings, past matches and the rival directory under Faction records in the mod menu.',
+    'Lineup','The smaller side sets the maximum format. If needed, both sides fall back to a shorter series. Three, five or seven fighters share six, fifteen or thirty points. Realm costs are 1, 2, 3, 5 and 8. Captains take one slot at no cost. A full team fights once each. The side with more wins takes the prize.',
+    'Regional Cup','When eligible, open At Hand at your headquarters or a completed branch. Challenge a nearby faction of equal or higher standing in your country for a rare crafting material. A cup appearance uses your annual tournament and starts a five-year wait shared by your clan and sect.',
+    'Holdings survey','At a settlement, tap Holdings under At Hand. Compare free sites with actual gains, losses and annual income from founding or moving. A branch extends claim range once built.',
+    'Settlement','Villages and uncontested sites use the ordinary rules. Beat the local ruling clan in a tournament or war to earn ten years to settle there. Travel to the town and use the normal manor action. Native costs, room and other restrictions still apply.',
+    'Chronicle','Recent contests and changes to your land stay with this save. Your next incarnation still follows the ordinary game rules.'],
   ['Mountains','Rare veins and independent gangs',
     'Geographic spirit springs','Eight isolated mountain sites have rare veins on the original map. Five are grade IV and three are grade V. Look for Rare vein on the map after visiting. Nearby wilderness receives a smaller bonus.',
     'Spirit qi clouds','Enable Geographic spirit springs and turn on Spiritual qi in the map layers. Deeper blue shows stronger qi. Jade marks grade V springs. The clouds stop at your sensing range. Visit a site to see its exact grade.',
@@ -8625,7 +10009,7 @@ function qiRankData(v){
     const label=stat=>v.stats.find(s=>s.stat===stat)?.label||stat;
     const name=id=>qiRankName(L.tierName(id));
     const levels=ladder.map((id,i)=>{
-      const rule=i?A.ASCEND_RULES[ladder[i-1]]:null;
+      const rule=i?qiSpringRule(ctx,k,A.ASCEND_RULES[ladder[i-1]]):null;
       if(i&&rule?.to!==id)throw Error('Unrecognized promotion path');
       const floor=L.TIER_HEAD_FLOOR[id];
       // The first two clan tiers share an estate upgrade table.
@@ -8651,6 +10035,7 @@ function qiRankData(v){
     const ready=!!(v.tierUp&&!v.lock&&!block&&rule&&head),hold=rule?.hold||0;
     const passed=Math.min(hold,st.ascendStreak||0),term=L.termYears(ctx);
     const data={clan,head,now,next,levels,pos,stats,passed,hold,term,ready,realmOK,where,block,
+      spring:qiRankSpring(ctx,k),
       balance:st.treasury,location:clan?'the manor':'sect headquarters',lock:v.lock,
       here:!where,player:L.canhGioi(player).ten,stat:label('prestige'),label,
       timing:v.council?.next,bonus:A.ASCEND_PRESTIGE,year:v.year,
@@ -8787,6 +10172,10 @@ function qiRankOpen(d,first){
       const head=node(body,'div','qi-r-lead');
       node(head,'div','qi-r-count','Tier '+(d.pos+1)+' of '+d.levels.length);
       node(head,'b','',qiRankPath(d));
+      if(d.spring){
+        note(qiRankSiteText(d.spring));
+        if(d.spring.fixed)note(qiRankAdvice(d.spring));
+      }
       if(!d.next){
         note('You are at the highest tier. Remaining titles can still raise your '+d.stat+' target.');
         title('Current benefits');benefitLine(d.pos,false);
@@ -8828,6 +10217,11 @@ function qiRankOpen(d,first){
       check('Head of the '+(d.clan?'clan':'sect'),d.head,d.head?'You':'Required');
       check('Realm',d.realmOK,d.next.realm+' or higher');
       note('You · '+d.player+(d.next.id==='dai_tong_mon'?'. A seated ancestor can meet this realm requirement.':''));
+      if(d.spring){
+        const level=d.spring.level,need=qiRankGrades[d.next.id];
+        check('Spirit spring',level>=need,qiRankLabel(level)+' / '+qiRankLabel(need));
+        if(level<need&&!d.spring.fixed)note(qiRankAdvice(d.spring));
+      }
       check('Treasury',d.balance>=d.next.cost,fmt(d.balance)+' / '+fmt(d.next.cost));
       check('Location',d.here,d.here?'In range':'Return');
       note('Start at '+d.location+' or an active branch.'+(d.clan?' The price changes with the size of your household.':''));
@@ -8841,10 +10235,16 @@ function qiRankOpen(d,first){
     }
     function all(){
       note('Meet all listed scores together at consecutive council closes. Only the head can raise a tier. Titles are optional.');
+      if(d.spring){
+        note(qiRankSiteText(d.spring));
+        note('Spring requirements apply at the ceremony. Existing tiers are retained.');
+        if(d.spring.fixed)note(qiRankAdvice(d.spring));
+      }
       d.levels.forEach((l,i)=>{
         const box=node(body,'div','qi-r-level'+(d.pos===i?' current':''));
         node(box,'b','',(i+1)+' · '+l.name);
         node(box,'span','',d.pos===i?'Current':i===d.pos+1?'Next':i<d.pos?'Previous':'Later');
+        if(d.spring)note((l.rule?'Minimum spring · ':'Starting tier · Typical spring ')+qiRankLabel(qiRankGrades[l.id]));
         if(l.rule){
           const a=Object.entries(l.rule.min).map(([id,n])=>d.label(id)+' '+n).join(' · ');
           node(body,'div','qi-r-req',a+' for '+l.rule.hold+' consecutive terms');
@@ -11931,7 +13331,7 @@ function qiBootHandle(handle){
 }
 
 (window.tuTienMods = window.tuTienMods || []).push({
-  id:ID, name:'Quiet Insight', version:'1.7.2', apiVersion:1,
+  id:ID, name:'Quiet Insight', version:'1.8.5', apiVersion:1,
   boot(api,handle) {
     tt=api;mod=handle;
     handle=safe('game hook names',()=>qiBootHandle(handle),handle);
@@ -11976,6 +13376,13 @@ function qiBootHandle(handle){
     safe('workshop grades',()=>qiSetupAutoGrade(handle));
     safe('treasury',()=>qiSetupTreasury(handle));
     safe('trust',()=>qiSetupTrust(handle));
+    safe('spring requirements',()=>qiSetupRanks(handle));
+    safe('territorial challenges',()=>qiSetupTerritory(handle));
+    safe('diplomacy cards',()=>qiSetupChallengeCards(mod));
+    safe('manor challenge',()=>qiSetupManorChallenge(mod));
+    safe('holding challenge button',()=>qiSetupHoldingChallenge(mod));
+    safe('regional cup event',()=>qiSetupCupRow(handle));
+    safe('holding surveys',()=>qiSetupSurvey(handle));
     safe('tier and title guide',()=>qiSetupProgression(handle));
     safe('management stat effects',()=>qiSetupEffects(handle));
     safe('personnel shortcut',()=>qiSetupRosterShortcut(handle));
@@ -12029,6 +13436,8 @@ function qiBootHandle(handle){
   ready(api,handle) {
     if (live) return;
     tt=api;mod=handle;live=true;
+    safe('rank requirements',qiRanksReady);
+    safe('territory panel',()=>qiTerritoryReady(handle));
     safe('mountain camp availability',qiBandReady);
     for(const fn of estateReadyListeners)fn();
     // Restoring a save can mount the location panel before the map finishes

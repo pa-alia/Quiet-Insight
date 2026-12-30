@@ -1,6 +1,6 @@
 id: quiet_insight
 name: Quiet Insight
-version: "1.7.2"
+version: "1.8.5"
 api_version: 1
 author: "paalia"
 description: "Compare caves, plan production and manage sect and clan funds. Includes crafting and battle tools."
@@ -20,6 +20,16 @@ options:
     default: false
     label: "Mountain gangs"
     hint: "Challenge independent gangs before claiming wild mountains. A victory opens the site for ten years. Existing homes are safe. Reload to apply."
+  - key: territory
+    type: bool
+    default: false
+    label: "Territorial challenges"
+    hint: "Lead a clan or sect in nonlethal team tournaments for holdings. Occupied towns above village level require a victory to settle. Challenge clans, sects and demon tribes in Diplomacy. You can also challenge at a rival manor or beside an occupied holding. Find the Regional Cup under At Hand at your seat or branch. Reload to apply. Disables Sparring."
+  - key: spring_advancement
+    type: bool
+    default: false
+    label: "Spring requirements for promotion"
+    hint: "Manual clan and sect promotions require a strong enough spirit spring. Ceremony costs and some other requirements fall. Existing ranks are safe. Reload to apply. Disables Sparring."
   - key: herb_growth
     type: bool
     default: false

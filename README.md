@@ -4,25 +4,25 @@ An unofficial mod for **Myriad Fates: Path to Immortality** · Mod API v1 · Eng
 
 ### English
 
-📦 [**Quiet-Insight-1.7.2.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2.zip)
+📦 [**Quiet-Insight-1.8.5.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.8.5/Quiet-Insight-1.8.5.zip)
 
-📋 [**Quiet-Insight-1.7.2.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2.md)
+📋 [**Quiet-Insight-1.8.5.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.8.5/Quiet-Insight-1.8.5.md)
 
 ### Tiếng Việt
 
-📦 [**Quiet-Insight-1.7.2-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2-vi.zip)
+📦 [**Quiet-Insight-1.8.5-vi.zip**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.8.5/Quiet-Insight-1.8.5-vi.zip)
 
-📋 [**Quiet-Insight-1.7.2-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2-vi.md)
+📋 [**Quiet-Insight-1.8.5-vi.md**](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.8.5/Quiet-Insight-1.8.5-vi.md)
 
-[Read online](notes/v1.7.2.md) · [Đọc hướng dẫn](notes/v1.7.2-vi.md) · [Version archive](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
+[Read online](notes/v1.8.5.md) · [Đọc hướng dẫn](notes/v1.8.5-vi.md) · [Version archive](#version-archive) · [Feedback](https://github.com/pa-alia/Quiet-Insight/issues)
 
 Chọn **Tiếng Việt** trong game. Sao lưu tiến trình, vào **Cấu hình → Mods → Cài mod**, chọn ZIP tiếng Việt rồi nhấn **Tải lại**. Hai bản dùng chung mã mod. Cài bản tiếng Việt sẽ thay bản tiếng Anh. **Tỉ thí PvP bị khóa khi bật mod.**
 
-## Quiet Insight v1.7.2
+## Quiet Insight v1.8.5
 
-Use the **Spiritual qi** map layer to scout a mountain, challenge its occupants and choose where to settle. All three new options are off by default. Enable the ones you want in **Settings → Mods → Quiet Insight** and reload.
+Win a holding with your clan or sect, earn the right to settle in a rival town, or enter the Regional Cup for a rare crafting material. In **Settings → Mods → Quiet Insight**, enable **Territorial challenges** and reload. **Spring requirements for promotion** is a separate option. Both start off.
 
-Mở lớp **Linh khí** trên bản đồ để chọn nơi tu luyện, rồi ghé núi và khiêu chiến trại chủ nếu có sơn trại. Cả ba tùy chọn mới đều mặc định tắt. Vào **Cấu hình → Mods → Quiet Insight · Tiếng Việt**, bật từng mục tùy ý rồi tải lại game.
+Bật **Khiêu chiến giành lãnh thổ** trong **Cấu hình → Mods → Quiet Insight · Tiếng Việt** rồi tải lại để tranh sản nghiệp, giành quyền lập phủ hoặc dự Hội võ trong vùng. Có thể bật riêng **Điều kiện linh tuyền khi thăng bậc**. Cả hai tùy chọn đều mặc định tắt.
 
 **PvP Sparring is unavailable while Quiet Insight is enabled.** Pause monthly orders, resolve pending deliveries and settle outstanding credit before disabling the mod.
 
@@ -34,9 +34,40 @@ Mở lớp **Linh khí** trên bản đồ để chọn nơi tu luyện, rồi g
 
 1. Back up your save. Choose the English or Vietnamese ZIP above and leave it zipped. Both use the same mod ID, so installing one replaces the other.
 2. Open **Settings → Mods → Install mod**, select the ZIP and reload. Keep one copy of Quiet Insight installed.
-3. In **Settings → Mods → Quiet Insight**, check for **1.7.2**. Open the in-game guide for help with each feature.
+3. In **Settings → Mods → Quiet Insight**, check for **1.8.5**. Open the in-game guide for help with each feature.
 
 Designed for the **0.3.6g** web build. Native Android compatibility is unverified.
+
+## Territorial challenges
+
+### Your first challenge
+
+As a clan or sect leader in a Living World, open **Diplomacy → Challenge** on a clan, sect or demon tribe. You can also visit a rival manor or tap **Challenge** beside the owner of a holding. For practice, choose **Friendly**. You can play as often as you like, even while waiting for a rematch.
+
+Before founding or moving a manor, check **At Hand → Holdings** at the settlement. You can see which sites are free, which ones you would gain or lose and how annual income would change. A completed branch extends your reach. You still have to claim the holdings.
+
+### Choose the stakes
+
+| Match | If you win | If you lose |
+| --- | --- | --- |
+| Holding | The holding changes hands. | Pay ten years of its projected income under your management. |
+| Settlement | You have ten years to settle in the ruling clan’s town. | Pay ten years of your faction’s standard upkeep. |
+| Regional Cup | Win one rare crafting material. | No stone payment. |
+| Friendly | Practice with your lineup. | No cost or cooldown. |
+
+The lineup screen shows the amount at risk. A defeat transfers stones from your faction’s treasury to the defender. Independent factions keep the payment in reserve and gain prosperity. A settlement victory still requires room and the usual manor costs. You can also win the right through war. Villages and uncontested sites follow the usual rules.
+
+### Lineups and timing
+
+Choose three, five or seven fighters as the matchup allows. Your captain takes one slot and costs no points. The budgets are 6, 15 and 30 points respectively. Each fighter faces the opponent in the same position once. The side with more wins takes the match.
+
+Each faction can play one competitive match per year. Competitive rematches against the same rival require a five-year wait. When eligible, find the **Regional Cup** under **At Hand** at your headquarters or a completed branch. Face a local rival of equal or higher standing. Entering uses that faction’s annual match and starts a five-year Cup wait shared by your clan and sect. Open **Faction records** in the mod menu to review holdings and results.
+
+### Spring requirements for promotion
+
+A manual promotion checks the spring at your headquarters. An inherited sect that cannot move can qualify through one of its holdings. Ceremony costs fall by 30%, and power and prestige requirements each fall by five points where applicable. Existing ranks stay intact.
+
+The map uses the game’s original sect icons. This release keeps the normal reincarnation rules.
 
 ## Choosing a mountain
 
@@ -157,6 +188,8 @@ Choose a version number to download the original installer. Each set of notes in
 
 | ZIP | Build date | Cumulative release notes |
 | --- | --- | --- |
+| [1.8.5 · English](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.8.5/Quiet-Insight-1.8.5.zip) | 30 December 2026 | [Territorial challenges and faction promotion](notes/v1.8.5.md) |
+| [1.8.5 · Tiếng Việt](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.8.5/Quiet-Insight-1.8.5-vi.zip) | 30 December 2026 | [Khiêu chiến giành lãnh thổ và thăng bậc thế lực](notes/v1.8.5-vi.md) |
 | [1.7.2 · English](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2.zip) | 30 December 2026 | [Spirit springs, mountain gangs and personal caves](notes/v1.7.2.md) |
 | [1.7.2 · Tiếng Việt](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.7.2/Quiet-Insight-1.7.2-vi.zip) | 30 December 2026 | [Linh tuyền, sơn trại và động phủ riêng](notes/v1.7.2-vi.md) |
 | [1.6.5 · English](https://github.com/pa-alia/Quiet-Insight/releases/download/v1.6.5/Quiet-Insight-1.6.5.zip) | 30 December 2026 | [Storehouse logistics and clan credit](notes/v1.6.5.md) |

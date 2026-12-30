@@ -1,6 +1,6 @@
 id: quiet_insight
 name: "Quiet Insight · Tiếng Việt"
-version: "1.7.2"
+version: "1.8.5"
 api_version: 1
 author: "paalia"
 description: "So sánh động phủ, lên kế hoạch sản xuất và quản lý ngân khố tông môn, gia tộc. Hỗ trợ luyện chế và chiến đấu."
@@ -20,6 +20,16 @@ options:
     default: false
     label: "Sơn trại"
     hint: "Khiêu chiến sơn trại độc lập trước khi chiếm núi hoang. Thắng trận sẽ mở đường lập cơ sở trong mười năm. Nơi ở đã có vẫn an toàn. Tải lại để áp dụng."
+  - key: territory
+    type: bool
+    default: false
+    label: "Khiêu chiến giành lãnh thổ"
+    hint: "Dẫn gia tộc hoặc tông môn đấu đội để tranh sản nghiệp mà không ai bỏ mạng. Trừ thôn, muốn lập phủ ở nơi có chủ phải thắng trận. Khiêu chiến gia tộc, tông môn và yêu tộc ở mục Ngoại giao, tại phủ đệ đối phương hoặc ngay bên tên chủ sản nghiệp. Tại trụ sở hoặc chi nhánh, mở mục Trước mắt để dự Hội võ trong vùng. Tải lại để áp dụng. Khóa Tỉ thí."
+  - key: spring_advancement
+    type: bool
+    default: false
+    label: "Điều kiện linh tuyền khi thăng bậc"
+    hint: "Muốn tự nâng bậc gia tộc hoặc tông môn, ngươi cần linh tuyền đủ bậc. Giảm chi phí hành lễ và một số yêu cầu khác. Giữ nguyên các bậc đã đạt. Tải lại để áp dụng. Khóa Tỉ thí."
   - key: herb_growth
     type: bool
     default: false
